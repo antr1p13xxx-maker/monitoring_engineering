@@ -1,6 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES } from '../data/initialData';
+import {
+  DEFAULT_MONITORING_COLUMNS,
+  computeStickyColumnOffsets,
+  getActiveChecklistColumns,
+  getActiveChecklistKeys,
+  getCustomFormColumns
+} from '../utils/monitoringColumns';
 import { StandartPartHandoverView } from './StandartPartHandoverView';
 import { 
   FolderOpen, 
@@ -40,7 +47,8 @@ import {
   Check,
   ListChecks,
   ShieldCheck,
-  XCircle
+  XCircle,
+  Columns3
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -51,6 +59,7 @@ import { calculateProjectMilestoneOverdue, MilestoneOverdueResult } from '../uti
 import { AIInsightsSection } from './AIInsightsSection';
 import { ThreeDChart } from './ThreeDChart';
 import { HighlightedText } from './HighlightedText';
+import { ColumnManagerModal } from './ColumnManagerModal';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, BarController, LineController, Title, Tooltip, Legend);
 
@@ -110,6 +119,12 @@ interface MonitoringViewProps {
   approvalRequests?: KPIApprovalRequest[];
   onApproveRequest?: (requestId: string) => void;
   onRejectRequest?: (requestId: string, note?: string) => void;
+  columns?: MonitoringColumnConfig[];
+  onSaveColumns?: (
+    nextColumns: MonitoringColumnConfig[],
+    options?: { applyNewChecklistKeysToExisting?: string[] }
+  ) => void;
+  onCustomFieldChange?: (spk: string, key: string, label: string, value: string | number) => void;
 }
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
@@ -133,8 +148,45 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onUpdateRequiredChecklists,
   approvalRequests = [],
   onApproveRequest,
-  onRejectRequest
+  onRejectRequest,
+  columns,
+  onSaveColumns,
+  onCustomFieldChange
 }) => {
+  // Dynamic Table Column Configuration
+  const effectiveColumns = useMemo(
+    () => (columns && columns.length > 0 ? columns : DEFAULT_MONITORING_COLUMNS),
+    [columns]
+  );
+  const visibleColumns = useMemo(
+    () => effectiveColumns.filter((c) => c.visible),
+    [effectiveColumns]
+  );
+  const activeChecklistColumns = useMemo(
+    () => getActiveChecklistColumns(effectiveColumns),
+    [effectiveColumns]
+  );
+  const activeChecklistKeys = useMemo(
+    () => getActiveChecklistKeys(effectiveColumns),
+    [effectiveColumns]
+  );
+  const customFormColumns = useMemo(
+    () => getCustomFormColumns(effectiveColumns),
+    [effectiveColumns]
+  );
+  const stickyOffsets = useMemo(
+    () => computeStickyColumnOffsets(visibleColumns),
+    [visibleColumns]
+  );
+
+  const [isColumnManagerOpen, setIsColumnManagerOpen] = useState(false);
+  const [editingCustomCell, setEditingCustomCell] = useState<{
+    spk: string;
+    key: string;
+    label: string;
+    value: string;
+  } | null>(null);
+
   // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part
   const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover'>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
@@ -176,9 +228,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     setChecklistScopeProject(project);
     const pendingReq = pendingSpkApprovalMap.get(project.SPK);
     if (userRole === 'Supervisor' && pendingReq && Array.isArray(pendingReq.payload.requiredChecklists)) {
-      setScopeDraftKeys(getProjectRequiredChecklists({ requiredChecklists: pendingReq.payload.requiredChecklists }));
+      setScopeDraftKeys(getProjectRequiredChecklists({ requiredChecklists: pendingReq.payload.requiredChecklists }, activeChecklistKeys));
     } else {
-      setScopeDraftKeys(getProjectRequiredChecklists(project));
+      setScopeDraftKeys(getProjectRequiredChecklists(project, activeChecklistKeys));
     }
   };
 
@@ -186,10 +238,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     if (activeMonitoringTab !== 'drawingProjects' || !onEditingActivityChange) return;
     if (checklistScopeProject) {
       onEditingActivityChange(`Atur Checklist Wajib: ${checklistScopeProject.SPK}`);
+    } else if (isColumnManagerOpen) {
+      onEditingActivityChange('Kelola Kolom Tabel Monitoring');
     } else {
       onEditingActivityChange(null);
     }
-  }, [checklistScopeProject, activeMonitoringTab, onEditingActivityChange]);
+  }, [checklistScopeProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
 
   // Filters state
   const [filterMonth, setFilterMonth] = useState<string>('ALL');
@@ -273,18 +327,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       if (filterStatus && item.Status !== filterStatus) {
         return false;
       }
-      // Unified search: SPK, Customer, Nama Project, Nomor PO, PIC, Keterangan
+      // Unified search: SPK, Customer, Nama Project, Nomor PO, PIC, Keterangan + custom text fields
       const q = searchQuery.trim().toLowerCase();
       if (q) {
+        const customSearchValues = customFormColumns
+          .filter((col) => col.inputType === 'text' || col.inputType === 'number')
+          .map((col) => item[col.key]);
         const searchable = [
           item.SPK,
           item.Customer,
           item['Nama Project'],
           item['Nomor PO'],
           item.PIC,
-          item.keterangan
+          item.keterangan,
+          ...customSearchValues
         ]
-          .filter(Boolean)
+          .filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
           .join(' ')
           .toLowerCase();
         const tokens = q.split(/\s+/).filter(Boolean);
@@ -311,7 +369,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       const cmp = a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
       return sortSpkAsc ? cmp : -cmp;
     });
-  }, [projects, filterMonth, filterYear, filterStatus, searchQuery, filterDueSoonOnly, filterOverdueOnly, sortSpkAsc]);
+  }, [projects, filterMonth, filterYear, filterStatus, searchQuery, filterDueSoonOnly, filterOverdueOnly, sortSpkAsc, customFormColumns]);
 
   // Projects whose Target Design milestone is overdue compared to current date (excluding Selesai)
   const overdueProjects = useMemo(() => {
@@ -702,27 +760,27 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       doc.setFont('helvetica', 'normal');
       doc.text(`Tanggal Cetak: ${new Date().toLocaleDateString('id-ID')} | Role: ${userRole}`, 14, 18);
 
+      const pdfColumns = visibleColumns.filter(
+        (c) => c.key !== '__cad__' && c.key !== '__action__' && c.inputType !== 'checklist_date'
+      );
+
       const tableRows = filteredProjects.map((item, idx) => {
-        const { completedCount, totalRequired, percent } = getProjectChecklistProgress(item);
-        return [
-          idx + 1,
-          item.Bulan || '',
-          item.SPK || '',
-          item.Customer || '',
-          item['Nama Project'] || '',
-          item.Status || '',
-          item.PIC || '',
-          item['Qty Drawing'] || 0,
-          item['Target Design'] || '',
-          item['Tanggal Penyelesaian'] || item['Aktual Engineering'] || '',
-          totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : 'N/A',
-          item.keterangan || ''
-        ];
+        const { completedCount, totalRequired, percent } = getProjectChecklistProgress(item, activeChecklistKeys);
+        return pdfColumns.map((col) => {
+          if (col.key === '__no__') return idx + 1;
+          if (col.key === '__progress__') {
+            return totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : 'N/A';
+          }
+          if (col.key === 'Tanggal Penyelesaian') {
+            return item['Tanggal Penyelesaian'] || item['Aktual Engineering'] || '';
+          }
+          return item[col.key] ?? '';
+        });
       });
 
       autoTable(doc, {
         startY: 22,
-        head: [['No', 'Bulan', 'SPK', 'Customer', 'Nama Project', 'Status', 'PIC', 'Qty', 'Target Design', 'Tgl Selesai', 'Checklist', 'Keterangan']],
+        head: [pdfColumns.map((c) => c.label)],
         body: tableRows,
         theme: 'grid',
         headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontSize: 8, fontStyle: 'bold' },
@@ -736,9 +794,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   };
 
-  // Export to Excel
+  // Export to Excel (follows active Manager-configured visible columns)
   const handleExportExcel = () => {
-    const exportRows = filteredProjects.map(({ 'Aktual Engineering': _omit, ...rest }) => rest);
+    const excelColumns = visibleColumns.filter((c) => c.key !== '__action__');
+    const exportRows = filteredProjects.map((item, idx) => {
+      const row: Record<string, string | number> = {};
+      const { completedCount, totalRequired, percent } = getProjectChecklistProgress(item, activeChecklistKeys);
+      excelColumns.forEach((col) => {
+        if (col.key === '__no__') {
+          row[col.label] = item.No || idx + 1;
+        } else if (col.key === '__cad__') {
+          row[col.label] = item['File CAD Drive'] || '';
+        } else if (col.key === '__progress__') {
+          row[col.label] = totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : 'N/A';
+        } else if (col.inputType === 'checklist_date') {
+          const requiredKeys = getProjectRequiredChecklists(item, activeChecklistKeys);
+          row[col.label] = requiredKeys.includes(col.key) ? (item[col.key] || '') : 'N/A';
+        } else {
+          row[col.label] = item[col.key] ?? '';
+        }
+      });
+      return row;
+    });
     const ws = XLSX.utils.json_to_sheet(exportRows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Database_Engineering');
@@ -1291,6 +1368,21 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 </span>
               )}
             </button>
+
+            {userRole === 'Manager' && onSaveColumns && (
+              <button
+                type="button"
+                onClick={() => setIsColumnManagerOpen(true)}
+                className="min-h-[42px] bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
+                title="Tambah kolom baru (mis. APPROVAL KASTAMER), sembunyikan, urutkan, atau hapus kolom tabel"
+              >
+                <Columns3 className="w-4 h-4 text-cyan-300 shrink-0" />
+                <span className="truncate">Kelola Kolom</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-cyan-200 text-[10px] font-mono font-bold tabular-nums">
+                  {visibleColumns.length}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1748,7 +1840,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 totalRequired: totalRequiredChecklists,
                 percent: checklistPercent,
                 isCustom: isCustomChecklist
-              } = getProjectChecklistProgress(item);
+              } = getProjectChecklistProgress(item, activeChecklistKeys);
               const isChecklistOpen = expandedChecklistSpk === item.SPK;
               const driveUrl = item['File CAD Drive'];
               const isPdfDoc =
@@ -1915,6 +2007,23 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       </p>
                     )}
 
+                    {customFormColumns.length > 0 && (
+                      <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
+                        {customFormColumns.map((col) => {
+                          const rawVal = item[col.key];
+                          const displayVal = rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '' ? String(rawVal) : '-';
+                          return (
+                            <div key={col.id} className="min-w-0">
+                              <span className="text-[10px] text-slate-500 block truncate">{col.label}</span>
+                              <span className="font-semibold text-slate-800 block truncate tabular-nums">
+                                <HighlightedText text={displayVal} query={searchQuery} />
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     {/* Expandable Checklist Accordion */}
                     <div className="border border-slate-200 rounded-xl overflow-hidden">
                       <div className="bg-slate-50 flex items-center justify-between gap-1.5 pr-2">
@@ -1972,7 +2081,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                       {isChecklistOpen && (
                         <div className="p-2.5 bg-white divide-y divide-slate-100 space-y-1">
-                          {CHECKLIST_KEYS.map((ck) => {
+                          {activeChecklistColumns.map((col) => {
+                            const ck = col.key;
                             const isRequired = requiredKeys.includes(ck);
                             const val = item[ck] || '';
                             const isChecked = isRequired && val !== '';
@@ -2113,49 +2223,69 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead>
               <tr className="sticky-header">
-                <th className="p-3 border-b border-slate-700 sticky-col-1 text-center font-bold">No</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-2 text-center font-bold">Bulan</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-3 font-bold">
-                  <div 
-                    onClick={() => setSortSpkAsc(!sortSpkAsc)}
-                    className="flex items-center justify-between cursor-pointer select-none group"
-                    title="Klik untuk urutkan SPK Asc/Desc"
-                  >
-                    <span>SPK</span>
-                    {sortSpkAsc ? <ArrowUp className="w-3.5 h-3.5 text-blue-400" /> : <ArrowDown className="w-3.5 h-3.5 text-blue-400" />}
-                  </div>
-                </th>
-                <th className="p-3 border-b border-slate-700 sticky-col-4 font-bold">Nomor PO</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-5 font-bold">Customer</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-6 text-center font-bold">Status</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-7 text-center font-bold">Delivery Time</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-8 font-bold">Nama Project</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-9 font-bold">PIC</th>
+                {visibleColumns.map((col) => {
+                  const sticky = stickyOffsets.get(col.id);
+                  const isActionCol = col.key === '__action__';
+                  const alignClass =
+                    col.align === 'right'
+                      ? 'text-right'
+                      : col.align === 'center'
+                      ? 'text-center'
+                      : '';
+                  const stickyClass = sticky
+                    ? `dynamic-sticky-col ${sticky.isLastFrozen ? 'dynamic-sticky-col-last' : ''}`
+                    : isActionCol
+                    ? 'sticky-col-action'
+                    : '';
+                  const stickyStyle = sticky
+                    ? ({
+                        '--sticky-left': `${sticky.leftPx}px`,
+                        '--sticky-w': `${sticky.widthPx}px`,
+                      } as React.CSSProperties)
+                    : undefined;
 
-                {/* Middle scrollable columns */}
-                <th className="p-3 border-b border-slate-700 text-right">Qty Drawing</th>
-                <th className="p-3 border-b border-slate-700 text-center">Permintaan Drawing/Design</th>
-                <th className="p-3 border-b border-slate-700 text-center">Target Design</th>
-                <th className="p-3 border-b border-slate-700 text-center">Tanggal Penyelesaian</th>
-                <th className="p-3 border-b border-slate-700 text-center">File CAD / PDF</th>
-                <th className="p-3 border-b border-slate-700 text-center">Progress Checklist</th>
+                  if (col.key === 'SPK') {
+                    return (
+                      <th
+                        key={col.id}
+                        style={stickyStyle}
+                        className={`p-3 border-b border-slate-700 font-bold ${stickyClass}`}
+                      >
+                        <div
+                          onClick={() => setSortSpkAsc(!sortSpkAsc)}
+                          className="flex items-center justify-between cursor-pointer select-none group"
+                          title="Klik untuk urutkan SPK Asc/Desc"
+                        >
+                          <span>{col.label}</span>
+                          {sortSpkAsc ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-blue-400" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-blue-400" />
+                          )}
+                        </div>
+                      </th>
+                    );
+                  }
 
-                {/* 14 Checklist Columns */}
-                {CHECKLIST_KEYS.map((ck) => (
-                  <th key={ck} className="p-3 border-b border-slate-700 text-center">
-                    {ck}
-                  </th>
-                ))}
-
-                <th className="p-3 border-b border-slate-700">Keterangan</th>
-                <th className="p-3 border-b border-slate-700 sticky-col-action text-center font-bold">Aksi</th>
+                  return (
+                    <th
+                      key={col.id}
+                      style={stickyStyle}
+                      className={`p-3 border-b border-slate-700 ${alignClass} ${
+                        sticky || isActionCol ? 'font-bold' : ''
+                      } ${stickyClass}`}
+                    >
+                      {col.label}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-200">
               {paginatedData.length === 0 ? (
                 <tr>
-                  <td colSpan={30} className="p-8 text-center text-slate-400 italic">
+                  <td colSpan={Math.max(1, visibleColumns.length)} className="p-8 text-center text-slate-400 italic">
                     Tidak ada proyek yang sesuai dengan kriteria filter.
                   </td>
                 </tr>
@@ -2174,7 +2304,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     totalRequired,
                     percent: checklistPercent,
                     isCustom
-                  } = getProjectChecklistProgress(item);
+                  } = getProjectChecklistProgress(item, activeChecklistKeys);
                   const rowBg =
                     isOverdue || isLate
                       ? 'overdue-row bg-rose-50/70 hover:bg-rose-100/60'
@@ -2184,308 +2314,549 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                   return (
                     <tr key={item.SPK} className={`${rowBg} transition-colors border-b border-slate-200`}>
-                      <td
-                        className={`p-3 sticky-col-1 text-center font-medium text-slate-600 ${
-                          isOverdue || isLate
+                      {visibleColumns.map((col, colIdx) => {
+                        const sticky = stickyOffsets.get(col.id);
+                        const isFirstCol = colIdx === 0;
+                        const firstColIndicator = isFirstCol
+                          ? isOverdue || isLate
                             ? 'border-l-4 border-l-rose-600'
                             : isDueSoon
                             ? 'border-l-4 border-l-amber-500'
                             : ''
-                        }`}
-                      >
-                        {globalIdx}
-                      </td>
-                      <td className="p-3 sticky-col-2 text-center font-semibold text-indigo-700">{item.Bulan}</td>
-                      <td className="p-3 sticky-col-3 font-bold text-blue-600 font-mono">
-                        <div className="flex flex-col items-start gap-0.5">
-                          <span>
-                            <HighlightedText text={item.SPK} query={searchQuery} />
-                          </span>
-                          {isOverdue && (
-                            <span
-                              title={milestoneStatus.warningMessage}
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-sans text-[9px] font-extrabold ${
-                                milestoneStatus.severity === 'critical'
-                                  ? 'bg-rose-600 text-white animate-pulse'
-                                  : 'bg-rose-100 text-rose-800 border border-rose-300'
-                              }`}
-                            >
-                              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-                              <span>{milestoneStatus.shortLabel}</span>
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3 sticky-col-4 font-mono text-slate-700 truncate" title={item['Nomor PO']}>
-                        <HighlightedText text={item['Nomor PO']} query={searchQuery} />
-                      </td>
-                      <td className="p-3 sticky-col-5 font-medium text-slate-800" title={item.Customer}>
-                        <div className="flex items-center justify-between gap-1.5 max-w-[170px]">
-                          <span className="truncate">
-                            <HighlightedText text={item.Customer} query={searchQuery} />
-                          </span>
-                          {onOpenCustomerBarcode && item.Customer && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenCustomerBarcode(item.Customer)}
-                              title={`Buka Barcode & Rekam Jejak ${item.Customer}`}
-                              className="p-1 rounded hover:bg-indigo-100 text-indigo-600 shrink-0 transition"
-                            >
-                              <QrCode className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3 sticky-col-6 text-center">
-                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${
-                          item.Status === 'Selesai'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : item.Status === 'In Progress'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}>
-                          {item.Status}
-                        </span>
-                      </td>
-                      <td className="p-3 sticky-col-7 text-center font-mono text-slate-600">{item['Delivery Time']}</td>
-                      <td className="p-3 sticky-col-8 font-semibold text-slate-800 max-w-[220px] truncate" title={item['Nama Project']}>
-                        <HighlightedText text={item['Nama Project']} query={searchQuery} />
-                      </td>
-                      <td className="p-3 sticky-col-9 text-slate-700 font-medium truncate" title={item.PIC}>
-                        <HighlightedText text={item.PIC} query={searchQuery} />
-                      </td>
-                      <td className="p-3 text-right font-bold text-slate-800">{item['Qty Drawing']}</td>
-                      <td className="p-3 text-center font-mono text-slate-600">{item['Permintaan Drawing/Design'] || '-'}</td>
-                      <td className="p-3 text-center font-mono font-medium text-slate-700">
-                        <div className="inline-flex items-center justify-center gap-1.5">
-                          <span className={isOverdue ? 'text-rose-700 font-bold' : ''}>
-                            {item['Target Design'] || '-'}
-                          </span>
-                          {isDueSoon && deadlineInfo && (
-                            <span
-                              title={deadlineInfo.title}
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border font-sans text-[10px] font-bold ${
-                                deadlineInfo.diffDays === 0
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-amber-50 text-amber-800 border-amber-200'
-                              }`}
-                            >
-                              <Clock3 className="w-2.5 h-2.5 shrink-0" />
-                              <span>{deadlineInfo.label}</span>
-                            </span>
-                          )}
-                          {isOverdue && (
-                            <span
-                              title={milestoneStatus.warningMessage}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-bold border ${
-                                milestoneStatus.severity === 'critical'
-                                  ? 'bg-rose-600 text-white border-rose-700 shadow-xs animate-pulse'
-                                  : 'bg-rose-100 text-rose-800 border-rose-300'
-                              }`}
-                            >
-                              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-                              <span>{milestoneStatus.badgeLabel}</span>
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3 text-center font-mono text-slate-600">{item['Tanggal Penyelesaian'] || '-'}</td>
+                          : '';
+                        const stickyClass = sticky
+                          ? `dynamic-sticky-col ${sticky.isLastFrozen ? 'dynamic-sticky-col-last' : ''}`
+                          : '';
+                        const stickyStyle = sticky
+                          ? ({
+                              '--sticky-left': `${sticky.leftPx}px`,
+                              '--sticky-w': `${sticky.widthPx}px`,
+                            } as React.CSSProperties)
+                          : undefined;
 
-                      {/* CAD & PDF Viewer Links */}
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center space-x-1.5">
-                          {!isReadOnly && (
-                            <button
-                              onClick={() => onUploadClick(item.SPK)}
-                              className="p-1 rounded bg-sky-50 text-sky-600 hover:bg-sky-100 border border-sky-200 transition"
-                              title="Upload File CAD atau Dokumen PDF Drawing"
-                            >
-                              <CloudUpload className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          {item['File CAD Drive'] && (() => {
-                            const driveUrl = item['File CAD Drive'];
-                            const isPdfDoc = typeof driveUrl === 'string' && (
-                              driveUrl.toLowerCase().includes('.pdf') || 
-                              driveUrl.startsWith('data:application/pdf') || 
-                              driveUrl.includes('/pdf_')
-                            );
+                        // 1. Checklist Date Columns (built-in or custom Manager checklist columns)
+                        if (col.inputType === 'checklist_date') {
+                          const ck = col.key;
+                          const isRequired = requiredKeys.includes(ck);
+                          if (!isRequired) {
                             return (
-                              <a
-                                href={driveUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={`px-1.5 py-1 rounded border transition flex items-center space-x-1 ${
-                                  isPdfDoc
-                                    ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 border-rose-200 shadow-sm'
-                                    : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 border-emerald-200'
-                                }`}
-                                title={isPdfDoc ? `Buka File Drawing PDF (${item.SPK})` : `Buka File di Drive (${item.SPK})`}
-                              >
-                                {isPdfDoc ? (
-                                  <>
-                                    <FileText className="w-3.5 h-3.5 text-rose-600" />
-                                    <span className="text-[10px] font-bold">PDF</span>
-                                  </>
-                                ) : (
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                )}
-                              </a>
+                              <td key={col.id} className={`p-3 text-center bg-slate-50/70 ${firstColIndicator}`}>
+                                <span
+                                  title="Item checklist tidak diwajibkan oleh Manager untuk project ini"
+                                  className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200 text-[10px] font-bold select-none"
+                                >
+                                  N/A
+                                </span>
+                              </td>
                             );
-                          })()}
-                          <button
-                            onClick={() => onOpenCadViewer(item.SPK, item['Nama Project'], item.Customer)}
-                            className="p-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 transition"
-                            title="Buka 3D CAD .STEP Viewer"
-                          >
-                            <Box className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Progress Checklist Column */}
-                      <td className="p-3 text-center">
-                        <div className="inline-flex flex-col items-center gap-1 min-w-[105px]">
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                            <span className="font-mono text-slate-800 tabular-nums">
-                              {totalRequired > 0 ? `${completedCount}/${totalRequired}` : '0/0'}
-                            </span>
-                            <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-mono text-[10px] tabular-nums">
-                              {totalRequired > 0 ? `${checklistPercent}%` : 'N/A'}
-                            </span>
-                            {isCustom && (
-                              <span
-                                title="Checklist wajib disesuaikan oleh Manager"
-                                className="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-extrabold"
-                              >
-                                Custom
-                              </span>
-                            )}
-                            {pendingSpkApprovalMap.has(item.SPK) && (
-                              <span
-                                title="Ada pengajuan perubahan checklist dari Supervisor menunggu ACC Manager"
-                                className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold"
-                              >
-                                Pending ACC
-                              </span>
-                            )}
-                          </div>
-                          <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 rounded-full transition-all"
-                              style={{ width: `${checklistPercent}%` }}
-                            />
-                          </div>
-                          {canConfigureChecklist && onUpdateRequiredChecklists && (
-                            <button
-                              type="button"
-                              onClick={() => openChecklistScopeModal(item)}
-                              title={
-                                userRole === 'Manager'
-                                  ? 'Atur item checklist wajib untuk project ini'
-                                  : 'Atur usulan checklist wajib (memerlukan persetujuan Manager)'
-                              }
-                              className="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
-                            >
-                              <SlidersHorizontal className="w-2.5 h-2.5" />
-                              <span>Atur Wajib</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* 14 Checklist item columns */}
-                      {CHECKLIST_KEYS.map((ck) => {
-                        const isRequired = requiredKeys.includes(ck);
-                        if (!isRequired) {
+                          }
+                          const val = item[ck] || '';
+                          const isChecked = val !== '';
                           return (
-                            <td key={ck} className="p-3 text-center bg-slate-50/70">
-                              <span
-                                title="Item checklist tidak diwajibkan oleh Manager untuk project ini"
-                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200 text-[10px] font-bold select-none"
-                              >
-                                N/A
-                              </span>
+                            <td key={col.id} className={`p-3 text-center ${firstColIndicator}`}>
+                              <div className="inline-flex items-center space-x-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  disabled={isReadOnly}
+                                  onChange={(e) => onChecklistToggle(item.SPK, ck, e.target.checked)}
+                                  className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
+                                />
+                                <input
+                                  type="date"
+                                  value={val}
+                                  disabled={isReadOnly}
+                                  onChange={(e) => onChecklistDateChange(item.SPK, ck, e.target.value)}
+                                  className="text-[10px] bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 focus:ring-1 focus:ring-blue-500 focus:outline-none w-28 text-center disabled:opacity-60"
+                                />
+                              </div>
                             </td>
                           );
                         }
-                        const val = item[ck] || '';
-                        const isChecked = val !== '';
-                        return (
-                          <td key={ck} className="p-3 text-center">
-                            <div className="inline-flex items-center space-x-1.5">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                disabled={isReadOnly}
-                                onChange={(e) => onChecklistToggle(item.SPK, ck, e.target.checked)}
-                                className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
-                              />
-                              <input
-                                type="date"
-                                value={val}
-                                disabled={isReadOnly}
-                                onChange={(e) => onChecklistDateChange(item.SPK, ck, e.target.value)}
-                                className="text-[10px] bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 focus:ring-1 focus:ring-blue-500 focus:outline-none w-28 text-center disabled:opacity-60"
-                              />
-                            </div>
-                          </td>
-                        );
-                      })}
 
-                      <td className="p-3 max-w-xs truncate text-slate-600" title={item.keterangan}>
-                        <div className="truncate">
-                          <HighlightedText text={item.keterangan} fallback="-" query={searchQuery} />
-                        </div>
-                        {item.lastModifiedBy && (
-                          <div
-                            className="text-[10px] text-indigo-600 font-semibold truncate mt-0.5"
-                            title={`Terakhir diubah oleh ${item.lastModifiedBy} (${item.lastModifiedAt || ''})`}
-                          >
-                            Diubah: {item.lastModifiedBy}
-                          </div>
-                        )}
-                      </td>
+                        // 2. Custom Non-Checklist Columns (Text / Date / Number)
+                        if (col.isCustom) {
+                          const rawVal = item[col.key] ?? '';
+                          if (col.inputType === 'date') {
+                            return (
+                              <td key={col.id} className={`p-3 text-center ${firstColIndicator}`}>
+                                <input
+                                  type="date"
+                                  value={String(rawVal || '')}
+                                  disabled={isReadOnly}
+                                  onChange={(e) =>
+                                    onCustomFieldChange &&
+                                    onCustomFieldChange(item.SPK, col.key, col.label, e.target.value)
+                                  }
+                                  className="text-[10px] bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 focus:ring-1 focus:ring-blue-500 focus:outline-none w-28 text-center font-mono disabled:opacity-60"
+                                />
+                              </td>
+                            );
+                          }
 
-                      {/* Action column */}
-                      <td className="p-3 sticky-col-action text-center space-x-1">
-                        {!isReadOnly ? (
-                          <div className="inline-flex items-center gap-1">
-                            {canConfigureChecklist && onUpdateRequiredChecklists && (
-                              <button
-                                type="button"
-                                onClick={() => openChecklistScopeModal(item)}
-                                className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
-                                title={
-                                  userRole === 'Manager'
-                                    ? 'Atur Checklist Wajib (Manager)'
-                                    : 'Atur Usulan Checklist Wajib (Persetujuan Manager)'
+                          const isEditingThis =
+                            editingCustomCell?.spk === item.SPK && editingCustomCell?.key === col.key;
+
+                          if (isEditingThis) {
+                            const commitCustomEdit = () => {
+                              if (onCustomFieldChange && editingCustomCell) {
+                                const trimmed = editingCustomCell.value.trim();
+                                const nextVal =
+                                  col.inputType === 'number' && trimmed !== ''
+                                    ? Number(trimmed)
+                                    : trimmed;
+                                onCustomFieldChange(item.SPK, col.key, col.label, nextVal);
+                              }
+                              setEditingCustomCell(null);
+                            };
+
+                            return (
+                              <td key={col.id} className={`p-2 min-w-[140px] ${firstColIndicator}`}>
+                                <input
+                                  type={col.inputType === 'number' ? 'number' : 'text'}
+                                  value={editingCustomCell.value}
+                                  onChange={(e) =>
+                                    setEditingCustomCell((prev) =>
+                                      prev ? { ...prev, value: e.target.value } : null
+                                    )
+                                  }
+                                  onBlur={commitCustomEdit}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      commitCustomEdit();
+                                    } else if (e.key === 'Escape') {
+                                      setEditingCustomCell(null);
+                                    }
+                                  }}
+                                  autoFocus
+                                  className={`w-full text-xs bg-white border border-indigo-400 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                    col.inputType === 'number' ? 'text-right font-mono tabular-nums' : ''
+                                  }`}
+                                />
+                              </td>
+                            );
+                          }
+
+                          return (
+                            <td
+                              key={col.id}
+                              onClick={() => {
+                                if (!isReadOnly && onCustomFieldChange) {
+                                  setEditingCustomCell({
+                                    spk: item.SPK,
+                                    key: col.key,
+                                    label: col.label,
+                                    value: String(rawVal ?? ''),
+                                  });
                                 }
-                              >
-                                <SlidersHorizontal className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            <button
-                              onClick={() => onEditClick(item)}
-                              className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
-                              title="Edit Data"
+                              }}
+                              title={
+                                !isReadOnly && onCustomFieldChange
+                                  ? `Klik untuk mengisi/ubah ${col.label}`
+                                  : String(rawVal || '')
+                              }
+                              className={`p-3 max-w-[180px] truncate ${
+                                col.inputType === 'number'
+                                  ? 'text-right font-mono font-bold tabular-nums text-slate-800'
+                                  : 'text-slate-700'
+                              } ${
+                                !isReadOnly && onCustomFieldChange
+                                  ? 'cursor-pointer hover:bg-indigo-50/70'
+                                  : ''
+                              } ${firstColIndicator}`}
                             >
-                              <PenSquare className="w-3.5 h-3.5" />
-                            </button>
-                            {userRole === 'Manager' && (
-                              <button
-                                onClick={() => onDeleteClick(item.SPK)}
-                                className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
-                                title="Hapus Data (Manager Only)"
+                              {String(rawVal || '').trim() !== '' ? (
+                                <HighlightedText text={String(rawVal)} query={searchQuery} />
+                              ) : (
+                                <span className="text-slate-300">-</span>
+                              )}
+                            </td>
+                          );
+                        }
+
+                        // 3. Built-in Project Columns
+                        switch (col.key) {
+                          case '__no__':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 text-center font-medium text-slate-600 tabular-nums ${stickyClass} ${firstColIndicator}`}
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 italic">Read-Only</span>
-                        )}
-                      </td>
+                                {globalIdx}
+                              </td>
+                            );
+                          case 'Bulan':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 text-center font-semibold text-indigo-700 ${stickyClass} ${firstColIndicator}`}
+                              >
+                                {item.Bulan}
+                              </td>
+                            );
+                          case 'SPK':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 font-bold text-blue-600 font-mono ${stickyClass} ${firstColIndicator}`}
+                              >
+                                <div className="flex flex-col items-start gap-0.5">
+                                  <span>
+                                    <HighlightedText text={item.SPK} query={searchQuery} />
+                                  </span>
+                                  {isOverdue && (
+                                    <span
+                                      title={milestoneStatus.warningMessage}
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-sans text-[9px] font-extrabold ${
+                                        milestoneStatus.severity === 'critical'
+                                          ? 'bg-rose-600 text-white animate-pulse'
+                                          : 'bg-rose-100 text-rose-800 border border-rose-300'
+                                      }`}
+                                    >
+                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                      <span>{milestoneStatus.shortLabel}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          case 'Nomor PO':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 font-mono text-slate-700 truncate ${stickyClass} ${firstColIndicator}`}
+                                title={item['Nomor PO']}
+                              >
+                                <HighlightedText text={item['Nomor PO']} query={searchQuery} />
+                              </td>
+                            );
+                          case 'Customer':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 font-medium text-slate-800 ${stickyClass} ${firstColIndicator}`}
+                                title={item.Customer}
+                              >
+                                <div className="flex items-center justify-between gap-1.5 max-w-[170px]">
+                                  <span className="truncate">
+                                    <HighlightedText text={item.Customer} query={searchQuery} />
+                                  </span>
+                                  {onOpenCustomerBarcode && item.Customer && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenCustomerBarcode(item.Customer)}
+                                      title={`Buka Barcode & Rekam Jejak ${item.Customer}`}
+                                      className="p-1 rounded hover:bg-indigo-100 text-indigo-600 shrink-0 transition"
+                                    >
+                                      <QrCode className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          case 'Status':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 text-center ${stickyClass} ${firstColIndicator}`}
+                              >
+                                <span
+                                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${
+                                    item.Status === 'Selesai'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : item.Status === 'In Progress'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                  }`}
+                                >
+                                  {item.Status}
+                                </span>
+                              </td>
+                            );
+                          case 'Delivery Time':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 text-center font-mono text-slate-600 tabular-nums ${stickyClass} ${firstColIndicator}`}
+                              >
+                                {item['Delivery Time']}
+                              </td>
+                            );
+                          case 'Nama Project':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 font-semibold text-slate-800 max-w-[220px] truncate ${stickyClass} ${firstColIndicator}`}
+                                title={item['Nama Project']}
+                              >
+                                <HighlightedText text={item['Nama Project']} query={searchQuery} />
+                              </td>
+                            );
+                          case 'PIC':
+                            return (
+                              <td
+                                key={col.id}
+                                style={stickyStyle}
+                                className={`p-3 text-slate-700 font-medium truncate ${stickyClass} ${firstColIndicator}`}
+                                title={item.PIC}
+                              >
+                                <HighlightedText text={item.PIC} query={searchQuery} />
+                              </td>
+                            );
+                          case 'Qty Drawing':
+                            return (
+                              <td
+                                key={col.id}
+                                className={`p-3 text-right font-bold text-slate-800 tabular-nums ${firstColIndicator}`}
+                              >
+                                {item['Qty Drawing']}
+                              </td>
+                            );
+                          case 'Permintaan Drawing/Design':
+                            return (
+                              <td
+                                key={col.id}
+                                className={`p-3 text-center font-mono text-slate-600 tabular-nums ${firstColIndicator}`}
+                              >
+                                {item['Permintaan Drawing/Design'] || '-'}
+                              </td>
+                            );
+                          case 'Target Design':
+                            return (
+                              <td
+                                key={col.id}
+                                className={`p-3 text-center font-mono font-medium text-slate-700 tabular-nums ${firstColIndicator}`}
+                              >
+                                <div className="inline-flex items-center justify-center gap-1.5">
+                                  <span className={isOverdue ? 'text-rose-700 font-bold' : ''}>
+                                    {item['Target Design'] || '-'}
+                                  </span>
+                                  {isDueSoon && deadlineInfo && (
+                                    <span
+                                      title={deadlineInfo.title}
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border font-sans text-[10px] font-bold ${
+                                        deadlineInfo.diffDays === 0
+                                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                                      }`}
+                                    >
+                                      <Clock3 className="w-2.5 h-2.5 shrink-0" />
+                                      <span>{deadlineInfo.label}</span>
+                                    </span>
+                                  )}
+                                  {isOverdue && (
+                                    <span
+                                      title={milestoneStatus.warningMessage}
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-sans text-[10px] font-bold border ${
+                                        milestoneStatus.severity === 'critical'
+                                          ? 'bg-rose-600 text-white border-rose-700 shadow-xs animate-pulse'
+                                          : 'bg-rose-100 text-rose-800 border-rose-300'
+                                      }`}
+                                    >
+                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                      <span>{milestoneStatus.badgeLabel}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          case 'Tanggal Penyelesaian':
+                            return (
+                              <td
+                                key={col.id}
+                                className={`p-3 text-center font-mono text-slate-600 tabular-nums ${firstColIndicator}`}
+                              >
+                                {item['Tanggal Penyelesaian'] || '-'}
+                              </td>
+                            );
+                          case '__cad__':
+                            return (
+                              <td key={col.id} className={`p-3 text-center ${firstColIndicator}`}>
+                                <div className="flex items-center justify-center space-x-1.5">
+                                  {!isReadOnly && (
+                                    <button
+                                      onClick={() => onUploadClick(item.SPK)}
+                                      className="p-1 rounded bg-sky-50 text-sky-600 hover:bg-sky-100 border border-sky-200 transition"
+                                      title="Upload File CAD atau Dokumen PDF Drawing"
+                                    >
+                                      <CloudUpload className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                  {item['File CAD Drive'] &&
+                                    (() => {
+                                      const driveUrl = item['File CAD Drive'];
+                                      const isPdfDoc =
+                                        typeof driveUrl === 'string' &&
+                                        (driveUrl.toLowerCase().includes('.pdf') ||
+                                          driveUrl.startsWith('data:application/pdf') ||
+                                          driveUrl.includes('/pdf_'));
+                                      return (
+                                        <a
+                                          href={driveUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className={`px-1.5 py-1 rounded border transition flex items-center space-x-1 ${
+                                            isPdfDoc
+                                              ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 border-rose-200 shadow-sm'
+                                              : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 border-emerald-200'
+                                          }`}
+                                          title={
+                                            isPdfDoc
+                                              ? `Buka File Drawing PDF (${item.SPK})`
+                                              : `Buka File di Drive (${item.SPK})`
+                                          }
+                                        >
+                                          {isPdfDoc ? (
+                                            <>
+                                              <FileText className="w-3.5 h-3.5 text-rose-600" />
+                                              <span className="text-[10px] font-bold">PDF</span>
+                                            </>
+                                          ) : (
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                          )}
+                                        </a>
+                                      );
+                                    })()}
+                                  <button
+                                    onClick={() => onOpenCadViewer(item.SPK, item['Nama Project'], item.Customer)}
+                                    className="p-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 transition"
+                                    title="Buka 3D CAD .STEP Viewer"
+                                  >
+                                    <Box className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            );
+                          case '__progress__':
+                            return (
+                              <td key={col.id} className={`p-3 text-center ${firstColIndicator}`}>
+                                <div className="inline-flex flex-col items-center gap-1 min-w-[105px]">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                                    <span className="font-mono text-slate-800 tabular-nums">
+                                      {totalRequired > 0 ? `${completedCount}/${totalRequired}` : '0/0'}
+                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-mono text-[10px] tabular-nums">
+                                      {totalRequired > 0 ? `${checklistPercent}%` : 'N/A'}
+                                    </span>
+                                    {isCustom && (
+                                      <span
+                                        title="Checklist wajib disesuaikan oleh Manager"
+                                        className="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-extrabold"
+                                      >
+                                        Custom
+                                      </span>
+                                    )}
+                                    {pendingSpkApprovalMap.has(item.SPK) && (
+                                      <span
+                                        title="Ada pengajuan perubahan checklist dari Supervisor menunggu ACC Manager"
+                                        className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold"
+                                      >
+                                        Pending ACC
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 rounded-full transition-all"
+                                      style={{ width: `${checklistPercent}%` }}
+                                    />
+                                  </div>
+                                  {canConfigureChecklist && onUpdateRequiredChecklists && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openChecklistScopeModal(item)}
+                                      title={
+                                        userRole === 'Manager'
+                                          ? 'Atur item checklist wajib untuk project ini'
+                                          : 'Atur usulan checklist wajib (memerlukan persetujuan Manager)'
+                                      }
+                                      className="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
+                                    >
+                                      <SlidersHorizontal className="w-2.5 h-2.5" />
+                                      <span>Atur Wajib</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          case 'keterangan':
+                            return (
+                              <td
+                                key={col.id}
+                                className={`p-3 max-w-xs truncate text-slate-600 ${firstColIndicator}`}
+                                title={item.keterangan}
+                              >
+                                <div className="truncate">
+                                  <HighlightedText text={item.keterangan} fallback="-" query={searchQuery} />
+                                </div>
+                                {item.lastModifiedBy && (
+                                  <div
+                                    className="text-[10px] text-indigo-600 font-semibold truncate mt-0.5"
+                                    title={`Terakhir diubah oleh ${item.lastModifiedBy} (${item.lastModifiedAt || ''})`}
+                                  >
+                                    Diubah: {item.lastModifiedBy}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          case '__action__':
+                            return (
+                              <td key={col.id} className="p-3 sticky-col-action text-center space-x-1">
+                                {!isReadOnly ? (
+                                  <div className="inline-flex items-center gap-1">
+                                    {canConfigureChecklist && onUpdateRequiredChecklists && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openChecklistScopeModal(item)}
+                                        className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
+                                        title={
+                                          userRole === 'Manager'
+                                            ? 'Atur Checklist Wajib (Manager)'
+                                            : 'Atur Usulan Checklist Wajib (Persetujuan Manager)'
+                                        }
+                                      >
+                                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                    <button
+                                      onClick={() => onEditClick(item)}
+                                      className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
+                                      title="Edit Data"
+                                    >
+                                      <PenSquare className="w-3.5 h-3.5" />
+                                    </button>
+                                    {userRole === 'Manager' && (
+                                      <button
+                                        onClick={() => onDeleteClick(item.SPK)}
+                                        className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
+                                        title="Hapus Data (Manager Only)"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 italic">Read-Only</span>
+                                )}
+                              </td>
+                            );
+                          default:
+                            return (
+                              <td key={col.id} className={`p-3 text-slate-700 ${firstColIndicator}`}>
+                                {String(item[col.key] ?? '-')}
+                              </td>
+                            );
+                        }
+                      })}
                     </tr>
                   );
                 })
@@ -2574,21 +2945,25 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   Pilih item checklist yang berlaku untuk project ini. Item yang tidak dipilih otomatis ditandai <strong className="text-slate-800">N/A</strong>.
                 </p>
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-extrabold tabular-nums">
-                  {scopeDraftKeys.length} / {CHECKLIST_KEYS.length} Aktif
+                  {scopeDraftKeys.length} / {activeChecklistKeys.length} Aktif
                 </span>
               </div>
 
               {/* Preset Buttons */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {CHECKLIST_PRESETS.map((preset) => {
+                  const presetKeys =
+                    preset.id === 'full'
+                      ? activeChecklistKeys
+                      : preset.keys.filter((k) => activeChecklistKeys.includes(k));
                   const isSame =
-                    preset.keys.length === scopeDraftKeys.length &&
-                    preset.keys.every((k) => scopeDraftKeys.includes(k));
+                    presetKeys.length === scopeDraftKeys.length &&
+                    presetKeys.every((k) => scopeDraftKeys.includes(k));
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setScopeDraftKeys([...preset.keys])}
+                      onClick={() => setScopeDraftKeys([...presetKeys])}
                       title={preset.description}
                       className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
                         isSame
@@ -2596,7 +2971,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-indigo-50'
                       }`}
                     >
-                      {preset.label}
+                      {preset.id === 'full' ? `Full ${activeChecklistKeys.length} Item` : preset.label}
                     </button>
                   );
                 })}
@@ -2613,9 +2988,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 </button>
               </div>
 
-              {/* 14 Checklist Grid */}
+              {/* Dynamic Checklist Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {CHECKLIST_KEYS.map((ck) => {
+                {activeChecklistKeys.map((ck) => {
                   const active = scopeDraftKeys.includes(ck);
                   const alreadyHasDate = Boolean(checklistScopeProject[ck]);
                   return (
@@ -2626,7 +3001,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setScopeDraftKeys((prev) =>
                           prev.includes(ck)
                             ? prev.filter((k) => k !== ck)
-                            : CHECKLIST_KEYS.filter((k) => k === ck || prev.includes(k))
+                            : activeChecklistKeys.filter((k) => k === ck || prev.includes(k))
                         )
                       }
                       className={`px-3 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition ${
@@ -2684,6 +3059,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Manager-Only Column Configuration Modal */}
+      {userRole === 'Manager' && onSaveColumns && (
+        <ColumnManagerModal
+          isOpen={isColumnManagerOpen}
+          onClose={() => setIsColumnManagerOpen(false)}
+          columns={effectiveColumns}
+          onSaveColumns={onSaveColumns}
+        />
       )}
     </div>
   );

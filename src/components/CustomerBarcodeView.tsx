@@ -7,11 +7,13 @@ import {
   ReviewCostItem,
   ReviewErrorItem,
   UserRole,
-  ChecklistKey
+  ChecklistKey,
+  MonitoringColumnConfig
 } from '../types/engineering';
 import { PartAttachmentPreviewModal } from './PartAttachmentPreviewModal';
 import { formatFileSize } from '../utils/partAttachmentUtils';
-import { CHECKLIST_KEYS, MONTH_FULL_NAMES, getProjectChecklistProgress } from '../data/initialData';
+import { MONTH_FULL_NAMES, getProjectChecklistProgress } from '../data/initialData';
+import { getActiveChecklistKeys } from '../utils/monitoringColumns';
 import { calculateProjectMilestoneOverdue } from '../utils/milestoneOverdue';
 import {
   CustomerRecordSummary,
@@ -78,6 +80,7 @@ interface CustomerBarcodeViewProps {
   onEditProject: (project: EngineeringProject) => void;
   onOpenCadViewer: (spk: string, projectName: string, customer: string) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+  columns?: MonitoringColumnConfig[];
 }
 
 export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
@@ -95,8 +98,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   onChecklistDateChange,
   onEditProject,
   onOpenCadViewer,
-  showToast
+  showToast,
+  columns
 }) => {
+  const activeChecklistKeys = useMemo(() => getActiveChecklistKeys(columns), [columns]);
   const [barcodeViewMode, setBarcodeViewMode] = useState<'customers' | 'spk'>('customers');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
@@ -136,9 +141,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         standartPartList,
         feedbackList,
         reviewCostList,
-        reviewErrorList
+        reviewErrorList,
+        availableChecklistKeys: activeChecklistKeys
       }),
-    [projects, standartPartList, feedbackList, reviewCostList, reviewErrorList]
+    [projects, standartPartList, feedbackList, reviewCostList, reviewErrorList, activeChecklistKeys]
   );
 
   // Auto-open customer dossier when navigated via scanned QR URL or direct customer jump
@@ -292,10 +298,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         } else if (spkProgressFilter === 'due_soon') {
           if (!calculateProjectMilestoneOverdue(p['Target Design'], p.Status).isDueSoon) return false;
         } else if (spkProgressFilter === 'incomplete') {
-          const prog = getProjectChecklistProgress(p);
+          const prog = getProjectChecklistProgress(p, activeChecklistKeys);
           if (prog.totalRequired === 0 || prog.percent >= 100) return false;
         } else if (spkProgressFilter === 'complete_100') {
-          const prog = getProjectChecklistProgress(p);
+          const prog = getProjectChecklistProgress(p, activeChecklistKeys);
           if (prog.totalRequired === 0 || prog.percent < 100) return false;
         }
       }
@@ -315,7 +321,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     return list.slice().sort((a, b) => {
       let cmp = 0;
       if (spkSortBy === 'progress') {
-        cmp = getProjectChecklistProgress(a).percent - getProjectChecklistProgress(b).percent;
+        cmp = getProjectChecklistProgress(a, activeChecklistKeys).percent - getProjectChecklistProgress(b, activeChecklistKeys).percent;
       } else if (spkSortBy === 'target') {
         const ta = a['Target Design'] || '9999-99-99';
         const tb = b['Target Design'] || '9999-99-99';
@@ -336,7 +342,8 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     spkCustomerFilter,
     spkProgressFilter,
     spkSortBy,
-    spkSortOrder
+    spkSortOrder,
+    activeChecklistKeys
   ]);
 
   const spkStats = useMemo(() => {
@@ -349,10 +356,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     ).length;
     const avgPct =
       total > 0
-        ? Math.round(filteredSpkProjects.reduce((sum, p) => sum + getProjectChecklistProgress(p).percent, 0) / total)
+        ? Math.round(filteredSpkProjects.reduce((sum, p) => sum + getProjectChecklistProgress(p, activeChecklistKeys).percent, 0) / total)
         : 0;
     return { total, allTotal, done, active, overdue, avgPct };
-  }, [filteredSpkProjects, projects.length]);
+  }, [filteredSpkProjects, projects.length, activeChecklistKeys]);
 
   const selectedCustomer = useMemo(
     () => customerRecords.find((c) => c.key === selectedCustomerKey) || null,
@@ -416,7 +423,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               (p.keterangan || '').toLowerCase().includes(q) ||
               (p['Target Design'] || '').toLowerCase().includes(q);
             if (hitMeta) return true;
-            const { requiredKeys } = getProjectChecklistProgress(p);
+            const { requiredKeys } = getProjectChecklistProgress(p, activeChecklistKeys);
             return requiredKeys.some(
               (ck) => ck.toLowerCase().includes(q) && Boolean(p[ck] && String(p[ck]).trim() !== '')
             );
@@ -753,8 +760,8 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
   const handleDownloadSpkSticker = async (project: EngineeringProject) => {
     const spkId = getSpkBarcodeId(project);
-    const { completedCount, totalRequired, percent } = getProjectChecklistProgress(project);
-    const qrValue = qrMode === 'url' ? buildSpkBarcodeUrl(spkId) : buildSpkOfflinePayload(project);
+    const { completedCount, totalRequired, percent } = getProjectChecklistProgress(project, activeChecklistKeys);
+    const qrValue = qrMode === 'url' ? buildSpkBarcodeUrl(spkId) : buildSpkOfflinePayload(project, activeChecklistKeys);
     await downloadSpkStickerPng({
       spk: spkId,
       projectName: project['Nama Project'],
@@ -833,7 +840,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         body:
           rec.projects.length > 0
             ? rec.projects.map((p) => {
-                const { completedCount, totalRequired } = getProjectChecklistProgress(p);
+                const { completedCount, totalRequired } = getProjectChecklistProgress(p, activeChecklistKeys);
                 return [
                   p.SPK,
                   p['Nomor PO'] || '-',
@@ -1063,7 +1070,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
         const p = filteredSpkProjects[i];
         const spkId = getSpkBarcodeId(p);
-        const { completedCount, totalRequired, percent } = getProjectChecklistProgress(p);
+        const { completedCount, totalRequired, percent } = getProjectChecklistProgress(p, activeChecklistKeys);
         const col = idxOnPage % 2;
         const row = Math.floor(idxOnPage / 2);
         const x = margin + col * (cardW + colGap);
@@ -1677,9 +1684,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredSpkProjects.map((p) => {
               const spkId = getSpkBarcodeId(p);
-              const { completedCount, totalRequired, percent, isCustom } = getProjectChecklistProgress(p);
+              const { completedCount, totalRequired, percent, isCustom } = getProjectChecklistProgress(p, activeChecklistKeys);
               const milestoneStatus = calculateProjectMilestoneOverdue(p['Target Design'], p.Status);
-              const qrValue = qrMode === 'url' ? buildSpkBarcodeUrl(spkId) : buildSpkOfflinePayload(p);
+              const qrValue = qrMode === 'url' ? buildSpkBarcodeUrl(spkId) : buildSpkOfflinePayload(p, activeChecklistKeys);
 
               return (
                 <div
@@ -2123,7 +2130,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           totalRequired,
                           percent: pct,
                           isCustom
-                        } = getProjectChecklistProgress(p);
+                        } = getProjectChecklistProgress(p, activeChecklistKeys);
                         const isExpanded = expandedProjectSpk === p.SPK;
 
                         return (
@@ -2265,7 +2272,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                             {/* Expanded Checklist Grid */}
                             {isExpanded && (
                               <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                {CHECKLIST_KEYS.map((key) => {
+                                {activeChecklistKeys.map((key) => {
                                   const isRequired = requiredKeys.includes(key);
                                   const dateVal = p[key];
                                   const done = isRequired && Boolean(dateVal && String(dateVal).trim() !== '');
@@ -2575,9 +2582,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
           totalRequired,
           percent,
           isCustom
-        } = getProjectChecklistProgress(selectedSpkProject);
+        } = getProjectChecklistProgress(selectedSpkProject, activeChecklistKeys);
         const spkQrVal =
-          qrMode === 'url' ? buildSpkBarcodeUrl(spkId) : buildSpkOfflinePayload(selectedSpkProject);
+          qrMode === 'url' ? buildSpkBarcodeUrl(spkId) : buildSpkOfflinePayload(selectedSpkProject, activeChecklistKeys);
         const canEditChecklist = !isReadOnly && Boolean(onChecklistToggle);
 
         return (
@@ -2733,7 +2740,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
                   {/* Checklist Items */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-                    {CHECKLIST_KEYS.map((key) => {
+                    {activeChecklistKeys.map((key) => {
                       const isRequired = requiredKeys.includes(key);
                       const dateVal = String(selectedSpkProject[key] || '').trim();
                       const isDone = isRequired && Boolean(dateVal);

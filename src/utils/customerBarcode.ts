@@ -111,8 +111,14 @@ export function buildSpkBarcodeUrl(spk: string): string {
   return url.toString();
 }
 
-export function buildSpkOfflinePayload(project: EngineeringProject): string {
-  const { completedCount, totalRequired, percent } = getProjectChecklistProgress(project);
+export function buildSpkOfflinePayload(
+  project: EngineeringProject,
+  availableChecklistKeys?: string[]
+): string {
+  const { completedCount, totalRequired, percent } = getProjectChecklistProgress(
+    project,
+    availableChecklistKeys
+  );
   const spkId = getSpkBarcodeId(project);
   const lines = [
     `KMIL PROGRESS SPK`,
@@ -133,8 +139,16 @@ export function aggregateCustomerRecords(params: {
   feedbackList: DesignFeedbackItem[];
   reviewCostList: ReviewCostItem[];
   reviewErrorList: ReviewErrorItem[];
+  availableChecklistKeys?: string[];
 }): CustomerRecordSummary[] {
-  const { projects, standartPartList, feedbackList, reviewCostList, reviewErrorList } = params;
+  const {
+    projects,
+    standartPartList,
+    feedbackList,
+    reviewCostList,
+    reviewErrorList,
+    availableChecklistKeys
+  } = params;
 
   const map = new Map<
     string,
@@ -214,7 +228,7 @@ export function aggregateCustomerRecords(params: {
 
     let checklistSumPct = 0;
     bucket.projects.forEach((p) => {
-      const { percent } = getProjectChecklistProgress(p);
+      const { percent } = getProjectChecklistProgress(p, availableChecklistKeys);
       checklistSumPct += percent;
     });
     const avgChecklistPct = totalProjects > 0 ? Math.round(checklistSumPct / totalProjects) : 0;

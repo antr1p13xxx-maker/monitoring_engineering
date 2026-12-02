@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -22,6 +22,10 @@ import {
   OfflineMutationType,
   registerOfflineSyncExecutor
 } from '../utils/offlineSyncQueue';
+import {
+  normalizeMonitoringColumns,
+  saveMonitoringColumnsLocally
+} from '../utils/monitoringColumns';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -34,6 +38,8 @@ const STAFF_ACCOUNTS_COLLECTION = 'staff_accounts';
 const AUDIT_LOGS_COLLECTION = 'activity_audit_logs';
 const ACTIVE_SESSIONS_COLLECTION = 'active_sessions';
 const TEAM_CHAT_COLLECTION = 'team_chat_messages';
+const COLUMN_CONFIGS_COLLECTION = 'monitoring_column_configs';
+const DEFAULT_COLUMN_CONFIG_DOC_ID = 'default_monitoring_columns';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -142,7 +148,7 @@ export async function saveProjectToFirestore(
 export async function updateChecklistInFirestore(
   spk: string, 
   checklistKey: string, 
-  value: string,
+  value: string | number,
   lastModifiedBy?: string,
   options?: { bypassQueue?: boolean }
 ): Promise<void> {
@@ -1277,6 +1283,74 @@ export async function deleteTeamChatMessageFromFirestore(messageId: string): Pro
   await deleteDoc(docRef);
 }
 
+/**
+ * Real-time listener untuk konfigurasi kolom dinamis tabel Monitoring Drawing.
+ */
+export function subscribeToFirestoreColumnConfig(
+  onUpdate: (columns: MonitoringColumnConfig[]) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DEFAULT_COLUMN_CONFIG_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      let parsed: unknown = null;
+      try {
+        parsed =
+          typeof data.columnsJson === 'string'
+            ? JSON.parse(data.columnsJson)
+            : data.columns;
+      } catch {
+        parsed = null;
+      }
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const normalized = normalizeMonitoringColumns(parsed);
+        saveMonitoringColumnsLocally(normalized);
+        onUpdate(normalized);
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore column config listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+/**
+ * Menyimpan konfigurasi kolom dinamis tabel Monitoring ke Firestore (atau antrean offline IndexedDB).
+ */
+export async function saveColumnConfigToFirestore(
+  columns: MonitoringColumnConfig[],
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const cleanColumns = normalizeMonitoringColumns(columns);
+  saveMonitoringColumnsLocally(cleanColumns);
+
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DEFAULT_COLUMN_CONFIG_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'column_config_save',
+    coalesceKey: `column_config:${DEFAULT_COLUMN_CONFIG_DOC_ID}`,
+    label: `Konfigurasi Kolom Monitoring (${cleanColumns.filter((c) => c.visible).length} aktif)`,
+    payload: { columns: cleanColumns, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: DEFAULT_COLUMN_CONFIG_DOC_ID,
+        columnsJson: JSON.stringify(cleanColumns),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1315,6 +1389,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
     case 'chat_send':
       await sendTeamChatMessageToFirestore(item.payload.message, { bypassQueue: true });
       break;
+    case 'column_config_save':
+      await saveColumnConfigToFirestore(
+        item.payload.columns,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
     default:
       break;
   }
@@ -1334,6 +1415,7 @@ export interface FirestoreCloudBackupPayload {
     months: Record<string, number | null>;
   }>;
   kpiYears?: Record<string, KPIItem[]>;
+  monitoringColumns?: MonitoringColumnConfig[];
 }
 
 /**
@@ -1343,6 +1425,7 @@ export async function exportFirestoreBackupPayload(params: {
   firebaseProjectId: string;
   fallbackProjects: EngineeringProject[];
   allYearsData: Record<string, KPIItem[]>;
+  monitoringColumns?: MonitoringColumnConfig[];
 }): Promise<FirestoreCloudBackupPayload> {
   let projects: EngineeringProject[] = [...params.fallbackProjects];
   const kpiRecordsRaw: FirestoreCloudBackupPayload['kpiRecordsRaw'] = [];
@@ -1415,11 +1498,12 @@ export async function exportFirestoreBackupPayload(params: {
     projects,
     kpiRecordsRaw,
     kpiYears: params.allYearsData,
+    ...(params.monitoringColumns ? { monitoringColumns: params.monitoringColumns } : {}),
   };
 }
 
 /**
- * Validasi & bulk-upsert data backup JSON (projects & KPI records) ke Firestore menggunakan chunked writeBatch.
+ * Validasi & bulk-upsert data backup JSON (projects, KPI records, & column config) ke Firestore menggunakan chunked writeBatch.
  */
 export async function bulkRestoreBackupToFirestore(
   rawBackup: unknown
@@ -1428,6 +1512,7 @@ export async function bulkRestoreBackupToFirestore(
   restoredKpiRecords: number;
   projects: EngineeringProject[];
   kpiRecords: Array<{ year: string; kpiId: number; months: Record<string, number | null> }>;
+  monitoringColumns?: MonitoringColumnConfig[];
 }> {
   if (!rawBackup || typeof rawBackup !== 'object') {
     throw new Error('Format file JSON tidak valid.');
@@ -1473,9 +1558,13 @@ export async function bulkRestoreBackupToFirestore(
   }
 
   const kpiRecords = Array.from(kpiMap.values());
+  const restoredColumns =
+    Array.isArray(parsed.monitoringColumns) && parsed.monitoringColumns.length > 0
+      ? normalizeMonitoringColumns(parsed.monitoringColumns)
+      : undefined;
 
-  if (projects.length === 0 && kpiRecords.length === 0) {
-    throw new Error('File backup tidak memiliki data proyek atau KPI yang valid untuk di-restore.');
+  if (projects.length === 0 && kpiRecords.length === 0 && !restoredColumns) {
+    throw new Error('File backup tidak memiliki data proyek, KPI, atau konfigurasi kolom yang valid untuk di-restore.');
   }
 
   const nowIso = new Date().toISOString();
@@ -1508,6 +1597,19 @@ export async function bulkRestoreBackupToFirestore(
     });
   });
 
+  if (restoredColumns) {
+    operations.push({
+      ref: doc(db, COLUMN_CONFIGS_COLLECTION, DEFAULT_COLUMN_CONFIG_DOC_ID),
+      data: {
+        id: DEFAULT_COLUMN_CONFIG_DOC_ID,
+        columnsJson: JSON.stringify(restoredColumns),
+        updatedBy: 'Cloud Backup Restore',
+        updatedAt: nowIso,
+      },
+    });
+    saveMonitoringColumnsLocally(restoredColumns);
+  }
+
   const BATCH_LIMIT = 400;
   for (let i = 0; i < operations.length; i += BATCH_LIMIT) {
     const chunk = operations.slice(i, i + BATCH_LIMIT);
@@ -1523,6 +1625,7 @@ export async function bulkRestoreBackupToFirestore(
     restoredKpiRecords: kpiRecords.length,
     projects,
     kpiRecords,
+    ...(restoredColumns ? { monitoringColumns: restoredColumns } : {}),
   };
 }
 

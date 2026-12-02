@@ -1,5 +1,46 @@
 export type UserRole = 'Manager' | 'Supervisor' | 'Lead' | 'Designer' | 'Drafter' | 'Viewer';
 
+export type DefaultChecklistKey =
+  | 'Konsep 3D/2D'
+  | 'APPROVAL'
+  | '3D'
+  | '2D'
+  | 'LIST STANDARD PART'
+  | 'list material'
+  | 'IRD'
+  | 'Squence'
+  | 'animation'
+  | 'dokumentasi'
+  | 'layout pengiriman'
+  | 'drawing box pengiriman'
+  | 'simulation'
+  | 'penawaran';
+
+export type ChecklistKey = string;
+
+export type MonitoringColumnGroup = 'core' | 'checklist';
+
+export type MonitoringColumnInputType =
+  | 'system'
+  | 'checklist_date'
+  | 'text'
+  | 'date'
+  | 'number';
+
+export interface MonitoringColumnConfig {
+  id: string;
+  key: string;
+  label: string;
+  group: MonitoringColumnGroup;
+  inputType: MonitoringColumnInputType;
+  visible: boolean;
+  locked?: boolean;
+  isCustom?: boolean;
+  isDefaultChecklist?: boolean;
+  frozenWidthPx?: number;
+  align?: 'left' | 'center' | 'right';
+}
+
 export interface EngineeringProject {
   No: number;
   Bulan: string;
@@ -34,23 +75,8 @@ export interface EngineeringProject {
   requiredChecklists?: ChecklistKey[];
   lastModifiedBy?: string;
   lastModifiedAt?: string;
+  [customKey: string]: any;
 }
-
-export type ChecklistKey =
-  | 'Konsep 3D/2D'
-  | 'APPROVAL'
-  | '3D'
-  | '2D'
-  | 'LIST STANDARD PART'
-  | 'list material'
-  | 'IRD'
-  | 'Squence'
-  | 'animation'
-  | 'dokumentasi'
-  | 'layout pengiriman'
-  | 'drawing box pengiriman'
-  | 'simulation'
-  | 'penawaran';
 
 export interface KPIItem {
   id: number;

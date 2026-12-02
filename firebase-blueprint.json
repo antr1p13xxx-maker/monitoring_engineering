@@ -188,6 +188,18 @@
         "createdAt": { "type": "string", "description": "Timestamp ISO waktu pengiriman pesan" }
       },
       "required": ["id", "roomId", "senderSessionId", "senderStaffId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "monitoring_column_configs": {
+      "title": "Monitoring Column Configs",
+      "description": "Konfigurasi dinamis daftar kolom tabel Monitoring Drawing yang diatur oleh Manager.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "ID konfigurasi (default_monitoring_columns)" },
+        "columnsJson": { "type": "string", "description": "JSON array definisi kolom MonitoringColumnConfig" },
+        "updatedBy": { "type": "string", "description": "Nama/role Manager terakhir yang mengubah konfigurasi" },
+        "updatedAt": { "type": "string", "description": "Timestamp ISO update terakhir" }
+      },
+      "required": ["id", "columnsJson"]
     }
   },
   "firestore": {
@@ -226,6 +238,10 @@
     "/team_chat_messages/{messageId}": {
       "schema": "#/entities/team_chat_messages",
       "description": "Pesan obrolan real-time antar pengguna yang sedang online."
+    },
+    "/monitoring_column_configs/{configId}": {
+      "schema": "#/entities/monitoring_column_configs",
+      "description": "Konfigurasi dinamis kolom tabel Monitoring Drawing yang disinkronkan secara real-time."
     }
   }
 }

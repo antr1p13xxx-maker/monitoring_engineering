@@ -8,7 +8,8 @@ export type OfflineMutationType =
   | 'standart_part_save'
   | 'approval_save'
   | 'audit_log_save'
-  | 'chat_send';
+  | 'chat_send'
+  | 'column_config_save';
 
 export interface OfflineMutationItem {
   id: string;

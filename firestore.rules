@@ -97,6 +97,12 @@ service cloud.firestore {
       allow delete: if isValidId(messageId);
     }
 
+    // Monitoring Table Dynamic Column Configurations Collection
+    match /monitoring_column_configs/{configId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(configId);
+    }
+
     // Connection testing endpoint
     match /test/{docId} {
       allow read, write: if true;

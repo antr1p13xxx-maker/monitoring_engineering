@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Header } from './components/Header';
 import { AuthGateModal } from './components/AuthGateModal';
 import { MonitoringView } from './components/MonitoringView';
@@ -67,7 +67,9 @@ import {
   removeActiveSessionFromFirestore,
   subscribeToFirestoreTeamChat,
   sendTeamChatMessageToFirestore,
-  deleteTeamChatMessageFromFirestore
+  deleteTeamChatMessageFromFirestore,
+  subscribeToFirestoreColumnConfig,
+  saveColumnConfigToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -83,12 +85,12 @@ import {
   SerahTerimaStandartPartItem,
   KPIApprovalRequest,
   ActiveSessionPresence,
-  TeamChatMessage
+  TeamChatMessage,
+  MonitoringColumnConfig
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
   INITIAL_STAFF_ACCOUNTS,
-  CHECKLIST_KEYS,
   getProjectRequiredChecklists,
   getBaseKPITemplate, 
   INITIAL_REVIEW_COST, 
@@ -97,6 +99,13 @@ import {
   INITIAL_STANDART_PART_HANDOVERS,
   MONTH_FULL_NAMES 
 } from './data/initialData';
+import {
+  getActiveChecklistKeys,
+  getCustomFormColumns,
+  loadMonitoringColumnsLocally,
+  normalizeMonitoringColumns,
+  saveMonitoringColumnsLocally
+} from './utils/monitoringColumns';
 import { CheckCircle2, AlertCircle, Info, Sparkles, Flame, MessageCircle, X } from 'lucide-react';
 
 export default function App() {
@@ -209,6 +218,15 @@ export default function App() {
     }
     return INITIAL_PROJECTS;
   });
+
+  // Dynamic Monitoring Columns State (Manager can add, hide, reorder, & delete columns)
+  const [monitoringColumns, setMonitoringColumns] = useState<MonitoringColumnConfig[]>(() =>
+    loadMonitoringColumnsLocally()
+  );
+  const activeChecklistKeys = useMemo(
+    () => getActiveChecklistKeys(monitoringColumns),
+    [monitoringColumns]
+  );
 
   // KPI Multi-year State
   const [activeYear, setActiveYear] = useState<string>('2026');
@@ -386,6 +404,10 @@ export default function App() {
   standartPartListRef.current = standartPartList;
   const projectsRef = useRef<EngineeringProject[]>(projects);
   projectsRef.current = projects;
+  const monitoringColumnsRef = useRef<MonitoringColumnConfig[]>(monitoringColumns);
+  monitoringColumnsRef.current = monitoringColumns;
+  const activeChecklistKeysRef = useRef<string[]>(activeChecklistKeys);
+  activeChecklistKeysRef.current = activeChecklistKeys;
 
   const currentIdentityKey = activeStaff ? `stf_${activeStaff.id}` : `ses_${sessionId}`;
   const currentChatDisplayName = activeStaff
@@ -869,6 +891,11 @@ export default function App() {
       }
     });
 
+    // 9. Real-time Monitoring Column Config Listener
+    const unsubColumns = subscribeToFirestoreColumnConfig((cols) => {
+      setMonitoringColumns(cols);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -880,6 +907,7 @@ export default function App() {
       unsubStandartParts();
       if (unsubFeedback) unsubFeedback();
       unsubApprovals();
+      unsubColumns();
     };
   }, [activeYear]);
 
@@ -1210,7 +1238,7 @@ export default function App() {
       const nextSpk = normalizedInputSpk || editingProject.SPK;
       const nextRequiredChecklists =
         userRole === 'Manager' && Array.isArray(formData.requiredChecklists)
-          ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists })
+          ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists }, activeChecklistKeys)
           : editingProject.requiredChecklists;
 
       const updatedProject: EngineeringProject = {
@@ -1230,24 +1258,36 @@ export default function App() {
       saveProjectToFirestore(updatedProject).catch((err) => console.warn('Firestore save error:', err));
 
       // Detect modified fields for Audit Log
-      const trackedFields: Array<keyof EngineeringProject> = [
-        'Bulan', 'Nomor PO', 'Customer', 'Status', 'Delivery Time', 'Nama Project',
-        'PIC', 'Qty Drawing', 'Permintaan Drawing/Design', 'Target Design',
-        'Tanggal Penyelesaian', 'Aktual Engineering', 'keterangan'
+      const customFormCols = getCustomFormColumns(monitoringColumnsRef.current);
+      const trackedFields: Array<{ key: string; label: string }> = [
+        { key: 'Bulan', label: 'Bulan' },
+        { key: 'Nomor PO', label: 'Nomor PO' },
+        { key: 'Customer', label: 'Customer' },
+        { key: 'Status', label: 'Status' },
+        { key: 'Delivery Time', label: 'Delivery Time' },
+        { key: 'Nama Project', label: 'Nama Project' },
+        { key: 'PIC', label: 'PIC' },
+        { key: 'Qty Drawing', label: 'Qty Drawing' },
+        { key: 'Permintaan Drawing/Design', label: 'Permintaan Drawing/Design' },
+        { key: 'Target Design', label: 'Target Design' },
+        { key: 'Tanggal Penyelesaian', label: 'Tanggal Penyelesaian' },
+        { key: 'Aktual Engineering', label: 'Aktual Engineering' },
+        { key: 'keterangan', label: 'keterangan' },
+        ...customFormCols.map((col) => ({ key: col.key, label: col.label }))
       ];
       const oldChanges: string[] = [];
       const newChanges: string[] = [];
-      trackedFields.forEach((field) => {
-        const prevVal = String(editingProject[field] ?? '');
-        const nextVal = String(updatedProject[field] ?? '');
+      trackedFields.forEach(({ key, label }) => {
+        const prevVal = String((editingProject as Record<string, any>)[key] ?? '');
+        const nextVal = String((updatedProject as Record<string, any>)[key] ?? '');
         if (prevVal !== nextVal) {
-          oldChanges.push(`${String(field)}: ${prevVal || '-'}`);
-          newChanges.push(`${String(field)}: ${nextVal || '-'}`);
+          oldChanges.push(`${label}: ${prevVal || '-'}`);
+          newChanges.push(`${label}: ${nextVal || '-'}`);
         }
       });
 
-      const prevReqList = getProjectRequiredChecklists(editingProject);
-      const nextReqList = getProjectRequiredChecklists(updatedProject);
+      const prevReqList = getProjectRequiredChecklists(editingProject, activeChecklistKeys);
+      const nextReqList = getProjectRequiredChecklists(updatedProject, activeChecklistKeys);
       if (prevReqList.join(', ') !== nextReqList.join(', ')) {
         oldChanges.push(`Checklist Wajib: ${prevReqList.length} item`);
         newChanges.push(`Checklist Wajib: ${nextReqList.length} item`);
@@ -1265,14 +1305,17 @@ export default function App() {
 
       // If Supervisor modified requiredChecklists inside DataModal, submit Manager approval request
       if (userRole === 'Supervisor' && Array.isArray(formData.requiredChecklists)) {
-        const proposedList = getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists });
+        const proposedList = getProjectRequiredChecklists(
+          { requiredChecklists: formData.requiredChecklists },
+          activeChecklistKeys
+        );
         if (proposedList.join(', ') !== prevReqList.join(', ')) {
           handleSubmitApprovalRequest({
             category: 'checklist_scope',
             categoryLabel: 'Pengaturan Checklist Wajib SPK',
             targetLabel: `${updatedProject.SPK} (${updatedProject['Nama Project']})`,
-            summaryOld: `${prevReqList.length}/14 item (${prevReqList.join(', ') || 'Tanpa Checklist'})`,
-            summaryNew: `${proposedList.length}/14 item (${proposedList.join(', ') || 'Tanpa Checklist'})`,
+            summaryOld: `${prevReqList.length}/${activeChecklistKeys.length} item (${prevReqList.join(', ') || 'Tanpa Checklist'})`,
+            summaryNew: `${proposedList.length}/${activeChecklistKeys.length} item (${proposedList.join(', ') || 'Tanpa Checklist'})`,
             payload: {
               projectSpk: updatedProject.SPK,
               month: updatedProject.Bulan,
@@ -1295,7 +1338,7 @@ export default function App() {
       if (existingBySpk) {
         const mergedRequiredChecklists =
           userRole === 'Manager' && Array.isArray(formData.requiredChecklists)
-            ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists })
+            ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists }, activeChecklistKeys)
             : existingBySpk.requiredChecklists;
 
         const mergedProject: EngineeringProject = {
@@ -1327,10 +1370,23 @@ export default function App() {
 
       const initialRequired =
         userRole === 'Manager' && Array.isArray(formData.requiredChecklists)
-          ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists })
-          : [...CHECKLIST_KEYS];
+          ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists }, activeChecklistKeys)
+          : [...activeChecklistKeys];
+
+      const customChecklistDefaults: Record<string, any> = {};
+      activeChecklistKeys.forEach((key) => {
+        customChecklistDefaults[key] = '';
+      });
+      getCustomFormColumns(monitoringColumnsRef.current).forEach((col) => {
+        if (formData[col.key] !== undefined) {
+          customChecklistDefaults[col.key] = formData[col.key];
+        } else {
+          customChecklistDefaults[col.key] = '';
+        }
+      });
 
       const newProject: EngineeringProject = {
+        ...customChecklistDefaults,
         No: projects.length + 1,
         Bulan: formData.Bulan || 'Oktober',
         SPK: targetSpk,
@@ -1373,19 +1429,22 @@ export default function App() {
         actionType: 'create',
         target: newProject.SPK,
         activity: `Tambah proyek baru ${newProject.SPK} (${newProject['Nama Project']})`,
-        newValue: `${newProject.Customer} • PIC: ${newProject.PIC} • Qty: ${newProject['Qty Drawing']} • Checklist: ${initialRequired.length}/14`,
+        newValue: `${newProject.Customer} • PIC: ${newProject.PIC} • Qty: ${newProject['Qty Drawing']} • Checklist: ${initialRequired.length}/${activeChecklistKeys.length}`,
         month: newProject.Bulan
       });
 
       if (userRole === 'Supervisor' && Array.isArray(formData.requiredChecklists)) {
-        const proposedList = getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists });
-        if (proposedList.length !== CHECKLIST_KEYS.length) {
+        const proposedList = getProjectRequiredChecklists(
+          { requiredChecklists: formData.requiredChecklists },
+          activeChecklistKeys
+        );
+        if (proposedList.length !== activeChecklistKeys.length) {
           handleSubmitApprovalRequest({
             category: 'checklist_scope',
             categoryLabel: 'Pengaturan Checklist Wajib SPK',
             targetLabel: `${newProject.SPK} (${newProject['Nama Project']})`,
-            summaryOld: `14/14 item (Semua Checklist Default)`,
-            summaryNew: `${proposedList.length}/14 item (${proposedList.join(', ') || 'Tanpa Checklist'})`,
+            summaryOld: `${activeChecklistKeys.length}/${activeChecklistKeys.length} item (Semua Checklist Default)`,
+            summaryNew: `${proposedList.length}/${activeChecklistKeys.length} item (${proposedList.join(', ') || 'Tanpa Checklist'})`,
             payload: {
               projectSpk: newProject.SPK,
               month: newProject.Bulan,
@@ -1432,8 +1491,11 @@ export default function App() {
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
     if (!targetProject) return;
 
-    const cleanKeys = getProjectRequiredChecklists({ requiredChecklists: requiredKeys });
-    const oldKeys = getProjectRequiredChecklists(targetProject);
+    const cleanKeys = getProjectRequiredChecklists(
+      { requiredChecklists: requiredKeys },
+      activeChecklistKeys
+    );
+    const oldKeys = getProjectRequiredChecklists(targetProject, activeChecklistKeys);
 
     if (userRole === 'Supervisor') {
       if (cleanKeys.join(', ') === oldKeys.join(', ')) {
@@ -1444,8 +1506,8 @@ export default function App() {
         category: 'checklist_scope',
         categoryLabel: 'Pengaturan Checklist Wajib SPK',
         targetLabel: `${spk} (${targetProject['Nama Project']})`,
-        summaryOld: `${oldKeys.length}/14 item (${oldKeys.join(', ') || 'Tanpa Checklist'})`,
-        summaryNew: `${cleanKeys.length}/14 item (${cleanKeys.join(', ') || 'Tanpa Checklist'})`,
+        summaryOld: `${oldKeys.length}/${activeChecklistKeys.length} item (${oldKeys.join(', ') || 'Tanpa Checklist'})`,
+        summaryNew: `${cleanKeys.length}/${activeChecklistKeys.length} item (${cleanKeys.join(', ') || 'Tanpa Checklist'})`,
         payload: {
           projectSpk: spk,
           month: targetProject.Bulan,
@@ -1480,12 +1542,12 @@ export default function App() {
       actionType: 'checklist',
       target: spk,
       activity: `Atur checklist wajib proyek ${spk} (${targetProject['Nama Project']})`,
-      oldValue: `${oldKeys.length}/14 item wajib`,
-      newValue: `${cleanKeys.length}/14 item wajib (${cleanKeys.join(', ') || 'Tanpa checklist'})`,
+      oldValue: `${oldKeys.length}/${activeChecklistKeys.length} item wajib`,
+      newValue: `${cleanKeys.length}/${activeChecklistKeys.length} item wajib (${cleanKeys.join(', ') || 'Tanpa checklist'})`,
       month: targetProject.Bulan
     });
 
-    showToast(`Checklist wajib ${spk} diperbarui: ${cleanKeys.length} dari ${CHECKLIST_KEYS.length} item aktif.`);
+    showToast(`Checklist wajib ${spk} diperbarui: ${cleanKeys.length} dari ${activeChecklistKeys.length} item aktif.`);
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
@@ -1494,7 +1556,7 @@ export default function App() {
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
-    if (targetProject && !getProjectRequiredChecklists(targetProject).includes(key)) {
+    if (targetProject && !getProjectRequiredChecklists(targetProject, activeChecklistKeys).includes(key)) {
       showToast(`Item "${key}" ditandai N/A (tidak diwajibkan oleh Manager untuk ${spk}).`, 'error');
       return;
     }
@@ -1540,7 +1602,7 @@ export default function App() {
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
-    if (targetProject && !getProjectRequiredChecklists(targetProject).includes(key)) {
+    if (targetProject && !getProjectRequiredChecklists(targetProject, activeChecklistKeys).includes(key)) {
       showToast(`Item "${key}" ditandai N/A (tidak diwajibkan oleh Manager untuk ${spk}).`, 'error');
       return;
     }
@@ -1571,6 +1633,133 @@ export default function App() {
       newValue: date || 'Dikosongkan',
       month: targetProject?.Bulan
     });
+  };
+
+  const handleCustomFieldChange = (spk: string, key: string, label: string, value: string | number) => {
+    if (userRole === 'Viewer') {
+      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah data kolom tabel.', 'error');
+      return;
+    }
+    const targetProject = projectsRef.current.find((p) => p.SPK === spk);
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+    const oldVal = targetProject ? String((targetProject as Record<string, any>)[key] ?? '') : '';
+
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.SPK === spk) {
+          return {
+            ...p,
+            [key]: value,
+            lastModifiedBy: actor,
+            lastModifiedAt: nowStr
+          };
+        }
+        return p;
+      })
+    );
+
+    updateChecklistInFirestore(spk, key, value, actor).catch((err) =>
+      console.warn('Firestore custom field update error:', err)
+    );
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: spk,
+      activity: `Ubah kolom "${label}" pada ${spk}`,
+      oldValue: oldVal || 'Kosong',
+      newValue: String(value ?? '') || 'Dikosongkan',
+      month: targetProject?.Bulan
+    });
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(`Mode Offline: Kolom "${label}" (${spk}) masuk antrean sinkronisasi.`, 'info');
+    } else {
+      showToast(`Kolom "${label}" pada ${spk} tersimpan.`);
+    }
+  };
+
+  const handleSaveMonitoringColumns = (
+    nextColumns: MonitoringColumnConfig[],
+    options?: { applyNewChecklistKeysToExisting?: string[] }
+  ) => {
+    if (userRole !== 'Manager') {
+      showToast('Hanya Manager yang dapat menambah, menghapus, atau mengubah struktur kolom tabel!', 'error');
+      return;
+    }
+
+    const prevColumns = monitoringColumnsRef.current;
+    const cleanColumns = normalizeMonitoringColumns(nextColumns);
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+
+    const prevIds = new Set(prevColumns.map((c) => c.id));
+    const nextIds = new Set(cleanColumns.map((c) => c.id));
+    const addedLabels = cleanColumns.filter((c) => !prevIds.has(c.id)).map((c) => c.label);
+    const removedLabels = prevColumns.filter((c) => !nextIds.has(c.id)).map((c) => c.label);
+    const hiddenCount = cleanColumns.filter((c) => !c.visible).length;
+
+    setMonitoringColumns(cleanColumns);
+    saveMonitoringColumnsLocally(cleanColumns);
+    saveColumnConfigToFirestore(cleanColumns, actor).catch((err) =>
+      console.warn('Firestore column config save error:', err)
+    );
+
+    // If Manager added new checklist column(s) and opted to apply them to existing SPKs
+    const nextActiveChecklistKeys = getActiveChecklistKeys(cleanColumns);
+    const newChecklistKeysToApply = (options?.applyNewChecklistKeysToExisting || []).filter((k) =>
+      nextActiveChecklistKeys.includes(k)
+    );
+
+    if (newChecklistKeysToApply.length > 0) {
+      const updatedProjects: EngineeringProject[] = [];
+      const nextProjectsList = projectsRef.current.map((p) => {
+        if (!Array.isArray(p.requiredChecklists)) {
+          return p;
+        }
+        const mergedSet = new Set([...p.requiredChecklists, ...newChecklistKeysToApply]);
+        const orderedMerged = nextActiveChecklistKeys.filter((k) => mergedSet.has(k));
+        if (orderedMerged.length === p.requiredChecklists.length) {
+          return p;
+        }
+        const updatedProj: EngineeringProject = {
+          ...p,
+          requiredChecklists: orderedMerged,
+          lastModifiedBy: actor,
+          lastModifiedAt: nowStr
+        };
+        updatedProjects.push(updatedProj);
+        return updatedProj;
+      });
+
+      if (updatedProjects.length > 0) {
+        setProjects(nextProjectsList);
+        updatedProjects.forEach((proj) => {
+          saveProjectToFirestore(proj).catch((err) =>
+            console.warn('Firestore project checklist backfill error:', err)
+          );
+        });
+      }
+    }
+
+    const changeParts: string[] = [];
+    if (addedLabels.length > 0) changeParts.push(`Tambah: ${addedLabels.join(', ')}`);
+    if (removedLabels.length > 0) changeParts.push(`Hapus: ${removedLabels.join(', ')}`);
+    changeParts.push(`${cleanColumns.length - hiddenCount}/${cleanColumns.length} kolom tampil`);
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Kolom Tabel Monitoring',
+      activity: `Perbarui struktur kolom Monitoring Drawing (${changeParts.join(' • ')})`,
+      oldValue: `${prevColumns.filter((c) => c.visible).length}/${prevColumns.length} kolom aktif`,
+      newValue: changeParts.join(' | ')
+    });
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast('Konfigurasi kolom disimpan ke cache lokal & antrean sinkronisasi offline.', 'info');
+    } else {
+      showToast('Konfigurasi kolom tabel Monitoring berhasil disimpan & disinkronkan!');
+    }
   };
 
   const handleUploadSuccess = (spk: string, fileUrl: string, fileName: string) => {
@@ -2055,7 +2244,10 @@ export default function App() {
     if (category === 'checklist_scope' && payload.projectSpk && Array.isArray(payload.requiredChecklists)) {
       const targetProj = projectsRef.current.find((p) => p.SPK === payload.projectSpk);
       if (targetProj) {
-        const cleanKeys = getProjectRequiredChecklists({ requiredChecklists: payload.requiredChecklists });
+        const cleanKeys = getProjectRequiredChecklists(
+          { requiredChecklists: payload.requiredChecklists },
+          activeChecklistKeysRef.current
+        );
         const updatedProj: EngineeringProject = {
           ...targetProj,
           requiredChecklists: cleanKeys,
@@ -2303,6 +2495,9 @@ export default function App() {
             approvalRequests={approvalRequests}
             onApproveRequest={handleApproveRequest}
             onRejectRequest={handleRejectRequest}
+            columns={monitoringColumns}
+            onSaveColumns={handleSaveMonitoringColumns}
+            onCustomFieldChange={handleCustomFieldChange}
           />
         )}
 
@@ -2329,6 +2524,7 @@ export default function App() {
               setIsCadModalOpen(true);
             }}
             showToast={showToast}
+            columns={monitoringColumns}
           />
         )}
 
@@ -2369,6 +2565,7 @@ export default function App() {
         projectsCount={projects.length}
         projects={projects}
         allYearsData={allYearsData}
+        monitoringColumns={monitoringColumns}
         showToast={showToast}
         onRestoreComplete={(res) => {
           if (res.projects.length > 0) {
@@ -2392,6 +2589,10 @@ export default function App() {
               });
               return next;
             });
+          }
+          if (res.monitoringColumns && res.monitoringColumns.length > 0) {
+            setMonitoringColumns(res.monitoringColumns);
+            saveMonitoringColumnsLocally(res.monitoringColumns);
           }
           appendAuditLog({
             module: 'Monitoring',
@@ -2437,6 +2638,7 @@ export default function App() {
         existingProjects={projects}
         onSwitchToEdit={(proj) => setEditingProject(proj)}
         userRole={userRole}
+        columns={monitoringColumns}
       />
 
       {/* CAD File Upload Modal */}

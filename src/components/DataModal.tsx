@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChecklistKey, EngineeringProject, UserRole } from '../types/engineering';
+import { ChecklistKey, EngineeringProject, MonitoringColumnConfig, UserRole } from '../types/engineering';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists } from '../data/initialData';
+import { getActiveChecklistKeys, getCustomFormColumns } from '../utils/monitoringColumns';
 import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus } from 'lucide-react';
 
 interface DataModalProps {
@@ -11,6 +12,7 @@ interface DataModalProps {
   existingProjects?: EngineeringProject[];
   onSwitchToEdit?: (project: EngineeringProject) => void;
   userRole?: UserRole;
+  columns?: MonitoringColumnConfig[];
 }
 
 const INDONESIAN_MONTHS = MONTH_NAMES.map((abbr) => MONTH_FULL_NAMES[abbr]);
@@ -30,11 +32,14 @@ export const DataModal: React.FC<DataModalProps> = ({
   initialData,
   existingProjects = [],
   onSwitchToEdit,
-  userRole = 'Viewer'
+  userRole = 'Viewer',
+  columns
 }) => {
   const isManager = userRole === 'Manager';
   const isSupervisor = userRole === 'Supervisor';
   const canConfigureChecklist = isManager || isSupervisor;
+  const activeChecklistKeys = useMemo(() => getActiveChecklistKeys(columns), [columns]);
+  const customFormColumns = useMemo(() => getCustomFormColumns(columns), [columns]);
   const [bulanTouched, setBulanTouched] = useState(false);
   const [formData, setFormData] = useState<Partial<EngineeringProject>>({
     Bulan: 'Oktober',
@@ -58,7 +63,7 @@ export const DataModal: React.FC<DataModalProps> = ({
     if (initialData) {
       setFormData({
         ...initialData,
-        requiredChecklists: getProjectRequiredChecklists(initialData)
+        requiredChecklists: getProjectRequiredChecklists(initialData, activeChecklistKeys)
       });
     } else {
       const now = new Date();
@@ -80,10 +85,10 @@ export const DataModal: React.FC<DataModalProps> = ({
         'Tanggal Penyelesaian': '',
         'File CAD Drive': '',
         keterangan: '',
-        requiredChecklists: [...CHECKLIST_KEYS]
+        requiredChecklists: [...activeChecklistKeys]
       });
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, activeChecklistKeys]);
 
   const trimmedInputSpk = String(formData.SPK || '').trim();
 
@@ -113,19 +118,19 @@ export const DataModal: React.FC<DataModalProps> = ({
   if (!isOpen) return null;
 
   const activeRequiredChecklists: ChecklistKey[] = Array.isArray(formData.requiredChecklists)
-    ? formData.requiredChecklists
-    : [...CHECKLIST_KEYS];
+    ? formData.requiredChecklists.filter((k) => activeChecklistKeys.includes(k))
+    : [...activeChecklistKeys];
 
   const toggleRequiredChecklist = (key: ChecklistKey) => {
     if (!canConfigureChecklist) return;
     setFormData((prev) => {
       const current = Array.isArray(prev.requiredChecklists)
         ? prev.requiredChecklists
-        : [...CHECKLIST_KEYS];
+        : [...activeChecklistKeys];
       const exists = current.includes(key);
       const next = exists
         ? current.filter((k) => k !== key)
-        : CHECKLIST_KEYS.filter((k) => k === key || current.includes(k));
+        : activeChecklistKeys.filter((k) => k === key || current.includes(k));
       return {
         ...prev,
         requiredChecklists: next
@@ -135,9 +140,10 @@ export const DataModal: React.FC<DataModalProps> = ({
 
   const applyChecklistPreset = (keys: ChecklistKey[]) => {
     if (!canConfigureChecklist) return;
+    const validSet = new Set(activeChecklistKeys);
     setFormData((prev) => ({
       ...prev,
-      requiredChecklists: [...keys]
+      requiredChecklists: keys.filter((k) => validSet.has(k))
     }));
   };
 
@@ -430,6 +436,52 @@ export const DataModal: React.FC<DataModalProps> = ({
               />
             </div>
 
+            {customFormColumns.length > 0 && (
+              <div className="md:col-span-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <h4 className="text-xs font-extrabold text-slate-900">
+                  Kolom Kustom Tambahan (Konfigurasi Manager)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {customFormColumns.map((col) => {
+                    const fieldValue = formData[col.key] ?? '';
+                    return (
+                      <div key={col.id}>
+                        <label className="block text-xs font-bold text-slate-700 mb-1 truncate" title={col.label}>
+                          {col.label}
+                        </label>
+                        <input
+                          type={
+                            col.inputType === 'date'
+                              ? 'date'
+                              : col.inputType === 'number'
+                              ? 'number'
+                              : 'text'
+                          }
+                          name={col.key}
+                          value={String(fieldValue)}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setFormData((prev) => ({
+                              ...prev,
+                              [col.key]: col.inputType === 'number' && raw !== '' ? Number(raw) : raw,
+                            }));
+                          }}
+                          placeholder={
+                            col.inputType === 'number'
+                              ? '0'
+                              : col.inputType === 'date'
+                              ? ''
+                              : `Isi ${col.label}...`
+                          }
+                          className="w-full text-base sm:text-xs bg-white border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="md:col-span-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 sm:p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -448,7 +500,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold tabular-nums">
-                  {activeRequiredChecklists.length} / {CHECKLIST_KEYS.length} Item Aktif
+                  {activeRequiredChecklists.length} / {activeChecklistKeys.length} Item Aktif
                 </span>
               </div>
 
@@ -463,14 +515,18 @@ export const DataModal: React.FC<DataModalProps> = ({
                   {/* Quick Presets */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {CHECKLIST_PRESETS.map((preset) => {
+                      const presetKeys =
+                        preset.id === 'full'
+                          ? activeChecklistKeys
+                          : preset.keys.filter((k) => activeChecklistKeys.includes(k));
                       const isSame =
-                        preset.keys.length === activeRequiredChecklists.length &&
-                        preset.keys.every((k) => activeRequiredChecklists.includes(k));
+                        presetKeys.length === activeRequiredChecklists.length &&
+                        presetKeys.every((k) => activeRequiredChecklists.includes(k));
                       return (
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() => applyChecklistPreset(preset.keys)}
+                          onClick={() => applyChecklistPreset(presetKeys)}
                           title={preset.description}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                             isSame
@@ -478,7 +534,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                               : 'bg-white text-slate-700 border-slate-300 hover:bg-indigo-50 hover:border-indigo-300'
                           }`}
                         >
-                          {preset.label}
+                          {preset.id === 'full' ? `Full ${activeChecklistKeys.length} Item` : preset.label}
                         </button>
                       );
                     })}
@@ -495,9 +551,9 @@ export const DataModal: React.FC<DataModalProps> = ({
                     </button>
                   </div>
 
-                  {/* 14 Toggle Items */}
+                  {/* Checklist Toggle Items */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                    {CHECKLIST_KEYS.map((ck) => {
+                    {activeChecklistKeys.map((ck) => {
                       const active = activeRequiredChecklists.includes(ck);
                       return (
                         <button
@@ -528,7 +584,7 @@ export const DataModal: React.FC<DataModalProps> = ({
               ) : (
                 <div className="space-y-2">
                   <div className="flex flex-wrap gap-1.5">
-                    {CHECKLIST_KEYS.map((ck) => {
+                    {activeChecklistKeys.map((ck) => {
                       const active = activeRequiredChecklists.includes(ck);
                       return (
                         <span

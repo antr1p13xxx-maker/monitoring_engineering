@@ -260,6 +260,36 @@
     tr.due-soon-row:hover td[class*="sticky-col-"] {
       background-color: #fef3c7;
     }
+
+    .dynamic-sticky-col {
+      position: sticky;
+      left: var(--sticky-left, 0px);
+      z-index: 20;
+      background-color: #ffffff;
+      min-width: var(--sticky-w, 110px);
+      width: var(--sticky-w, 110px);
+      max-width: var(--sticky-w, 110px);
+    }
+    .dynamic-sticky-col-last {
+      box-shadow: 4px 0 12px -2px rgba(30, 58, 138, 0.1);
+    }
+    .sticky-header .dynamic-sticky-col {
+      z-index: 40;
+      background: linear-gradient(180deg, var(--theme-table-head-from) 0%, var(--theme-table-head-to) 100%) !important;
+      color: #ffffff !important;
+    }
+    tr.overdue-row td.dynamic-sticky-col {
+      background-color: #fff1f2;
+    }
+    tr.overdue-row:hover td.dynamic-sticky-col {
+      background-color: #ffe4e6;
+    }
+    tr.due-soon-row td.dynamic-sticky-col {
+      background-color: #fffbeb;
+    }
+    tr.due-soon-row:hover td.dynamic-sticky-col {
+      background-color: #fef3c7;
+    }
   }
 }
 

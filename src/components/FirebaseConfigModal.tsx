@@ -34,7 +34,7 @@ import {
   bulkRestoreBackupToFirestore,
   FirestoreCloudBackupPayload
 } from '../firebase/firestoreService';
-import { EngineeringProject, KPIItem } from '../types/engineering';
+import { EngineeringProject, KPIItem, MonitoringColumnConfig } from '../types/engineering';
 
 interface FirebaseConfigModalProps {
   isOpen: boolean;
@@ -42,11 +42,13 @@ interface FirebaseConfigModalProps {
   projectsCount: number;
   projects: EngineeringProject[];
   allYearsData: Record<string, KPIItem[]>;
+  monitoringColumns?: MonitoringColumnConfig[];
   onRestoreComplete?: (result: {
     restoredProjects: number;
     restoredKpiRecords: number;
     projects: EngineeringProject[];
     kpiRecords: Array<{ year: string; kpiId: number; months: Record<string, number | null> }>;
+    monitoringColumns?: MonitoringColumnConfig[];
   }) => void;
   onRefreshSync?: () => void;
   showToast?: (message: string, type?: 'success' | 'info' | 'error') => void;
@@ -58,6 +60,7 @@ export const FirebaseConfigModal: React.FC<FirebaseConfigModalProps> = ({
   projectsCount,
   projects,
   allYearsData,
+  monitoringColumns,
   onRestoreComplete,
   onRefreshSync,
   showToast
@@ -162,6 +165,7 @@ service cloud.firestore {
         firebaseProjectId: firebaseConfig.projectId || 'firestore',
         fallbackProjects: projects,
         allYearsData,
+        monitoringColumns,
       });
 
       const jsonText = JSON.stringify(payload, null, 2);

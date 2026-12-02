@@ -67,16 +67,21 @@ export const CHECKLIST_PRESETS: Array<{
 ];
 
 export function getProjectRequiredChecklists(
-  project?: Pick<EngineeringProject, 'requiredChecklists'> | null
+  project?: Pick<EngineeringProject, 'requiredChecklists'> | null,
+  availableKeys: readonly string[] = CHECKLIST_KEYS
 ): ChecklistKey[] {
+  const activePool = availableKeys.length > 0 ? [...availableKeys] : [];
   if (project && Array.isArray(project.requiredChecklists)) {
     const allowed = new Set<string>(project.requiredChecklists);
-    return CHECKLIST_KEYS.filter((ck) => allowed.has(ck));
+    return activePool.filter((ck) => allowed.has(ck));
   }
-  return [...CHECKLIST_KEYS];
+  return activePool;
 }
 
-export function getProjectChecklistProgress(project: EngineeringProject): {
+export function getProjectChecklistProgress(
+  project: EngineeringProject,
+  availableKeys: readonly string[] = CHECKLIST_KEYS
+): {
   requiredKeys: ChecklistKey[];
   completedKeys: ChecklistKey[];
   completedCount: number;
@@ -85,7 +90,7 @@ export function getProjectChecklistProgress(project: EngineeringProject): {
   isCustom: boolean;
 } {
   const isCustom = Array.isArray(project.requiredChecklists);
-  const requiredKeys = getProjectRequiredChecklists(project);
+  const requiredKeys = getProjectRequiredChecklists(project, availableKeys);
   const completedKeys = requiredKeys.filter((ck) => {
     const val = project[ck];
     return Boolean(val && String(val).trim() !== '');
