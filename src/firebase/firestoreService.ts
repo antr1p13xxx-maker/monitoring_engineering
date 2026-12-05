@@ -1178,8 +1178,61 @@ export async function removeActiveSessionFromFirestore(sessionId: string): Promi
   await deleteDoc(docRef);
 }
 
+export const TEAM_CHAT_RETENTION_DAYS = 7;
+export const TEAM_CHAT_RETENTION_MS = TEAM_CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export function isChatMessageExpired(createdAt?: string, nowMs: number = Date.now()): boolean {
+  if (!createdAt) return false;
+  const ts = new Date(createdAt).getTime();
+  if (Number.isNaN(ts)) return false;
+  return nowMs - ts >= TEAM_CHAT_RETENTION_MS;
+}
+
+const attemptedExpiredChatDeleteIds = new Set<string>();
+
+/**
+ * Menghapus batch pesan chat yang usianya sudah melewati 7 hari (1 minggu) dari Firestore.
+ */
+export async function purgeExpiredTeamChatMessages(messageIds: string[]): Promise<number> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return 0;
+  if (isFirestoreQuotaExceeded()) return 0;
+
+  const cleanIds = Array.from(
+    new Set(
+      messageIds
+        .map((id) => String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120))
+        .filter((id) => Boolean(id) && !attemptedExpiredChatDeleteIds.has(id))
+    )
+  );
+  if (cleanIds.length === 0) return 0;
+
+  cleanIds.forEach((id) => attemptedExpiredChatDeleteIds.add(id));
+
+  let deletedCount = 0;
+  const BATCH_LIMIT = 400;
+  try {
+    for (let i = 0; i < cleanIds.length; i += BATCH_LIMIT) {
+      const chunk = cleanIds.slice(i, i + BATCH_LIMIT);
+      const batch = writeBatch(db);
+      chunk.forEach((docId) => {
+        batch.delete(doc(db, TEAM_CHAT_COLLECTION, docId));
+      });
+      await batch.commit();
+      deletedCount += chunk.length;
+    }
+    reportFirestoreConnected();
+    return deletedCount;
+  } catch (err) {
+    cleanIds.forEach((id) => attemptedExpiredChatDeleteIds.delete(id));
+    reportFirestoreError(err);
+    console.warn('Firestore Team Chat auto-purge notice:', err);
+    return deletedCount;
+  }
+}
+
 /**
  * Real-time listener untuk pesan Chat Tim Engineering yang sedang online.
+ * Pesan berusia >= 7 hari otomatis difilter dan dihapus dari Firestore.
  */
 export function subscribeToFirestoreTeamChat(
   onUpdate: (messages: TeamChatMessage[]) => void,
@@ -1189,10 +1242,18 @@ export function subscribeToFirestoreTeamChat(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      const nowMs = Date.now();
       const list: TeamChatMessage[] = [];
+      const expiredDocIds: string[] = [];
+
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
         if (data.text && data.createdAt && data.senderName) {
+          const createdAtStr = String(data.createdAt);
+          if (isChatMessageExpired(createdAtStr, nowMs)) {
+            expiredDocIds.push(docSnap.id);
+            return;
+          }
           list.push({
             id: String(data.id || docSnap.id),
             roomId: String(data.roomId || 'global'),
@@ -1207,13 +1268,19 @@ export function subscribeToFirestoreTeamChat(
             replyToId: data.replyToId ? String(data.replyToId) : undefined,
             replyToSender: data.replyToSender ? String(data.replyToSender) : undefined,
             replyToPreview: data.replyToPreview ? String(data.replyToPreview) : undefined,
-            createdAt: String(data.createdAt),
+            createdAt: createdAtStr,
           });
         }
       });
 
       list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       onUpdate(list.slice(-300));
+
+      if (expiredDocIds.length > 0 && !snapshot.metadata.fromCache) {
+        setTimeout(() => {
+          purgeExpiredTeamChatMessages(expiredDocIds).catch(() => {});
+        }, 0);
+      }
     },
     (error) => {
       console.warn('Firestore Team Chat listener notice:', error.message);
@@ -1229,6 +1296,10 @@ export async function sendTeamChatMessageToFirestore(
   message: TeamChatMessage,
   options?: { bypassQueue?: boolean }
 ): Promise<void> {
+  if (options?.bypassQueue && isChatMessageExpired(message.createdAt)) {
+    return;
+  }
+
   const docId = (message.id || `msg_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   const docRef = doc(db, TEAM_CHAT_COLLECTION, docId);
   const payload: Record<string, string> = {

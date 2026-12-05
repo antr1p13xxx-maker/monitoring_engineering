@@ -68,6 +68,8 @@ import {
   subscribeToFirestoreTeamChat,
   sendTeamChatMessageToFirestore,
   deleteTeamChatMessageFromFirestore,
+  isChatMessageExpired,
+  purgeExpiredTeamChatMessages,
   subscribeToFirestoreColumnConfig,
   saveColumnConfigToFirestore
 } from './firebase/firestoreService';
@@ -587,13 +589,33 @@ export default function App() {
     };
   }, [totalUnreadChatCount]);
 
+  // Periodically prune chat messages older than 7 days (1 week) if tab stays open across boundary
+  useEffect(() => {
+    const pruneExpiredChat = () => {
+      const nowMs = Date.now();
+      setChatMessages((prev) => {
+        const expired = prev.filter((m) => isChatMessageExpired(m.createdAt, nowMs));
+        if (expired.length === 0) return prev;
+        purgeExpiredTeamChatMessages(expired.map((m) => m.id)).catch(() => {});
+        return prev.filter((m) => !isChatMessageExpired(m.createdAt, nowMs));
+      });
+      setLatestUnreadChat((prev) =>
+        prev && isChatMessageExpired(prev.createdAt, nowMs) ? null : prev
+      );
+    };
+
+    const timer = setInterval(pruneExpiredChat, 5 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const visibleChatMessages = chatMessages.filter(
     (m) =>
-      m.roomId === 'global' ||
-      m.roomId.includes(`__${currentIdentityKey}`) ||
-      m.recipientKey === currentIdentityKey ||
-      m.senderSessionId === sessionId ||
-      (activeStaff && m.senderStaffId === activeStaff.id)
+      !isChatMessageExpired(m.createdAt) &&
+      (m.roomId === 'global' ||
+        m.roomId.includes(`__${currentIdentityKey}`) ||
+        m.recipientKey === currentIdentityKey ||
+        m.senderSessionId === sessionId ||
+        (activeStaff && m.senderStaffId === activeStaff.id))
   );
 
   const handleChangeViewerNickname = (name: string) => {

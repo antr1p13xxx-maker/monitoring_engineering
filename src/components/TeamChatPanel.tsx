@@ -13,7 +13,8 @@ import {
   AtSign,
   Lock,
   Sparkles,
-  UserCheck
+  UserCheck,
+  Clock
 } from 'lucide-react';
 import {
   ActiveSessionPresence,
@@ -21,6 +22,7 @@ import {
   TeamChatMessage,
   UserRole
 } from '../types/engineering';
+import { TEAM_CHAT_RETENTION_DAYS } from '../firebase/firestoreService';
 
 interface TeamChatPanelProps {
   isOpen: boolean;
@@ -502,8 +504,9 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                 <p className="text-xs font-extrabold text-slate-800 truncate">
                   Obrolan Grup — Semua User Online
                 </p>
-                <p className="text-[10px] text-slate-500 truncate">
-                  Pesan langsung terkirim real-time ke seluruh tim yang sedang aktif
+                <p className="text-[10px] text-slate-500 truncate flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                  <span>Histori chat otomatis terhapus setelah {TEAM_CHAT_RETENTION_DAYS} hari</span>
                 </p>
               </div>
             </div>
@@ -531,9 +534,14 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       : 'Offline'}
                   </span>
                 </div>
-                {activeDmInfo?.isOnline && activeDmInfo.editingTarget && (
+                {activeDmInfo?.isOnline && activeDmInfo.editingTarget ? (
                   <p className="text-[10px] text-amber-700 font-medium truncate">
                     Aktivitas: {activeDmInfo.editingTarget}
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-slate-500 truncate flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>Auto-hapus setelah {TEAM_CHAT_RETENTION_DAYS} hari</span>
                   </p>
                 )}
               </div>
