@@ -12,7 +12,7 @@ import {
 } from '../types/engineering';
 import { PartAttachmentPreviewModal } from './PartAttachmentPreviewModal';
 import { formatFileSize } from '../utils/partAttachmentUtils';
-import { MONTH_FULL_NAMES, getProjectChecklistProgress } from '../data/initialData';
+import { MONTH_FULL_NAMES, getProjectChecklistProgress, getCurrentIndonesianMonthName } from '../data/initialData';
 import { getActiveChecklistKeys } from '../utils/monitoringColumns';
 import { calculateProjectMilestoneOverdue } from '../utils/milestoneOverdue';
 import {
@@ -107,7 +107,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
   const [selectedSpkProjectSpk, setSelectedSpkProjectSpk] = useState<string | null>(null);
   const [spkStatusFilter, setSpkStatusFilter] = useState<'ALL' | 'In Progress' | 'Revisi' | 'Selesai'>('ALL');
-  const [spkMonthFilter, setSpkMonthFilter] = useState<string>('ALL');
+  const [spkMonthFilter, setSpkMonthFilter] = useState<string>(() => getCurrentIndonesianMonthName());
   const [spkYearFilter, setSpkYearFilter] = useState<string>('ALL');
   const [spkPicFilter, setSpkPicFilter] = useState<string>('ALL');
   const [spkCustomerFilter, setSpkCustomerFilter] = useState<string>('ALL');

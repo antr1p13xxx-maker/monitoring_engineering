@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
-import { CHECKLIST_KEYS, CHECKLIST_PRESETS, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES } from '../data/initialData';
+import { CHECKLIST_KEYS, CHECKLIST_PRESETS, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   DEFAULT_MONITORING_COLUMNS,
   computeStickyColumnOffsets,
@@ -245,8 +245,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   }, [checklistScopeProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
 
-  // Filters state
-  const [filterMonth, setFilterMonth] = useState<string>('ALL');
+  // Filters state (always defaults to the current up-to-date month on initial load)
+  const [filterMonth, setFilterMonth] = useState<string>(() => getCurrentIndonesianMonthName());
   const [filterYear, setFilterYear] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -291,7 +291,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   };
 
   const availableProjectYears = useMemo(() => {
-    const yearSet = new Set<string>(['2023', '2024', '2025', '2026', '2027', '2028', '2029', '2030']);
+    const yearSet = new Set<string>(['2023', '2024', '2025', '2026', '2027', '2028', '2029', '2030', getCurrentYearString()]);
     projects.forEach((p) => {
       const dateCandidates = [
         p['Delivery Time'],
@@ -1081,11 +1081,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 sm:px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-blue-600 w-full sm:w-auto"
               >
                 <option value="">Semua Tahun</option>
-                <option value="2026">2026</option>
-                <option value="2027">2027</option>
-                <option value="2028">2028</option>
-                <option value="2029">2029</option>
-                <option value="2030">2030</option>
+                {availableProjectYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -1555,35 +1555,39 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   <button
                     key={project.SPK}
                     type="button"
-                    onClick={() => {
-                      setSearchQuery(project.SPK);
-                      setFilterOverdueOnly(false);
-                      setFilterDueSoonOnly(false);
-                      setCurrentPage(1);
-                    }}
-                    title={`${project['Nama Project']} • ${milestone.warningMessage}`}
-                    className="px-2 py-0.5 rounded-md bg-white hover:bg-rose-100/70 border border-rose-300 text-[11px] font-mono font-bold text-rose-900 transition"
-                  >
-                    {project.SPK}{' '}
-                    <span className="text-rose-600 font-sans">({milestone.shortLabel})</span>
-                  </button>
-                ))}
-                {overdueProjects.length > 4 && (
-                  <span className="text-[11px] font-semibold text-rose-700">
-                    +{overdueProjects.length - 4} lainnya
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterOverdueOnly((v) => {
-                    const next = !v;
-                    if (next) setFilterDueSoonOnly(false);
-                    return next;
-                  });
-                  setCurrentPage(1);
-                }}
+                      onClick={() => {
+                        setFilterMonth('ALL');
+                        setSearchQuery(project.SPK);
+                        setFilterOverdueOnly(false);
+                        setFilterDueSoonOnly(false);
+                        setCurrentPage(1);
+                      }}
+                      title={`${project['Nama Project']} • ${milestone.warningMessage}`}
+                      className="px-2 py-0.5 rounded-md bg-white hover:bg-rose-100/70 border border-rose-300 text-[11px] font-mono font-bold text-rose-900 transition"
+                    >
+                      {project.SPK}{' '}
+                      <span className="text-rose-600 font-sans">({milestone.shortLabel})</span>
+                    </button>
+                  ))}
+                  {overdueProjects.length > 4 && (
+                    <span className="text-[11px] font-semibold text-rose-700">
+                      +{overdueProjects.length - 4} lainnya
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterOverdueOnly((v) => {
+                      const next = !v;
+                      if (next) {
+                        setFilterDueSoonOnly(false);
+                        setFilterMonth('ALL');
+                      }
+                      return next;
+                    });
+                    setCurrentPage(1);
+                  }}
                 className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
                   filterOverdueOnly
                     ? 'bg-rose-600 text-white border-rose-600'
@@ -1611,6 +1615,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       key={project.SPK}
                       type="button"
                       onClick={() => {
+                        setFilterMonth('ALL');
                         setSearchQuery(project.SPK);
                         setFilterDueSoonOnly(false);
                         setFilterOverdueOnly(false);
@@ -1633,7 +1638,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   onClick={() => {
                     setFilterDueSoonOnly((v) => {
                       const next = !v;
-                      if (next) setFilterOverdueOnly(false);
+                      if (next) {
+                        setFilterOverdueOnly(false);
+                        setFilterMonth('ALL');
+                      }
                       return next;
                     });
                     setCurrentPage(1);
@@ -1822,8 +1830,24 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       {mobileDisplayMode === 'cards' && (
         <div className="md:hidden space-y-3">
           {paginatedData.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center text-slate-400 italic border border-slate-200 text-xs">
-              Tidak ada proyek yang sesuai dengan kriteria filter.
+            <div className="bg-white rounded-2xl p-8 text-center text-slate-500 border border-slate-200 text-xs space-y-2.5">
+              <p className="italic">
+                {filterMonth !== 'ALL'
+                  ? `Belum ada proyek pada filter bulan ${filterMonth}.`
+                  : 'Tidak ada proyek yang sesuai dengan kriteria filter.'}
+              </p>
+              {filterMonth !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterMonth('ALL');
+                    setCurrentPage(1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                >
+                  Tampilkan Semua Bulan
+                </button>
+              )}
             </div>
           ) : (
             paginatedData.map((item, idx) => {
@@ -2285,8 +2309,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <tbody className="divide-y divide-slate-200">
               {paginatedData.length === 0 ? (
                 <tr>
-                  <td colSpan={Math.max(1, visibleColumns.length)} className="p-8 text-center text-slate-400 italic">
-                    Tidak ada proyek yang sesuai dengan kriteria filter.
+                  <td colSpan={Math.max(1, visibleColumns.length)} className="p-8 text-center text-slate-500">
+                    <div className="flex flex-col items-center justify-center gap-2.5">
+                      <span className="italic">
+                        {filterMonth !== 'ALL'
+                          ? `Belum ada proyek pada filter bulan ${filterMonth}.`
+                          : 'Tidak ada proyek yang sesuai dengan kriteria filter.'}
+                      </span>
+                      {filterMonth !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterMonth('ALL');
+                            setCurrentPage(1);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                        >
+                          Tampilkan Semua Bulan
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (

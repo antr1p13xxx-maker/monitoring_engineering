@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { KPIItem, EngineeringProject, ReviewCostItem, ReviewErrorItem, DesignFeedbackItem, AuditLog, UserRole, KPIApprovalRequest } from '../types/engineering';
-import { MONTH_NAMES, MONTH_FULL_NAMES } from '../data/initialData';
+import { MONTH_NAMES, MONTH_FULL_NAMES, getCurrentIndonesianMonthName, getCurrentKpiMonthAbbr, getCurrentYearString } from '../data/initialData';
 import { 
   ArrowLeft, 
   BarChart3, 
@@ -115,7 +115,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'trends' | 'matrix' | 'monitoring' | 'designInput' | 'reviewCost' | 'reviewError' | 'quarterly' | 'approvals' | 'audit'>('dashboard');
   const [selectedChartKpi, setSelectedChartKpi] = useState<string>('all');
-  const [activeGlobalMonth, setActiveGlobalMonth] = useState<string>('Okt');
+  const [activeGlobalMonth, setActiveGlobalMonth] = useState<string>(() => getCurrentKpiMonthAbbr());
   const [searchKpi, setSearchKpi] = useState<string>('');
   const [trendKpiId, setTrendKpiId] = useState<number>(1);
   const [trendChartType, setTrendChartType] = useState<'area' | 'line' | 'variance'>('area');
@@ -135,15 +135,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
   // Design Input subtab states
   const [designCategory, setDesignCategory] = useState<'designQuality' | 'onTimeDesign' | 'distribusiDrawing' | 'costEfficiency' | 'designErrorRate'>('designQuality');
-  const [designMonth, setDesignMonth] = useState<string>('Oktober');
+  const [designMonth, setDesignMonth] = useState<string>(() => getCurrentIndonesianMonthName());
 
   // Review Cost & Review Error month filter
-  const [costMonth, setCostMonth] = useState<string>('Oktober');
-  const [errorMonth, setErrorMonth] = useState<string>('Oktober');
+  const [costMonth, setCostMonth] = useState<string>(() => getCurrentIndonesianMonthName());
+  const [errorMonth, setErrorMonth] = useState<string>(() => getCurrentIndonesianMonthName());
 
   // Edit Actual Value Modal state
   const [editModalItem, setEditModalItem] = useState<KPIItem | null>(null);
-  const [editModalMonth, setEditModalMonth] = useState<string>('Okt');
+  const [editModalMonth, setEditModalMonth] = useState<string>(() => getCurrentKpiMonthAbbr());
   const [editModalValue, setEditModalValue] = useState<string>('');
   const [editModalKet, setEditModalKet] = useState<string>('');
 
@@ -1651,11 +1651,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
               onChange={(e) => onYearChange(e.target.value)}
               className="theme-header-bg border border-white/20 text-white text-base sm:text-xs font-bold rounded-xl px-3 py-2 min-h-[40px] focus:ring-2 focus:ring-cyan-400 focus:outline-none shadow-sm shrink-0"
             >
-              <option value="2026" className="bg-slate-900 text-white">Tahun 2026</option>
-              <option value="2027" className="bg-slate-900 text-white">Tahun 2027</option>
-              <option value="2028" className="bg-slate-900 text-white">Tahun 2028</option>
-              <option value="2029" className="bg-slate-900 text-white">Tahun 2029</option>
-              <option value="2030" className="bg-slate-900 text-white">Tahun 2030</option>
+              {Array.from(
+                new Set(['2026', '2027', '2028', '2029', '2030', getCurrentYearString(), ...Object.keys(allYearsData)])
+              )
+                .sort((a, b) => a.localeCompare(b))
+                .map((yr) => (
+                  <option key={yr} value={yr} className="bg-slate-900 text-white">
+                    Tahun {yr}
+                  </option>
+                ))}
             </select>
           </div>
 

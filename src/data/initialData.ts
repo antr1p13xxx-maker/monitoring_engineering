@@ -17,6 +17,20 @@ export const MONTH_FULL_NAMES: Record<string, string> = {
   Des: 'Desember'
 };
 
+export const FULL_MONTH_NAMES: readonly string[] = MONTH_NAMES.map((abbr) => MONTH_FULL_NAMES[abbr]);
+
+export function getCurrentIndonesianMonthName(date: Date = new Date()): string {
+  return FULL_MONTH_NAMES[date.getMonth()] || 'Januari';
+}
+
+export function getCurrentKpiMonthAbbr(date: Date = new Date()): string {
+  return MONTH_NAMES[date.getMonth()] || 'Jan';
+}
+
+export function getCurrentYearString(date: Date = new Date()): string {
+  return String(date.getFullYear());
+}
+
 export const CHECKLIST_KEYS = [
   'Konsep 3D/2D',
   'APPROVAL',

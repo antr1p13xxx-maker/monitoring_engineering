@@ -5,7 +5,7 @@ import {
   EngineeringProject, 
   UserRole 
 } from '../types/engineering';
-import { MONTH_NAMES } from '../data/initialData';
+import { MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   ACCEPTED_PART_FILE_TYPES,
   processPartAttachmentFile,
@@ -60,7 +60,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
   showToast,
   onEditingActivityChange
 }) => {
-  const [selectedMonth, setSelectedMonth] = useState<string>('Oktober');
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentIndonesianMonthName());
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingItem, setEditingItem] = useState<SerahTerimaStandartPartItem | null>(null);
@@ -81,7 +81,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
     signature: string;
     notes: string;
   }>({
-    month: 'Oktober',
+    month: getCurrentIndonesianMonthName(),
     projectName: '',
     customer: '',
     prepareStaff: [''],
@@ -198,7 +198,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
       return;
     }
 
-    const targetMonth = selectedMonth === 'ALL' ? 'Oktober' : selectedMonth;
+    const targetMonth = selectedMonth === 'ALL' ? getCurrentIndonesianMonthName() : selectedMonth;
     const monitoringProjectsInMonth = projects.filter(
       (p) => p.Bulan.toLowerCase() === targetMonth.toLowerCase()
     );
@@ -505,7 +505,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
     }
     setEditingItem(null);
     setFormData({
-      month: selectedMonth === 'ALL' ? 'Oktober' : selectedMonth,
+      month: selectedMonth === 'ALL' ? getCurrentIndonesianMonthName() : selectedMonth,
       projectName: '',
       customer: '',
       prepareStaff: [''],
@@ -728,7 +728,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
         margin: { left: 14, right: 14 }
       });
 
-      doc.save(`Serah_Terima_Standart_Part_${selectedMonth}_2026.pdf`);
+      doc.save(`Serah_Terima_Standart_Part_${selectedMonth}_${getCurrentYearString()}.pdf`);
       showToast('Form Serah Terima Standart Part berhasil diekspor ke PDF!', 'success');
     } catch (err) {
       console.error(err);

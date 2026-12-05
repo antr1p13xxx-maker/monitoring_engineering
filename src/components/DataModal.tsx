@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChecklistKey, EngineeringProject, MonitoringColumnConfig, UserRole } from '../types/engineering';
-import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists } from '../data/initialData';
+import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists, getCurrentIndonesianMonthName } from '../data/initialData';
 import { getActiveChecklistKeys, getCustomFormColumns } from '../utils/monitoringColumns';
 import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus } from 'lucide-react';
 
@@ -42,7 +42,7 @@ export const DataModal: React.FC<DataModalProps> = ({
   const customFormColumns = useMemo(() => getCustomFormColumns(columns), [columns]);
   const [bulanTouched, setBulanTouched] = useState(false);
   const [formData, setFormData] = useState<Partial<EngineeringProject>>({
-    Bulan: 'Oktober',
+    Bulan: getCurrentIndonesianMonthName(),
     SPK: '',
     'Nomor PO': '',
     Customer: '',
@@ -68,7 +68,7 @@ export const DataModal: React.FC<DataModalProps> = ({
     } else {
       const now = new Date();
       const today = now.toISOString().split('T')[0];
-      const currentMonthName = INDONESIAN_MONTHS[now.getMonth()] || 'Oktober';
+      const currentMonthName = getCurrentIndonesianMonthName(now);
       const currentYear = now.getFullYear();
       setFormData({
         Bulan: currentMonthName,
@@ -217,7 +217,7 @@ export const DataModal: React.FC<DataModalProps> = ({
               <label className="block text-xs font-bold text-slate-700 mb-1">Bulan *</label>
               <select
                 name="Bulan"
-                value={formData.Bulan || 'Oktober'}
+                value={formData.Bulan || getCurrentIndonesianMonthName()}
                 onChange={handleChange}
                 required
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"

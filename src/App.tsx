@@ -97,7 +97,9 @@ import {
   INITIAL_REVIEW_ERROR, 
   INITIAL_FEEDBACK, 
   INITIAL_STANDART_PART_HANDOVERS,
-  MONTH_FULL_NAMES 
+  MONTH_FULL_NAMES,
+  getCurrentIndonesianMonthName,
+  getCurrentYearString
 } from './data/initialData';
 import {
   getActiveChecklistKeys,
@@ -228,16 +230,21 @@ export default function App() {
     [monitoringColumns]
   );
 
-  // KPI Multi-year State
-  const [activeYear, setActiveYear] = useState<string>('2026');
+  // KPI Multi-year State (defaults to current year)
+  const [activeYear, setActiveYear] = useState<string>(() => getCurrentYearString());
   const [allYearsData, setAllYearsData] = useState<Record<string, KPIItem[]>>(() => {
-    return {
+    const baseYears: Record<string, KPIItem[]> = {
       '2026': getBaseKPITemplate(),
       '2027': getBaseKPITemplate(),
       '2028': getBaseKPITemplate(),
       '2029': getBaseKPITemplate(),
       '2030': getBaseKPITemplate()
     };
+    const currYear = getCurrentYearString();
+    if (!baseYears[currYear]) {
+      baseYears[currYear] = getBaseKPITemplate();
+    }
+    return baseYears;
   });
 
   // Review Cost & Error State
@@ -1388,7 +1395,7 @@ export default function App() {
       const newProject: EngineeringProject = {
         ...customChecklistDefaults,
         No: projects.length + 1,
-        Bulan: formData.Bulan || 'Oktober',
+        Bulan: formData.Bulan || getCurrentIndonesianMonthName(),
         SPK: targetSpk,
         'Nomor PO': formData['Nomor PO'] || `PO/${new Date().getFullYear()}/${String(projects.length + 1).padStart(3, '0')}`,
         Customer: formData.Customer || 'Klien Baru',
