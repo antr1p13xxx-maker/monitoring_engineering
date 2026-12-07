@@ -492,9 +492,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     const onProgress = filteredProjects.filter((d) => d.Status === 'In Progress').length;
     const done = filteredProjects.filter((d) => d.Status === 'Selesai').length;
     const revisi = filteredProjects.filter((d) => d.Status === 'Revisi').length;
+    const batal = filteredProjects.filter((d) => d.Status === 'Batal').length;
     const overdue = filteredProjects.filter((d) => getTargetDesignDeadlineInfo(d['Target Design'], d.Status)?.kind === 'overdue').length;
 
-    return { total, onProgress, done, overdue, revisi };
+    return { total, onProgress, done, overdue, revisi, batal };
   }, [filteredProjects]);
 
   // Executive summary data for Manager AI Insights
@@ -515,6 +516,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       doneProjects: stats.done,
       overdueProjects: stats.overdue,
       revisiProjects: stats.revisi,
+      cancelledProjects: stats.batal,
       totalQtyDrawing: totalQty,
       topCustomersByDrawing: topCustomers.map(([cust, qty]) => `${cust}: ${qty} lembar dwg`),
       recentProjects: filteredProjects.slice(0, 6).map((p) => ({
@@ -883,8 +885,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         />
       ) : (
         <>
-          {/* 5 Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          {/* 6 Summary Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         <div className="bg-white/95 rounded-2xl shadow-sm border border-blue-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600" />
           <div className="p-4 flex items-center justify-between">
@@ -959,7 +961,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
         </button>
 
-        <div className="bg-white/95 rounded-2xl shadow-sm border border-violet-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all col-span-2 sm:col-span-1">
+        <div className="bg-white/95 rounded-2xl shadow-sm border border-violet-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-600" />
           <div className="p-4 flex items-center justify-between">
             <div>
@@ -969,6 +971,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
             <div className="p-3 bg-gradient-to-br from-violet-500 to-indigo-600 text-white rounded-xl shadow-md shadow-violet-500/20">
               <Clock3 className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white/95 rounded-2xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
+          <div className="h-1.5 w-full bg-slate-400" />
+          <div className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Batal</p>
+              <h3 className="text-2xl font-extrabold text-slate-700 mt-1 tabular-nums">{stats.batal}</h3>
+              <p className="text-[11px] text-slate-500 font-semibold mt-1">Dibatalkan</p>
+            </div>
+            <div className="p-3 bg-slate-600 text-white rounded-xl shadow-sm">
+              <XCircle className="w-5 h-5" />
             </div>
           </div>
         </div>
@@ -1502,6 +1518,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <option value="Selesai">Selesai</option>
               <option value="In Progress">In Progress</option>
               <option value="Revisi">Revisi</option>
+              <option value="Batal">Batal</option>
             </select>
           </div>
 
@@ -1857,7 +1874,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               const isOverdue = milestoneStatus.isOverdue;
               const isDueSoon = milestoneStatus.isDueSoon;
               const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
-              const isLate = Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
+              const isCancelled = item.Status === 'Batal';
+              const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
               const {
                 requiredKeys,
                 completedCount: completedChecklists,
@@ -1881,6 +1899,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'bg-rose-50/70 border-rose-300 border-l-4 border-l-rose-600'
                       : isDueSoon
                       ? 'bg-amber-50/35 border-amber-200 border-l-4 border-l-amber-500'
+                      : isCancelled
+                      ? 'bg-slate-50/90 border-slate-200 opacity-85'
                       : 'bg-white border-indigo-100'
                   }`}
                 >
@@ -1925,11 +1945,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           </span>
                         )}
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                             item.Status === 'Selesai'
                               ? 'bg-emerald-100 text-emerald-800'
                               : item.Status === 'In Progress'
                               ? 'bg-amber-100 text-amber-800'
+                              : item.Status === 'Batal'
+                              ? 'bg-slate-200 text-slate-700'
                               : 'bg-rose-100 text-rose-800'
                           }`}
                         >
@@ -1940,7 +1962,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                     {/* Project Title & Client */}
                     <div>
-                      <h4 className="text-sm font-extrabold text-slate-900 leading-snug">
+                      <h4 className={`text-sm font-extrabold leading-snug ${isCancelled ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-900'}`}>
                         <HighlightedText text={item['Nama Project']} query={searchQuery} />
                       </h4>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-600">
@@ -2339,7 +2361,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   const isOverdue = milestoneStatus.isOverdue;
                   const isDueSoon = milestoneStatus.isDueSoon;
                   const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
-                  const isLate = Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
+                  const isCancelled = item.Status === 'Batal';
+                  const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
                   const {
                     requiredKeys,
                     completedCount,
@@ -2352,6 +2375,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'overdue-row bg-rose-50/70 hover:bg-rose-100/60'
                       : isDueSoon
                       ? 'due-soon-row bg-amber-50/45 hover:bg-amber-50/80'
+                      : isCancelled
+                      ? 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'
                       : 'hover:bg-slate-50';
 
                   return (
@@ -2610,11 +2635,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 className={`p-3 text-center ${stickyClass} ${firstColIndicator}`}
                               >
                                 <span
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${
+                                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold whitespace-nowrap ${
                                     item.Status === 'Selesai'
                                       ? 'bg-emerald-100 text-emerald-800'
                                       : item.Status === 'In Progress'
                                       ? 'bg-amber-100 text-amber-800'
+                                      : item.Status === 'Batal'
+                                      ? 'bg-slate-200 text-slate-700'
                                       : 'bg-rose-100 text-rose-800'
                                   }`}
                                 >
@@ -2637,7 +2664,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               <td
                                 key={col.id}
                                 style={stickyStyle}
-                                className={`p-3 font-semibold text-slate-800 max-w-[220px] truncate ${stickyClass} ${firstColIndicator}`}
+                                className={`p-3 font-semibold max-w-[220px] truncate ${
+                                  isCancelled ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-800'
+                                } ${stickyClass} ${firstColIndicator}`}
                                 title={item['Nama Project']}
                               >
                                 <HighlightedText text={item['Nama Project']} query={searchQuery} />

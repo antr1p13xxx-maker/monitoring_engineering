@@ -47,7 +47,7 @@ export interface EngineeringProject {
   SPK: string;
   'Nomor PO': string;
   Customer: string;
-  Status: 'Selesai' | 'In Progress' | 'Revisi';
+  Status: 'Selesai' | 'In Progress' | 'Revisi' | 'Batal';
   'Delivery Time': string;
   'Nama Project': string;
   PIC: string;

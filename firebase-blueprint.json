@@ -11,7 +11,7 @@
         "SPK": { "type": "string", "description": "Nomor Surat Perintah Kerja" },
         "Nomor_PO": { "type": "string", "description": "Nomor Purchase Order pelanggan" },
         "Customer": { "type": "string", "description": "Nama perusahaan pelanggan" },
-        "Status": { "type": "string", "description": "Status pengerjaan: Selesai, In Progress, Revisi" },
+        "Status": { "type": "string", "description": "Status pengerjaan: Selesai, In Progress, Revisi, Batal" },
         "Delivery_Time": { "type": "string", "description": "Target tanggal delivery" },
         "Nama_Project": { "type": "string", "description": "Nama proyek mesin/jig/fixture" },
         "PIC": { "type": "string", "description": "Person In Charge engineering" },

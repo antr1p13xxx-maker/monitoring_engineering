@@ -332,6 +332,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                 <option value="In Progress">In Progress</option>
                 <option value="Selesai">Selesai (Done)</option>
                 <option value="Revisi">Revisi</option>
+                <option value="Batal">Batal</option>
               </select>
             </div>
 

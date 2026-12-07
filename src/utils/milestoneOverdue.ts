@@ -4,7 +4,8 @@ export type MilestoneOverdueSeverity =
   | 'due_today'
   | 'due_soon'
   | 'on_track'
-  | 'completed';
+  | 'completed'
+  | 'cancelled';
 
 export interface MilestoneOverdueResult {
   isOverdue: boolean;
@@ -64,6 +65,21 @@ export const calculateProjectMilestoneOverdue = (
       shortLabel: 'Selesai',
       badgeLabel: 'Selesai',
       warningMessage: 'Proyek sudah selesai.'
+    };
+  }
+
+  if (status === 'Batal') {
+    return {
+      isOverdue: false,
+      isDueToday: false,
+      isDueSoon: false,
+      daysOverdue: 0,
+      daysRemaining: 0,
+      diffDays: 0,
+      severity: 'cancelled',
+      shortLabel: 'Batal',
+      badgeLabel: 'Dibatalkan',
+      warningMessage: 'Proyek dibatalkan.'
     };
   }
 

@@ -106,7 +106,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
   const [selectedSpkProjectSpk, setSelectedSpkProjectSpk] = useState<string | null>(null);
-  const [spkStatusFilter, setSpkStatusFilter] = useState<'ALL' | 'In Progress' | 'Revisi' | 'Selesai'>('ALL');
+  const [spkStatusFilter, setSpkStatusFilter] = useState<'ALL' | 'In Progress' | 'Revisi' | 'Selesai' | 'Batal'>('ALL');
   const [spkMonthFilter, setSpkMonthFilter] = useState<string>(() => getCurrentIndonesianMonthName());
   const [spkYearFilter, setSpkYearFilter] = useState<string>('ALL');
   const [spkPicFilter, setSpkPicFilter] = useState<string>('ALL');
@@ -351,14 +351,16 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     const allTotal = projects.length;
     const done = filteredSpkProjects.filter((p) => p.Status === 'Selesai').length;
     const active = filteredSpkProjects.filter((p) => p.Status === 'In Progress' || p.Status === 'Revisi').length;
+    const cancelled = filteredSpkProjects.filter((p) => p.Status === 'Batal').length;
     const overdue = filteredSpkProjects.filter(
       (p) => calculateProjectMilestoneOverdue(p['Target Design'], p.Status).isOverdue
     ).length;
+    const activeForPct = filteredSpkProjects.filter((p) => p.Status !== 'Batal');
     const avgPct =
-      total > 0
-        ? Math.round(filteredSpkProjects.reduce((sum, p) => sum + getProjectChecklistProgress(p, activeChecklistKeys).percent, 0) / total)
+      activeForPct.length > 0
+        ? Math.round(activeForPct.reduce((sum, p) => sum + getProjectChecklistProgress(p, activeChecklistKeys).percent, 0) / activeForPct.length)
         : 0;
-    return { total, allTotal, done, active, overdue, avgPct };
+    return { total, allTotal, done, active, cancelled, overdue, avgPct };
   }, [filteredSpkProjects, projects.length, activeChecklistKeys]);
 
   const selectedCustomer = useMemo(
@@ -1213,7 +1215,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           {barcodeViewMode === 'spk' && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['ALL', 'In Progress', 'Revisi', 'Selesai'] as const).map((st) => (
+              {(['ALL', 'In Progress', 'Revisi', 'Selesai', 'Batal'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -1529,6 +1531,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                 {spkStats.overdue > 0 && (
                   <span className="text-xs font-bold text-rose-600 ml-1.5">({spkStats.overdue} telat)</span>
                 )}
+                {spkStats.cancelled > 0 && (
+                  <span className="text-xs font-semibold text-slate-500 ml-1.5">· {spkStats.cancelled} batal</span>
+                )}
               </p>
             </div>
             <Clock className="w-6 h-6 text-amber-600 shrink-0" />
@@ -1709,18 +1714,20 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                             <span aria-hidden="true">·</span>
                             <span>{p.Bulan}</span>
                           </div>
-                          <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug mt-0.5 line-clamp-2">
+                          <h3 className={`text-sm sm:text-base font-bold leading-snug mt-0.5 line-clamp-2 ${p.Status === 'Batal' ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-900'}`}>
                             {p['Nama Project']}
                           </h3>
                         </div>
 
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <span
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap ${
                               p.Status === 'Selesai'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : p.Status === 'Revisi'
                                 ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : p.Status === 'Batal'
+                                ? 'bg-slate-100 text-slate-600 border-slate-300'
                                 : 'bg-amber-50 text-amber-700 border-amber-200'
                             }`}
                           >
@@ -2039,6 +2046,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <span className="text-slate-500 block text-[11px]">Status Proyek</span>
                       <span className="font-bold text-slate-900 font-mono tabular-nums">
                         {selectedCustomer.doneProjects} Selesai · {selectedCustomer.inProgressProjects} Proses · {selectedCustomer.revisiProjects} Revisi
+                        {selectedCustomer.cancelledProjects > 0 ? ` · ${selectedCustomer.cancelledProjects} Batal` : ''}
                       </span>
                     </div>
                     <div>
@@ -2148,11 +2156,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                               </div>
 
                               <span
-                                className={`self-start px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                                className={`self-start px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 whitespace-nowrap ${
                                   p.Status === 'Selesai'
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                     : p.Status === 'Revisi'
                                     ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : p.Status === 'Batal'
+                                    ? 'bg-slate-100 text-slate-600 border border-slate-300'
                                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}
                               >
@@ -2601,11 +2611,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     <span>{selectedSpkProject.Bulan}</span>
                     <span aria-hidden="true">·</span>
                     <span
-                      className={`px-2 py-0.5 rounded font-sans font-bold text-[10px] ${
+                      className={`px-2 py-0.5 rounded font-sans font-bold text-[10px] whitespace-nowrap ${
                         selectedSpkProject.Status === 'Selesai'
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : selectedSpkProject.Status === 'Revisi'
                           ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : selectedSpkProject.Status === 'Batal'
+                          ? 'bg-slate-100 text-slate-600 border border-slate-300'
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}
                     >

@@ -20,6 +20,7 @@ export interface CustomerRecordSummary {
   doneProjects: number;
   inProgressProjects: number;
   revisiProjects: number;
+  cancelledProjects: number;
   totalQtyDrawing: number;
   avgChecklistPct: number;
   totalStandartPartHandovers: number;
@@ -224,14 +225,17 @@ export function aggregateCustomerRecords(params: {
     const doneProjects = bucket.projects.filter((p) => p.Status === 'Selesai').length;
     const inProgressProjects = bucket.projects.filter((p) => p.Status === 'In Progress').length;
     const revisiProjects = bucket.projects.filter((p) => p.Status === 'Revisi').length;
+    const cancelledProjects = bucket.projects.filter((p) => p.Status === 'Batal').length;
     const totalQtyDrawing = bucket.projects.reduce((sum, p) => sum + (Number(p['Qty Drawing']) || 0), 0);
 
+    const activeOrDoneProjects = bucket.projects.filter((p) => p.Status !== 'Batal');
     let checklistSumPct = 0;
-    bucket.projects.forEach((p) => {
+    activeOrDoneProjects.forEach((p) => {
       const { percent } = getProjectChecklistProgress(p, availableChecklistKeys);
       checklistSumPct += percent;
     });
-    const avgChecklistPct = totalProjects > 0 ? Math.round(checklistSumPct / totalProjects) : 0;
+    const avgChecklistPct =
+      activeOrDoneProjects.length > 0 ? Math.round(checklistSumPct / activeOrDoneProjects.length) : 0;
 
     const totalStandartPartHandovers = bucket.standartParts.length;
     const totalStandartPartItems = bucket.standartParts.reduce(
@@ -271,6 +275,7 @@ export function aggregateCustomerRecords(params: {
       doneProjects,
       inProgressProjects,
       revisiProjects,
+      cancelledProjects,
       totalQtyDrawing,
       avgChecklistPct,
       totalStandartPartHandovers,

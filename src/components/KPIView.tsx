@@ -244,8 +244,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [emailSentMessage, setEmailSentMessage] = useState<string | null>(null);
 
-  const getProjectsForMonthYear = (monthFullName: string, year: string) => {
+  const getProjectsForMonthYear = (
+    monthFullName: string,
+    year: string,
+    options?: { includeCancelled?: boolean }
+  ) => {
     return projects.filter((p) => {
+      if (!options?.includeCancelled && p.Status === 'Batal') return false;
       const pMonth = String(p.Bulan || '').trim();
       const matchMonth =
         pMonth.toLowerCase().includes(monthFullName.toLowerCase()) ||
@@ -267,12 +272,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
     monthFullName: string,
     monthProjects: EngineeringProject[]
   ): number | null => {
-    if (monthProjects.length === 0) return null;
-    const totalCount = monthProjects.length;
+    const activeProjects = monthProjects.filter((p) => p.Status !== 'Batal');
+    if (activeProjects.length === 0) return null;
+    const totalCount = activeProjects.length;
 
     if (category === 'designQuality') {
       let noFeedbackCount = 0;
-      monthProjects.forEach((p) => {
+      activeProjects.forEach((p) => {
         const fb = feedbackList.find(
           (f) => f.customer === p.Customer && f.projectName === p['Nama Project'] && f.month === monthFullName
         );
@@ -287,7 +293,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
     if (category === 'onTimeDesign') {
       let onTimeCount = 0;
-      monthProjects.forEach((p) => {
+      activeProjects.forEach((p) => {
         const target = p['Target Design'];
         const actual = p['Tanggal Penyelesaian'] || p['Aktual Engineering'];
         if (target && actual) {
@@ -301,7 +307,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
     if (category === 'distribusiDrawing') {
       let delayCount = 0;
-      monthProjects.forEach((p) => {
+      activeProjects.forEach((p) => {
         const target = p['Target Design'];
         const date2D = p['2D'];
         if (target && date2D) {
@@ -316,7 +322,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
     if (category === 'costEfficiency') {
       let totalBudget = 0;
       let totalExp = 0;
-      monthProjects.forEach((p) => {
+      activeProjects.forEach((p) => {
         const item = reviewCostList.find(
           (c) => c.customer === p.Customer && c.projectName === p['Nama Project'] && c.month === monthFullName
         );
@@ -331,7 +337,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
     if (category === 'designErrorRate') {
       let totalQtyDrawing = 0;
       let totalErrors = 0;
-      monthProjects.forEach((p) => {
+      activeProjects.forEach((p) => {
         totalQtyDrawing += Number(p['Qty Drawing'] || 0);
         const item = reviewErrorList.find(
           (e) => e.customer === p.Customer && e.projectName === p['Nama Project'] && e.month === monthFullName
@@ -637,17 +643,23 @@ export const KPIView: React.FC<KPIViewProps> = ({
     };
   }, [activeTab, syncedKpiList]);
 
-  // Filter projects relevant to active category & month for recap
+  // Filter projects relevant to active category & month for recap (excluding Batal)
   const recapProjects = useMemo(() => {
     return getProjectsForMonthYear(designMonth, activeYear);
   }, [projects, designMonth, activeYear]);
 
-  // Filter projects for Review Cost
+  const cancelledDesignProjectsCount = useMemo(() => {
+    return getProjectsForMonthYear(designMonth, activeYear, { includeCancelled: true }).filter(
+      (p) => p.Status === 'Batal'
+    ).length;
+  }, [projects, designMonth, activeYear]);
+
+  // Filter projects for Review Cost (excluding Batal)
   const costProjects = useMemo(() => {
     return getProjectsForMonthYear(costMonth, activeYear);
   }, [projects, costMonth, activeYear]);
 
-  // Filter projects for Review Error
+  // Filter projects for Review Error (excluding Batal)
   const errorProjects = useMemo(() => {
     return getProjectsForMonthYear(errorMonth, activeYear);
   }, [projects, errorMonth, activeYear]);
@@ -2607,6 +2619,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
               </div>
             </div>
           </div>
+
+          {cancelledDesignProjectsCount > 0 && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-xs text-slate-700 flex items-center justify-between gap-2">
+              <span>
+                Terdapat <strong className="tabular-nums text-slate-900">{cancelledDesignProjectsCount}</strong> proyek berstatus{' '}
+                <strong className="text-slate-900">Batal</strong> pada bulan {designMonth} {activeYear} dan otomatis dikecualikan dari seluruh perhitungan KPI.
+              </span>
+            </div>
+          )}
 
           {/* Interactive Recap Table Rendering based on selected Category */}
           <div className="rounded-xl border-2 border-black bg-white shadow-sm overflow-hidden">
