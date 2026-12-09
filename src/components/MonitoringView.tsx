@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
-import { CHECKLIST_KEYS, CHECKLIST_PRESETS, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
+import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   DEFAULT_MONITORING_COLUMNS,
   computeStickyColumnOffsets,
@@ -48,7 +48,8 @@ import {
   ListChecks,
   ShieldCheck,
   XCircle,
-  Columns3
+  Columns3,
+  History
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -252,6 +253,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterDueSoonOnly, setFilterDueSoonOnly] = useState<boolean>(false);
   const [filterOverdueOnly, setFilterOverdueOnly] = useState<boolean>(false);
+  const [includeCarryOver, setIncludeCarryOver] = useState<boolean>(true);
+  const [filterCarryOverOnly, setFilterCarryOverOnly] = useState<boolean>(false);
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
     try {
@@ -309,20 +312,116 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return Array.from(yearSet).sort((a, b) => a.localeCompare(b));
   }, [projects]);
 
+  // Helper to resolve project year & month index for cross-month carry-over detection
+  const getProjectPeriodInfo = (project: EngineeringProject): { year: number; monthIdx: number } => {
+    const currentYearNum = Number(getCurrentYearString());
+    const rawMonth = String(project.Bulan || '').trim().toLowerCase();
+    const monthIdx = FULL_MONTH_NAMES.findIndex((m) => m.toLowerCase() === rawMonth);
+
+    const dateCandidates = [
+      project['Delivery Time'],
+      project['Target Design'],
+      project['Permintaan Drawing/Design'],
+      project['Tanggal Penyelesaian']
+    ];
+    let resolvedYear: number | null = null;
+    for (const ds of dateCandidates) {
+      const m = /^(\d{4})/.exec(String(ds || '').trim());
+      if (m) {
+        resolvedYear = Number(m[1]);
+        break;
+      }
+    }
+    if (resolvedYear === null) {
+      const spkMatch = /(20\d{2})/.exec(String(project.SPK || ''));
+      if (spkMatch) resolvedYear = Number(spkMatch[1]);
+    }
+    return {
+      year: resolvedYear ?? currentYearNum,
+      monthIdx
+    };
+  };
+
+  const isCarryOverBeforePeriod = (
+    project: EngineeringProject,
+    targetYear: number,
+    targetMonthIdx: number
+  ): boolean => {
+    if (project.Status !== 'In Progress' && project.Status !== 'Revisi') return false;
+    const { year: pYear, monthIdx: pMonthIdx } = getProjectPeriodInfo(project);
+    if (pYear < targetYear) return true;
+    if (pYear === targetYear && pMonthIdx >= 0 && pMonthIdx < targetMonthIdx) return true;
+    return false;
+  };
+
+  const currentRealMonthName = getCurrentIndonesianMonthName();
+  const currentRealMonthIdx = FULL_MONTH_NAMES.indexOf(currentRealMonthName);
+  const currentRealYearNum = Number(getCurrentYearString());
+
+  // Unfinished projects from months prior to the current real-world month (Status: In Progress / Revisi)
+  const carryOverPendingProjects = useMemo(() => {
+    return projects
+      .filter((p) => isCarryOverBeforePeriod(p, currentRealYearNum, currentRealMonthIdx))
+      .sort((a, b) => {
+        const pa = getProjectPeriodInfo(a);
+        const pb = getProjectPeriodInfo(b);
+        if (pa.year !== pb.year) return pa.year - pb.year;
+        if (pa.monthIdx !== pb.monthIdx) return pa.monthIdx - pb.monthIdx;
+        return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
+      });
+  }, [projects, currentRealYearNum, currentRealMonthIdx]);
+
+  const carryOverPendingSpkSet = useMemo(
+    () => new Set(carryOverPendingProjects.map((p) => p.SPK)),
+    [carryOverPendingProjects]
+  );
+
+  // Determine whether the active filter targets a specific single month (e.g. 'Desember')
+  const activeSingleMonthIdx = useMemo(() => {
+    return FULL_MONTH_NAMES.indexOf(filterMonth);
+  }, [filterMonth]);
+
+  const isCarryOverInActiveView = (project: EngineeringProject): boolean => {
+    if (activeSingleMonthIdx >= 0) {
+      const targetYear = filterYear ? Number(filterYear) : currentRealYearNum;
+      return isCarryOverBeforePeriod(project, targetYear, activeSingleMonthIdx);
+    }
+    return carryOverPendingSpkSet.has(project.SPK);
+  };
+
   // Filtered dataset for statistics & table
   const filteredProjects = useMemo(() => {
     const allowedMonths = getMonthsForFilter(filterMonth);
+    const activeTargetYear = filterYear ? Number(filterYear) : currentRealYearNum;
+
     return projects.filter((item) => {
-      // Month
-      if (allowedMonths && !allowedMonths.includes(String(item.Bulan || '').trim())) {
-        return false;
+      const isCarryOverForMonth =
+        activeSingleMonthIdx >= 0 && isCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
+
+      // Dedicated Carry-Over filter mode
+      if (filterCarryOverOnly) {
+        if (!carryOverPendingSpkSet.has(item.SPK)) {
+          return false;
+        }
+      } else {
+        // Month (plus automatic carry-over from previous months when viewing a single month)
+        if (allowedMonths) {
+          const matchesMonth = allowedMonths.includes(String(item.Bulan || '').trim());
+          const allowAsCarryOver = includeCarryOver && isCarryOverForMonth;
+          if (!matchesMonth && !allowAsCarryOver) {
+            return false;
+          }
+        }
+        // Year (allow cross-year carry-overs when viewing current year + includeCarryOver)
+        if (filterYear) {
+          const dateStr = item['Delivery Time'] || item['Target Design'] || item['Permintaan Drawing/Design'] || '';
+          const matchYear = (dateStr && dateStr.startsWith(filterYear)) || (item.SPK && item.SPK.includes(filterYear));
+          if (!matchYear && !(includeCarryOver && isCarryOverForMonth)) {
+            return false;
+          }
+        }
       }
-      // Year
-      if (filterYear) {
-        const dateStr = item['Delivery Time'] || item['Target Design'] || item['Permintaan Drawing/Design'] || '';
-        const matchYear = (dateStr && dateStr.startsWith(filterYear)) || (item.SPK && item.SPK.includes(filterYear));
-        if (!matchYear) return false;
-      }
+
       // Status
       if (filterStatus && item.Status !== filterStatus) {
         return false;
@@ -369,7 +468,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       const cmp = a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
       return sortSpkAsc ? cmp : -cmp;
     });
-  }, [projects, filterMonth, filterYear, filterStatus, searchQuery, filterDueSoonOnly, filterOverdueOnly, sortSpkAsc, customFormColumns]);
+  }, [
+    projects,
+    filterMonth,
+    filterYear,
+    filterStatus,
+    searchQuery,
+    filterDueSoonOnly,
+    filterOverdueOnly,
+    includeCarryOver,
+    filterCarryOverOnly,
+    carryOverPendingSpkSet,
+    activeSingleMonthIdx,
+    currentRealYearNum,
+    sortSpkAsc,
+    customFormColumns
+  ]);
 
   // Projects whose Target Design milestone is overdue compared to current date (excluding Selesai)
   const overdueProjects = useMemo(() => {
@@ -934,7 +1048,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onClick={() => {
             setFilterOverdueOnly((prev) => {
               const next = !prev;
-              if (next) setFilterDueSoonOnly(false);
+              if (next) {
+                setFilterDueSoonOnly(false);
+                setFilterCarryOverOnly(false);
+              }
               return next;
             });
             setCurrentPage(1);
@@ -1061,6 +1178,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 value={filterMonth}
                 onChange={(e) => {
                   setFilterMonth(e.target.value);
+                  setFilterCarryOverOnly(false);
                   setCurrentPage(1);
                 }}
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 sm:px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-slate-700 w-full sm:w-auto"
@@ -1528,6 +1646,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               value={filterMonth}
               onChange={(e) => {
                 setFilterMonth(e.target.value);
+                setFilterCarryOverOnly(false);
                 setCurrentPage(1);
               }}
               className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -1577,6 +1696,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setSearchQuery(project.SPK);
                         setFilterOverdueOnly(false);
                         setFilterDueSoonOnly(false);
+                        setFilterCarryOverOnly(false);
                         setCurrentPage(1);
                       }}
                       title={`${project['Nama Project']} • ${milestone.warningMessage}`}
@@ -1592,27 +1712,109 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     </span>
                   )}
                 </div>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterOverdueOnly((v) => {
+                  const next = !v;
+                  if (next) {
+                    setFilterDueSoonOnly(false);
+                    setFilterCarryOverOnly(false);
+                    setFilterMonth('ALL');
+                  }
+                  return next;
+                });
+                setCurrentPage(1);
+              }}
+              className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
+                filterOverdueOnly
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-100'
+              }`}
+            >
+              {filterOverdueOnly ? 'Tampilkan Semua' : 'Filter Overdue'}
+            </button>
+          </div>
+        </div>
+        )}
+
+        {/* Carry-Over Reminder Banner for Unfinished Previous-Month Projects */}
+        {carryOverPendingProjects.length > 0 && (
+          <div className="pt-2.5 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2 text-indigo-950 bg-indigo-50/85 border border-indigo-200 rounded-xl px-3 py-2 text-xs">
+              <div className="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
+                <History className="w-3.5 h-3.5" />
+              </div>
+              <span className="font-semibold">
+                Carry-Over Bulan Lalu:{' '}
+                <strong className="tabular-nums text-indigo-800">{carryOverPendingProjects.length}</strong> pekerjaan
+                dari bulan sebelumnya belum selesai:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {carryOverPendingProjects.slice(0, 4).map((project) => (
+                  <button
+                    key={project.SPK}
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery(project.SPK);
+                      setFilterCarryOverOnly(true);
+                      setFilterOverdueOnly(false);
+                      setFilterDueSoonOnly(false);
+                      setCurrentPage(1);
+                    }}
+                    title={`${project['Nama Project']} • Bulan ${project.Bulan} (${project.Status})`}
+                    className="px-2 py-0.5 rounded-md bg-white hover:bg-indigo-100/70 border border-indigo-200 text-[11px] font-mono font-bold text-indigo-900 transition"
+                  >
+                    {project.SPK}{' '}
+                    <span className="text-indigo-600 font-sans">({project.Bulan})</span>
+                  </button>
+                ))}
+                {carryOverPendingProjects.length > 4 && (
+                  <span className="text-[11px] font-semibold text-indigo-700">
+                    +{carryOverPendingProjects.length - 4} lainnya
+                  </span>
+                )}
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
+                {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncludeCarryOver((v) => !v);
+                      setCurrentPage(1);
+                    }}
+                    title="Otomatis tampilkan pekerjaan bulan sebelumnya yang belum selesai di tabel bulan aktif"
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                      includeCarryOver
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {includeCarryOver ? 'Auto-Gabung: Aktif' : 'Auto-Gabung: Mati'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    setFilterOverdueOnly((v) => {
+                    setFilterCarryOverOnly((v) => {
                       const next = !v;
                       if (next) {
+                        setFilterOverdueOnly(false);
                         setFilterDueSoonOnly(false);
-                        setFilterMonth('ALL');
                       }
                       return next;
                     });
                     setCurrentPage(1);
                   }}
-                className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
-                  filterOverdueOnly
-                    ? 'bg-rose-600 text-white border-rose-600'
-                    : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-100'
-                }`}
-              >
-                {filterOverdueOnly ? 'Tampilkan Semua' : 'Filter Overdue'}
-              </button>
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    filterCarryOverOnly
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
+                  }`}
+                >
+                  {filterCarryOverOnly ? 'Tampilkan Semua' : 'Filter Carry-Over'}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1636,6 +1838,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setSearchQuery(project.SPK);
                         setFilterDueSoonOnly(false);
                         setFilterOverdueOnly(false);
+                        setFilterCarryOverOnly(false);
                         setCurrentPage(1);
                       }}
                       title={`${project['Nama Project']} • ${deadline.title}`}
@@ -1657,6 +1860,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       const next = !v;
                       if (next) {
                         setFilterOverdueOnly(false);
+                        setFilterCarryOverOnly(false);
                         setFilterMonth('ALL');
                       }
                       return next;
@@ -1858,6 +2062,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   type="button"
                   onClick={() => {
                     setFilterMonth('ALL');
+                    setFilterCarryOverOnly(false);
                     setCurrentPage(1);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
@@ -1875,6 +2080,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               const isDueSoon = milestoneStatus.isDueSoon;
               const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
               const isCancelled = item.Status === 'Batal';
+              const isCarryOver = isCarryOverInActiveView(item);
               const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
               const {
                 requiredKeys,
@@ -1901,6 +2107,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'bg-amber-50/35 border-amber-200 border-l-4 border-l-amber-500'
                       : isCancelled
                       ? 'bg-slate-50/90 border-slate-200 opacity-85'
+                      : isCarryOver
+                      ? 'bg-indigo-50/25 border-indigo-200'
                       : 'bg-white border-indigo-100'
                   }`}
                 >
@@ -1917,6 +2125,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
                           {item.Bulan}
                         </span>
+                        {isCarryOver && (
+                          <span className="text-[10px] font-bold text-indigo-700">
+                            · Lanjutan dari {item.Bulan}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
@@ -2343,6 +2556,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           type="button"
                           onClick={() => {
                             setFilterMonth('ALL');
+                            setFilterCarryOverOnly(false);
                             setCurrentPage(1);
                           }}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
@@ -2362,6 +2576,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   const isDueSoon = milestoneStatus.isDueSoon;
                   const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
                   const isCancelled = item.Status === 'Batal';
+                  const isCarryOver = isCarryOverInActiveView(item);
                   const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
                   const {
                     requiredKeys,
@@ -2377,6 +2592,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'due-soon-row bg-amber-50/45 hover:bg-amber-50/80'
                       : isCancelled
                       ? 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'
+                      : isCarryOver
+                      ? 'bg-indigo-50/30 hover:bg-indigo-50/60'
                       : 'hover:bg-slate-50';
 
                   return (
@@ -2561,7 +2778,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 style={stickyStyle}
                                 className={`p-3 text-center font-semibold text-indigo-700 ${stickyClass} ${firstColIndicator}`}
                               >
-                                {item.Bulan}
+                                <div className="flex flex-col items-center leading-tight">
+                                  <span>{item.Bulan}</span>
+                                  {isCarryOver && (
+                                    <span
+                                      title={`Pekerjaan lanjutan dari bulan ${item.Bulan} yang belum selesai`}
+                                      className="mt-0.5 text-[9px] font-bold text-indigo-600 whitespace-nowrap"
+                                    >
+                                      Lanjutan · Carry-over
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                             );
                           case 'SPK':
