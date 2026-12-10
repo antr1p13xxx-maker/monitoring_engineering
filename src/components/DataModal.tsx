@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChecklistKey, EngineeringProject, MonitoringColumnConfig, ProjectPendingNote, UserRole } from '../types/engineering';
+import { ChecklistKey, DelayFishboneCategory, EngineeringProject, MonitoringColumnConfig, ProjectPendingNote, UserRole } from '../types/engineering';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists, getCurrentIndonesianMonthName } from '../data/initialData';
 import { getActiveChecklistKeys, getCustomFormColumns } from '../utils/monitoringColumns';
+import { FISHBONE_BRANCHES, getDelayedProjectInfo } from '../utils/delayAnalysis';
 import {
   createPendingNote,
   formatPendingNoteTimestamp,
@@ -64,6 +65,7 @@ export const DataModal: React.FC<DataModalProps> = ({
     'Target Design': '',
     'Tanggal Penyelesaian': '',
     keterangan: '',
+    delayCategory: undefined,
     requiredChecklists: [...CHECKLIST_KEYS],
     pendingNotes: []
   });
@@ -98,6 +100,7 @@ export const DataModal: React.FC<DataModalProps> = ({
         'Tanggal Penyelesaian': '',
         'File CAD Drive': '',
         keterangan: '',
+        delayCategory: undefined,
         requiredChecklists: [...activeChecklistKeys],
         pendingNotes: []
       });
@@ -235,6 +238,7 @@ export const DataModal: React.FC<DataModalProps> = ({
       {
         ...formData,
         SPK: trimmedInputSpk,
+        delayCategory: formData.delayCategory || undefined,
         requiredChecklists: activeRequiredChecklists,
         pendingNotes: finalPendingNotes
       },
@@ -692,6 +696,51 @@ export const DataModal: React.FC<DataModalProps> = ({
               )}
             </div>
 
+            {(() => {
+              const delayStatus = getDelayedProjectInfo(formData as EngineeringProject);
+              const showDelayField =
+                delayStatus.isDelayed ||
+                formData.Status === 'Revisi' ||
+                Boolean(formData.delayCategory);
+              if (!showDelayField) return null;
+              return (
+                <div className="md:col-span-3 rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-extrabold text-rose-950">
+                      Kategori Penyebab Keterlambatan / Revisi (Fishbone 6M)
+                    </label>
+                    {delayStatus.isDelayed && (
+                      <span className="text-[11px] font-bold text-rose-700 tabular-nums">
+                        {delayStatus.delayType === 'overdue' ? 'Overdue' : 'Selesai Telat'} {delayStatus.delayDays} hari
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    name="delayCategory"
+                    value={formData.delayCategory || ''}
+                    onChange={(e) => {
+                      const val = e.target.value as DelayFishboneCategory | '';
+                      setFormData((prev) => ({
+                        ...prev,
+                        delayCategory: val || undefined
+                      }));
+                    }}
+                    className="w-full text-base sm:text-xs bg-white border border-rose-200 rounded-xl p-2.5 focus:ring-2 focus:ring-rose-500 focus:outline-none font-semibold text-slate-800"
+                  >
+                    <option value="">Deteksi Otomatis dari Keterangan</option>
+                    {FISHBONE_BRANCHES.map((branch) => (
+                      <option key={branch.key} value={branch.key}>
+                        {branch.title} ({branch.sixMLabel})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-600">
+                    Memudahkan pengelompokan otomatis pada grafik Fishbone & Pareto di tab Analisa Keterlambatan.
+                  </p>
+                </div>
+              );
+            })()}
+
             <div className="md:col-span-3">
               <label className="block text-xs font-bold text-slate-700 mb-1">Keterangan / Catatan Tambahan</label>
               <textarea
@@ -699,7 +748,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                 rows={2}
                 value={formData.keterangan || ''}
                 onChange={handleChange}
-                placeholder="Catatan standar toleransi, feedback revisi, atau instruksi perakitan..."
+                placeholder="Catatan standar toleransi, feedback revisi, atau alasan keterlambatan..."
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>

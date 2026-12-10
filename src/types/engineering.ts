@@ -41,6 +41,49 @@ export interface MonitoringColumnConfig {
   align?: 'left' | 'center' | 'right';
 }
 
+export type DelayFishboneCategory =
+  | 'Customer'
+  | 'Material'
+  | 'Method'
+  | 'Man'
+  | 'Schedule'
+  | 'Tools';
+
+export type DelayRcaActionStatus = 'open' | 'in_progress' | 'closed';
+
+export interface DelaySpkRca {
+  secondaryCategories?: DelayFishboneCategory[];
+  why1?: string;
+  why2?: string;
+  why3?: string;
+  rootCause?: string;
+  correctiveAction?: string;
+  preventiveAction?: string;
+  conclusion?: string;
+  actionPic?: string;
+  actionDueDate?: string;
+  actionStatus?: DelayRcaActionStatus;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface DelayExecutiveActionItem {
+  id: string;
+  branch: DelayFishboneCategory | 'General';
+  action: string;
+  pic: string;
+  dueDate: string;
+  status: DelayRcaActionStatus;
+}
+
+export interface DelayExecutiveSummary {
+  customConclusion?: string;
+  followUpDecision?: string;
+  actionItems: DelayExecutiveActionItem[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
 export interface ProjectPendingNote {
   id: string;
   category: string;
@@ -83,6 +126,8 @@ export interface EngineeringProject {
   simulation: string;
   penawaran: string;
   keterangan: string;
+  delayCategory?: DelayFishboneCategory | '';
+  delayRca?: DelaySpkRca;
   requiredChecklists?: ChecklistKey[];
   pendingNotes?: ProjectPendingNote[];
   lastModifiedBy?: string;

@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -40,6 +40,8 @@ const ACTIVE_SESSIONS_COLLECTION = 'active_sessions';
 const TEAM_CHAT_COLLECTION = 'team_chat_messages';
 const COLUMN_CONFIGS_COLLECTION = 'monitoring_column_configs';
 const DEFAULT_COLUMN_CONFIG_DOC_ID = 'default_monitoring_columns';
+const DELAY_RCA_SUMMARY_DOC_ID = 'delay_rca_executive_summaries';
+const DELAY_RCA_SUMMARY_LOCAL_KEY = 'eng_delay_rca_summaries';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -127,15 +129,18 @@ export async function saveProjectToFirestore(
 ): Promise<void> {
   const docId = buildProjectDocId(project.SPK);
   const docRef = doc(db, PROJECTS_COLLECTION, docId);
+  const cleanProject = Object.fromEntries(
+    Object.entries(project).filter(([, v]) => v !== undefined)
+  ) as EngineeringProject;
   await executeOrQueueOffline({
     type: 'project_save',
     coalesceKey: `project_save:${docId}`,
-    label: `Simpan Proyek ${project.SPK} (${project['Nama Project']})`,
-    payload: { project },
+    label: `Simpan Proyek ${cleanProject.SPK} (${cleanProject['Nama Project']})`,
+    payload: { project: cleanProject },
     bypassQueue: options?.bypassQueue,
     runDirect: async () => {
       await setDoc(docRef, {
-        ...project,
+        ...cleanProject,
         updatedAt: new Date().toISOString(),
       }, { merge: true });
     },
@@ -1422,6 +1427,83 @@ export async function saveColumnConfigToFirestore(
   });
 }
 
+export function loadDelaySummariesLocally(): Record<string, DelayExecutiveSummary> {
+  try {
+    const raw = localStorage.getItem(DELAY_RCA_SUMMARY_LOCAL_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveDelaySummariesLocally(summaries: Record<string, DelayExecutiveSummary>): void {
+  try {
+    localStorage.setItem(DELAY_RCA_SUMMARY_LOCAL_KEY, JSON.stringify(summaries));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreDelaySummaries(
+  onUpdate: (summaries: Record<string, DelayExecutiveSummary>) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DELAY_RCA_SUMMARY_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.summariesJson === 'string'
+            ? JSON.parse(data.summariesJson)
+            : data.summaries;
+        if (parsed && typeof parsed === 'object') {
+          saveDelaySummariesLocally(parsed);
+          onUpdate(parsed as Record<string, DelayExecutiveSummary>);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore delay RCA summary listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveDelaySummariesToFirestore(
+  summaries: Record<string, DelayExecutiveSummary>,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  saveDelaySummariesLocally(summaries);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DELAY_RCA_SUMMARY_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'delay_summary_save',
+    coalesceKey: `delay_summary:${DELAY_RCA_SUMMARY_DOC_ID}`,
+    label: `Simpan Kesimpulan & Action Plan Analisa Keterlambatan`,
+    payload: { summaries, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: DELAY_RCA_SUMMARY_DOC_ID,
+        summariesJson: JSON.stringify(summaries),
+        updatedBy: updatedBy || 'Engineering',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1463,6 +1545,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
     case 'column_config_save':
       await saveColumnConfigToFirestore(
         item.payload.columns,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'delay_summary_save':
+      await saveDelaySummariesToFirestore(
+        item.payload.summaries,
         item.payload.updatedBy,
         { bypassQueue: true }
       );

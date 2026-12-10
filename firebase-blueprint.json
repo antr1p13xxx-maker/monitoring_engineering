@@ -36,6 +36,8 @@
         "simulation": { "type": "string", "description": "Tanggal checklist simulation" },
         "penawaran": { "type": "string", "description": "Tanggal penawaran" },
         "keterangan": { "type": "string", "description": "Catatan tambahan project" },
+        "delayCategory": { "type": "string", "description": "Kategori akar penyebab keterlambatan Fishbone 6M (Customer, Material, Method, Man, Schedule, Tools)" },
+        "delayRca": { "type": "object", "description": "Detail analisa 5-Why, faktor sekunder, kesimpulan, dan CAPA tindak lanjut per SPK" },
         "requiredChecklists": { "type": "array", "description": "Daftar item checklist yang diwajibkan Manager untuk project ini" },
         "pendingNotes": { "type": "array", "description": "Daftar catatan tindak lanjut / item pending per kategori (open atau resolved)" },
         "updatedAt": { "type": "string", "description": "Timestamp update data" }

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca } from '../types/engineering';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   DEFAULT_MONITORING_COLUMNS,
@@ -17,7 +17,9 @@ import {
   getProjectPendingNotes,
   normalizePendingNotes
 } from '../utils/pendingNotes';
+import { classifyDelayedProject } from '../utils/delayAnalysis';
 import { StandartPartHandoverView } from './StandartPartHandoverView';
+import { DelayAnalysisView } from './DelayAnalysisView';
 import { 
   FolderOpen, 
   RotateCw, 
@@ -59,7 +61,8 @@ import {
   XCircle,
   Columns3,
   History,
-  ClipboardList
+  ClipboardList,
+  GitBranch
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -122,12 +125,15 @@ interface MonitoringViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   onUpdateStandartPartList: (items: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
-  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover';
-  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover') => void;
+  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis';
+  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis') => void;
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
   onUpdatePendingNotes?: (spk: string, pendingNotes: ProjectPendingNote[]) => void;
+  onUpdateDelayCause?: (spk: string, delayCategory: DelayFishboneCategory | '', keterangan?: string, delayRca?: DelaySpkRca) => void;
+  delaySummaries?: Record<string, DelayExecutiveSummary>;
+  onSaveDelaySummary?: (scopeKey: string, summary: DelayExecutiveSummary) => void;
   approvalRequests?: KPIApprovalRequest[];
   onApproveRequest?: (requestId: string) => void;
   onRejectRequest?: (requestId: string, note?: string) => void;
@@ -159,6 +165,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onEditingActivityChange,
   onUpdateRequiredChecklists,
   onUpdatePendingNotes,
+  onUpdateDelayCause,
+  delaySummaries,
+  onSaveDelaySummary,
   approvalRequests = [],
   onApproveRequest,
   onRejectRequest,
@@ -200,13 +209,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     value: string;
   } | null>(null);
 
-  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part
-  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover'>('drawingProjects');
+  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan
+  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis'>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
-  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover') => {
+  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis') => {
     setInternalMonitoringTab(tab);
     if (onChangeMonitoringTab) onChangeMonitoringTab(tab);
   };
+
+  const totalDelayedProjectsCount = useMemo(
+    () => projects.filter((p) => Boolean(classifyDelayedProject(p))).length,
+    [projects]
+  );
 
   // Mobile display & filter states
   const [mobileDisplayMode, setMobileDisplayMode] = useState<'cards' | 'table'>('cards');
@@ -1013,7 +1027,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Sub-Navigation Tabs: Monitoring Drawing vs Serah Terima Standart Part */}
+      {/* Sub-Navigation Tabs: Monitoring Drawing vs Serah Terima Standart Part vs Analisa Keterlambatan */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-white/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl shadow-sm border border-indigo-100">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
           <button
@@ -1051,6 +1065,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               KMIL/FM-ENG/01-004
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveMonitoringTab('delayAnalysis')}
+            className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              activeMonitoringTab === 'delayAnalysis'
+                ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50/70'
+            }`}
+          >
+            <GitBranch className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'delayAnalysis' ? 'text-amber-300' : 'text-amber-600'}`} />
+            <span className="truncate">Analisa Keterlambatan</span>
+            <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+              activeMonitoringTab === 'delayAnalysis'
+                ? 'bg-white/20 text-white'
+                : totalDelayedProjectsCount > 0
+                ? 'bg-rose-50 text-rose-700 font-semibold'
+                : 'bg-slate-100 text-slate-600 font-semibold'
+            }`}>
+              {totalDelayedProjectsCount}
+            </span>
+          </button>
         </div>
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
@@ -1069,6 +1105,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           userRole={userRole}
           showToast={showToast}
           onEditingActivityChange={onEditingActivityChange}
+        />
+      ) : activeMonitoringTab === 'delayAnalysis' ? (
+        <DelayAnalysisView
+          allProjects={projects}
+          periodProjects={filteredProjects}
+          activePeriodLabel={`${filterMonth === 'ALL' ? 'Semua Bulan' : filterMonth}${filterYear ? ` ${filterYear}` : ''}`}
+          activeChecklistKeys={activeChecklistKeys}
+          userRole={userRole}
+          onEditProject={onEditClick}
+          onUpdateDelayCause={onUpdateDelayCause}
+          delaySummaries={delaySummaries}
+          onSaveDelaySummary={onSaveDelaySummary}
         />
       ) : (
         <>

@@ -4,7 +4,7 @@ import { UserRole } from '../types/engineering';
 
 interface MobileBottomNavProps {
   currentView: 'monitoring' | 'barcodes' | 'kpi' | 'appsScript';
-  monitoringSubTab: 'drawingProjects' | 'standartPartHandover';
+  monitoringSubTab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis';
   userRole: UserRole;
   activeStaffName?: string;
   pendingApprovalCount?: number;

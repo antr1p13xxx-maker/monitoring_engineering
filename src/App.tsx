@@ -71,7 +71,10 @@ import {
   isChatMessageExpired,
   purgeExpiredTeamChatMessages,
   subscribeToFirestoreColumnConfig,
-  saveColumnConfigToFirestore
+  saveColumnConfigToFirestore,
+  loadDelaySummariesLocally,
+  subscribeToFirestoreDelaySummaries,
+  saveDelaySummariesToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -89,7 +92,10 @@ import {
   ActiveSessionPresence,
   TeamChatMessage,
   MonitoringColumnConfig,
-  ProjectPendingNote
+  ProjectPendingNote,
+  DelayFishboneCategory,
+  DelaySpkRca,
+  DelayExecutiveSummary
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -152,7 +158,7 @@ export default function App() {
     }
     return null;
   });
-  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover'>('drawingProjects');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis'>('drawingProjects');
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState<boolean>(false);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
     try {
@@ -232,6 +238,10 @@ export default function App() {
   const activeChecklistKeys = useMemo(
     () => getActiveChecklistKeys(monitoringColumns),
     [monitoringColumns]
+  );
+
+  const [delaySummaries, setDelaySummaries] = useState<Record<string, DelayExecutiveSummary>>(() =>
+    loadDelaySummariesLocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -927,6 +937,11 @@ export default function App() {
       setMonitoringColumns(cols);
     });
 
+    // 10. Real-time Delay Analysis Executive Summary & Action Plan Listener
+    const unsubDelaySummaries = subscribeToFirestoreDelaySummaries((summaries) => {
+      setDelaySummaries(summaries);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -939,6 +954,7 @@ export default function App() {
       if (unsubFeedback) unsubFeedback();
       unsubApprovals();
       unsubColumns();
+      unsubDelaySummaries();
     };
   }, [activeYear]);
 
@@ -1277,10 +1293,16 @@ export default function App() {
           ? normalizePendingNotes(formData.pendingNotes)
           : normalizePendingNotes(editingProject.pendingNotes);
 
+      const nextDelayCategory =
+        formData.delayCategory !== undefined
+          ? formData.delayCategory || ''
+          : editingProject.delayCategory || '';
+
       const updatedProject: EngineeringProject = {
         ...editingProject,
         ...formData,
         SPK: nextSpk,
+        delayCategory: nextDelayCategory,
         ...(nextRequiredChecklists !== undefined ? { requiredChecklists: nextRequiredChecklists } : {}),
         ...(nextPendingNotes.length > 0 || formData.pendingNotes !== undefined
           ? { pendingNotes: nextPendingNotes }
@@ -1311,6 +1333,7 @@ export default function App() {
         { key: 'Target Design', label: 'Target Design' },
         { key: 'Tanggal Penyelesaian', label: 'Tanggal Penyelesaian' },
         { key: 'Aktual Engineering', label: 'Aktual Engineering' },
+        { key: 'delayCategory', label: 'Kategori Keterlambatan' },
         { key: 'keterangan', label: 'keterangan' },
         ...customFormCols.map((col) => ({ key: col.key, label: col.label }))
       ];
@@ -1394,10 +1417,16 @@ export default function App() {
             ? normalizePendingNotes(formData.pendingNotes)
             : normalizePendingNotes(existingBySpk.pendingNotes);
 
+        const mergedDelayCategory =
+          formData.delayCategory !== undefined
+            ? formData.delayCategory || ''
+            : existingBySpk.delayCategory || '';
+
         const mergedProject: EngineeringProject = {
           ...existingBySpk,
           ...formData,
           SPK: existingBySpk.SPK,
+          delayCategory: mergedDelayCategory,
           ...(mergedRequiredChecklists !== undefined ? { requiredChecklists: mergedRequiredChecklists } : {}),
           ...(mergedPendingNotes.length > 0 || formData.pendingNotes !== undefined
             ? { pendingNotes: mergedPendingNotes }
@@ -1473,6 +1502,7 @@ export default function App() {
         simulation: '',
         penawaran: '',
         keterangan: formData.keterangan || '',
+        delayCategory: formData.delayCategory || '',
         requiredChecklists: initialRequired,
         pendingNotes: normalizePendingNotes(formData.pendingNotes),
         lastModifiedBy: actor,
@@ -1650,6 +1680,95 @@ export default function App() {
     } else {
       showToast(`Catatan pending ${spk} disimpan (${nextOpen} terbuka).`);
     }
+  };
+
+  const handleUpdateDelayCause = (
+    spk: string,
+    delayCategory: DelayFishboneCategory | '',
+    keterangan?: string,
+    delayRca?: DelaySpkRca
+  ) => {
+    if (userRole === 'Viewer') {
+      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah analisa keterlambatan.', 'error');
+      return;
+    }
+    const targetProject = projectsRef.current.find((p) => p.SPK === spk);
+    if (!targetProject) return;
+
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+    const nextRca = delayRca
+      ? {
+          ...delayRca,
+          updatedBy: actor,
+          updatedAt: nowStr
+        }
+      : targetProject.delayRca;
+
+    const updatedProject: EngineeringProject = {
+      ...targetProject,
+      delayCategory,
+      ...(keterangan !== undefined ? { keterangan } : {}),
+      ...(nextRca ? { delayRca: nextRca } : {}),
+      lastModifiedBy: actor,
+      lastModifiedAt: nowStr
+    };
+
+    setProjects((prev) => prev.map((p) => (p.SPK === spk ? updatedProject : p)));
+    saveProjectToFirestore(updatedProject).catch((err) =>
+      console.warn('Firestore delay cause save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: spk,
+      activity: delayRca
+        ? `Simpan analisa 5-Why, kesimpulan & CAPA SPK ${spk}`
+        : `Perbarui analisa penyebab keterlambatan ${spk}`,
+      oldValue: `${targetProject.delayCategory || 'Otomatis'} | ${targetProject.keterangan || '-'}`,
+      newValue: `${delayCategory || 'Otomatis'} | ${updatedProject.keterangan || '-'}${
+        nextRca?.actionStatus ? ` | CAPA: ${nextRca.actionStatus}` : ''
+      }`,
+      month: targetProject.Bulan
+    });
+
+    showToast(
+      delayRca
+        ? `Analisa 5-Why, kesimpulan & CAPA ${spk} berhasil disimpan.`
+        : `Analisa penyebab ${spk} berhasil disimpan.`
+    );
+  };
+
+  const handleSaveDelaySummary = (scopeKey: string, summary: DelayExecutiveSummary) => {
+    if (userRole === 'Viewer') {
+      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah kesimpulan & action plan.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+    const nextSummaries: Record<string, DelayExecutiveSummary> = {
+      ...delaySummaries,
+      [scopeKey]: {
+        ...summary,
+        updatedBy: actor,
+        updatedAt: nowStr
+      }
+    };
+    setDelaySummaries(nextSummaries);
+    saveDelaySummariesToFirestore(nextSummaries, actor).catch((err) =>
+      console.warn('Firestore delay summary save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: `Analisa Keterlambatan (${scopeKey})`,
+      activity: `Perbarui kesimpulan & action plan analisa keterlambatan`,
+      newValue: `${summary.actionItems.length} action plan | ${summary.customConclusion ? 'Kesimpulan kustom' : 'Otomatis'}`
+    });
+
+    showToast('Kesimpulan & Action Plan analisa keterlambatan disimpan.');
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
@@ -2595,6 +2714,9 @@ export default function App() {
             onEditingActivityChange={setChildEditingTarget}
             onUpdateRequiredChecklists={handleUpdateRequiredChecklists}
             onUpdatePendingNotes={handleUpdatePendingNotes}
+            onUpdateDelayCause={handleUpdateDelayCause}
+            delaySummaries={delaySummaries}
+            onSaveDelaySummary={handleSaveDelaySummary}
             approvalRequests={approvalRequests}
             onApproveRequest={handleApproveRequest}
             onRejectRequest={handleRejectRequest}
