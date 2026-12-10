@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest } from '../types/engineering';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   DEFAULT_MONITORING_COLUMNS,
@@ -8,6 +8,15 @@ import {
   getActiveChecklistKeys,
   getCustomFormColumns
 } from '../utils/monitoringColumns';
+import {
+  createPendingNote,
+  formatPendingNoteTimestamp,
+  formatPendingNotesForExport,
+  getOpenPendingNotes,
+  getPendingNoteCategories,
+  getProjectPendingNotes,
+  normalizePendingNotes
+} from '../utils/pendingNotes';
 import { StandartPartHandoverView } from './StandartPartHandoverView';
 import { 
   FolderOpen, 
@@ -49,7 +58,8 @@ import {
   ShieldCheck,
   XCircle,
   Columns3,
-  History
+  History,
+  ClipboardList
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -117,6 +127,7 @@ interface MonitoringViewProps {
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
+  onUpdatePendingNotes?: (spk: string, pendingNotes: ProjectPendingNote[]) => void;
   approvalRequests?: KPIApprovalRequest[];
   onApproveRequest?: (requestId: string) => void;
   onRejectRequest?: (requestId: string, note?: string) => void;
@@ -147,6 +158,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onOpenCustomerBarcode,
   onEditingActivityChange,
   onUpdateRequiredChecklists,
+  onUpdatePendingNotes,
   approvalRequests = [],
   onApproveRequest,
   onRejectRequest,
@@ -235,16 +247,39 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   };
 
+  // Quick Pending Notes Modal state
+  const [pendingNotesModalSpk, setPendingNotesModalSpk] = useState<string | null>(null);
+  const [quickNoteCategory, setQuickNoteCategory] = useState<string>('list material');
+  const [quickNoteText, setQuickNoteText] = useState<string>('');
+
+  const noteCategories = useMemo(
+    () => getPendingNoteCategories(activeChecklistKeys),
+    [activeChecklistKeys]
+  );
+
+  const pendingNotesModalProject = useMemo(
+    () => (pendingNotesModalSpk ? projects.find((p) => p.SPK === pendingNotesModalSpk) || null : null),
+    [projects, pendingNotesModalSpk]
+  );
+
+  const openPendingNotesModal = (project: EngineeringProject) => {
+    setQuickNoteCategory('list material');
+    setQuickNoteText('');
+    setPendingNotesModalSpk(project.SPK);
+  };
+
   useEffect(() => {
     if (activeMonitoringTab !== 'drawingProjects' || !onEditingActivityChange) return;
     if (checklistScopeProject) {
       onEditingActivityChange(`Atur Checklist Wajib: ${checklistScopeProject.SPK}`);
+    } else if (pendingNotesModalProject) {
+      onEditingActivityChange(`Catatan Pending: ${pendingNotesModalProject.SPK}`);
     } else if (isColumnManagerOpen) {
       onEditingActivityChange('Kelola Kolom Tabel Monitoring');
     } else {
       onEditingActivityChange(null);
     }
-  }, [checklistScopeProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
+  }, [checklistScopeProject, pendingNotesModalProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
 
   // Filters state (always defaults to the current up-to-date month on initial load)
   const [filterMonth, setFilterMonth] = useState<string>(() => getCurrentIndonesianMonthName());
@@ -255,6 +290,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [filterOverdueOnly, setFilterOverdueOnly] = useState<boolean>(false);
   const [includeCarryOver, setIncludeCarryOver] = useState<boolean>(true);
   const [filterCarryOverOnly, setFilterCarryOverOnly] = useState<boolean>(false);
+  const [filterPendingNotesOnly, setFilterPendingNotesOnly] = useState<boolean>(false);
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
     try {
@@ -389,6 +425,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return carryOverPendingSpkSet.has(project.SPK);
   };
 
+  const projectsWithOpenPendingNotes = useMemo(() => {
+    return projects
+      .filter((p) => getOpenPendingNotes(p).length > 0)
+      .sort((a, b) => {
+        const diff = getOpenPendingNotes(b).length - getOpenPendingNotes(a).length;
+        if (diff !== 0) return diff;
+        return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
+      });
+  }, [projects]);
+
+  const totalOpenPendingNotesCount = useMemo(
+    () => projectsWithOpenPendingNotes.reduce((sum, p) => sum + getOpenPendingNotes(p).length, 0),
+    [projectsWithOpenPendingNotes]
+  );
+
+  const pendingNotesSpkSet = useMemo(
+    () => new Set(projectsWithOpenPendingNotes.map((p) => p.SPK)),
+    [projectsWithOpenPendingNotes]
+  );
+
   // Filtered dataset for statistics & table
   const filteredProjects = useMemo(() => {
     const allowedMonths = getMonthsForFilter(filterMonth);
@@ -398,8 +454,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       const isCarryOverForMonth =
         activeSingleMonthIdx >= 0 && isCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
 
-      // Dedicated Carry-Over filter mode
-      if (filterCarryOverOnly) {
+      // Dedicated Carry-Over or Pending Notes cross-month filter modes
+      if (filterPendingNotesOnly) {
+        if (!pendingNotesSpkSet.has(item.SPK)) {
+          return false;
+        }
+      } else if (filterCarryOverOnly) {
         if (!carryOverPendingSpkSet.has(item.SPK)) {
           return false;
         }
@@ -426,12 +486,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       if (filterStatus && item.Status !== filterStatus) {
         return false;
       }
-      // Unified search: SPK, Customer, Nama Project, Nomor PO, PIC, Keterangan + custom text fields
+      // Unified search: SPK, Customer, Nama Project, Nomor PO, PIC, Keterangan, Pending Notes + custom text fields
       const q = searchQuery.trim().toLowerCase();
       if (q) {
         const customSearchValues = customFormColumns
           .filter((col) => col.inputType === 'text' || col.inputType === 'number')
           .map((col) => item[col.key]);
+        const pendingNoteSearchValues = getProjectPendingNotes(item).map(
+          (n) => `${n.category} ${n.note}`
+        );
         const searchable = [
           item.SPK,
           item.Customer,
@@ -439,6 +502,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           item['Nomor PO'],
           item.PIC,
           item.keterangan,
+          ...pendingNoteSearchValues,
           ...customSearchValues
         ]
           .filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
@@ -478,7 +542,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     filterOverdueOnly,
     includeCarryOver,
     filterCarryOverOnly,
+    filterPendingNotesOnly,
     carryOverPendingSpkSet,
+    pendingNotesSpkSet,
     activeSingleMonthIdx,
     currentRealYearNum,
     sortSpkAsc,
@@ -890,6 +956,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           if (col.key === 'Tanggal Penyelesaian') {
             return item['Tanggal Penyelesaian'] || item['Aktual Engineering'] || '';
           }
+          if (col.key === 'keterangan') {
+            const pendingText = formatPendingNotesForExport(item);
+            return [item.keterangan, pendingText].filter(Boolean).join(' | ') || '';
+          }
           return item[col.key] ?? '';
         });
       });
@@ -926,6 +996,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         } else if (col.inputType === 'checklist_date') {
           const requiredKeys = getProjectRequiredChecklists(item, activeChecklistKeys);
           row[col.label] = requiredKeys.includes(col.key) ? (item[col.key] || '') : 'N/A';
+        } else if (col.key === 'keterangan') {
+          const pendingText = formatPendingNotesForExport(item);
+          row[col.label] = [item.keterangan, pendingText].filter(Boolean).join(' | ');
         } else {
           row[col.label] = item[col.key] ?? '';
         }
@@ -1051,6 +1124,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               if (next) {
                 setFilterDueSoonOnly(false);
                 setFilterCarryOverOnly(false);
+                setFilterPendingNotesOnly(false);
               }
               return next;
             });
@@ -1179,6 +1253,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 onChange={(e) => {
                   setFilterMonth(e.target.value);
                   setFilterCarryOverOnly(false);
+                  setFilterPendingNotesOnly(false);
                   setCurrentPage(1);
                 }}
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 sm:px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-slate-700 w-full sm:w-auto"
@@ -1647,6 +1722,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               onChange={(e) => {
                 setFilterMonth(e.target.value);
                 setFilterCarryOverOnly(false);
+                setFilterPendingNotesOnly(false);
                 setCurrentPage(1);
               }}
               className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -1697,6 +1773,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setFilterOverdueOnly(false);
                         setFilterDueSoonOnly(false);
                         setFilterCarryOverOnly(false);
+                        setFilterPendingNotesOnly(false);
                         setCurrentPage(1);
                       }}
                       title={`${project['Nama Project']} • ${milestone.warningMessage}`}
@@ -1720,6 +1797,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   if (next) {
                     setFilterDueSoonOnly(false);
                     setFilterCarryOverOnly(false);
+                    setFilterPendingNotesOnly(false);
                     setFilterMonth('ALL');
                   }
                   return next;
@@ -1760,6 +1838,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       setFilterCarryOverOnly(true);
                       setFilterOverdueOnly(false);
                       setFilterDueSoonOnly(false);
+                      setFilterPendingNotesOnly(false);
                       setCurrentPage(1);
                     }}
                     title={`${project['Nama Project']} • Bulan ${project.Bulan} (${project.Status})`}
@@ -1776,7 +1855,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 )}
               </div>
               <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && (
+                {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1801,6 +1880,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       if (next) {
                         setFilterOverdueOnly(false);
                         setFilterDueSoonOnly(false);
+                        setFilterPendingNotesOnly(false);
                       }
                       return next;
                     });
@@ -1815,6 +1895,66 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   {filterCarryOverOnly ? 'Tampilkan Semua' : 'Filter Carry-Over'}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Cross-Month Follow-Up Reminder Banner for Projects with Open Pending Notes */}
+        {projectsWithOpenPendingNotes.length > 0 && (
+          <div className="pt-2.5 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2 text-amber-950 bg-amber-50/85 border border-amber-200 rounded-xl px-3 py-2 text-xs">
+              <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
+                <ClipboardList className="w-3.5 h-3.5" />
+              </div>
+              <span className="font-semibold">
+                Catatan Pending Lintas Bulan:{' '}
+                <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> proyek ({' '}
+                <strong className="tabular-nums text-amber-900">{totalOpenPendingNotesCount}</strong> item terbuka) butuh tindak lanjut:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {projectsWithOpenPendingNotes.slice(0, 4).map((project) => {
+                  const openCount = getOpenPendingNotes(project).length;
+                  return (
+                    <button
+                      key={project.SPK}
+                      type="button"
+                      onClick={() => openPendingNotesModal(project)}
+                      title={`Buka & tandai selesai catatan pending ${project.SPK} (${project['Nama Project']})`}
+                      className="px-2 py-0.5 rounded-md bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-mono font-bold text-amber-950 transition"
+                    >
+                      {project.SPK}{' '}
+                      <span className="text-amber-700 font-sans">({openCount} pending)</span>
+                    </button>
+                  );
+                })}
+                {projectsWithOpenPendingNotes.length > 4 && (
+                  <span className="text-[11px] font-semibold text-amber-800">
+                    +{projectsWithOpenPendingNotes.length - 4} lainnya
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterPendingNotesOnly((v) => {
+                    const next = !v;
+                    if (next) {
+                      setFilterCarryOverOnly(false);
+                      setFilterOverdueOnly(false);
+                      setFilterDueSoonOnly(false);
+                    }
+                    return next;
+                  });
+                  setCurrentPage(1);
+                }}
+                className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
+                  filterPendingNotesOnly
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                {filterPendingNotesOnly ? 'Tampilkan Semua' : 'Filter Catatan Pending'}
+              </button>
             </div>
           </div>
         )}
@@ -1839,6 +1979,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setFilterDueSoonOnly(false);
                         setFilterOverdueOnly(false);
                         setFilterCarryOverOnly(false);
+                        setFilterPendingNotesOnly(false);
                         setCurrentPage(1);
                       }}
                       title={`${project['Nama Project']} • ${deadline.title}`}
@@ -1861,6 +2002,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       if (next) {
                         setFilterOverdueOnly(false);
                         setFilterCarryOverOnly(false);
+                        setFilterPendingNotesOnly(false);
                         setFilterMonth('ALL');
                       }
                       return next;
@@ -2063,6 +2205,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   onClick={() => {
                     setFilterMonth('ALL');
                     setFilterCarryOverOnly(false);
+                    setFilterPendingNotesOnly(false);
                     setCurrentPage(1);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
@@ -2081,6 +2224,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
               const isCancelled = item.Status === 'Batal';
               const isCarryOver = isCarryOverInActiveView(item);
+              const openPendingNotes = getOpenPendingNotes(item);
+              const allPendingNotes = getProjectPendingNotes(item);
               const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
               const {
                 requiredKeys,
@@ -2264,6 +2409,44 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       <p className="text-[11px] text-slate-600 bg-amber-50/70 border border-amber-100 rounded-xl px-3 py-2">
                         <HighlightedText text={item.keterangan} query={searchQuery} />
                       </p>
+                    )}
+
+                    {(allPendingNotes.length > 0 || !isReadOnly) && (
+                      <div className="rounded-xl border border-amber-200/90 bg-amber-50/55 px-3 py-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-amber-950 inline-flex items-center gap-1.5">
+                            <ClipboardList className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                            <span>
+                              Catatan Tindak Lanjut ·{' '}
+                              <span className="tabular-nums">
+                                {openPendingNotes.length} Pending
+                              </span>
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openPendingNotesModal(item)}
+                            className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 transition shrink-0"
+                          >
+                            {isReadOnly ? 'Lihat' : allPendingNotes.length > 0 ? 'Kelola' : '+ Catatan'}
+                          </button>
+                        </div>
+                        {openPendingNotes.length > 0 && (
+                          <div className="space-y-1">
+                            {openPendingNotes.slice(0, 2).map((pn) => (
+                              <p key={pn.id} className="text-[11px] text-slate-800 leading-snug">
+                                <span className="font-bold text-amber-900">{pn.category}:</span>{' '}
+                                <HighlightedText text={pn.note} query={searchQuery} />
+                              </p>
+                            ))}
+                            {openPendingNotes.length > 2 && (
+                              <p className="text-[10px] font-semibold text-amber-800">
+                                +{openPendingNotes.length - 2} catatan pending lainnya
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {customFormColumns.length > 0 && (
@@ -2557,6 +2740,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           onClick={() => {
                             setFilterMonth('ALL');
                             setFilterCarryOverOnly(false);
+                            setFilterPendingNotesOnly(false);
                             setCurrentPage(1);
                           }}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
@@ -2577,6 +2761,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
                   const isCancelled = item.Status === 'Batal';
                   const isCarryOver = isCarryOverInActiveView(item);
+                  const openPendingNotes = getOpenPendingNotes(item);
+                  const allPendingNotes = getProjectPendingNotes(item);
                   const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
                   const {
                     requiredKeys,
@@ -2861,19 +3047,31 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 style={stickyStyle}
                                 className={`p-3 text-center ${stickyClass} ${firstColIndicator}`}
                               >
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold whitespace-nowrap ${
-                                    item.Status === 'Selesai'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : item.Status === 'In Progress'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : item.Status === 'Batal'
-                                      ? 'bg-slate-200 text-slate-700'
-                                      : 'bg-rose-100 text-rose-800'
-                                  }`}
-                                >
-                                  {item.Status}
-                                </span>
+                                <div className="flex flex-col items-center gap-1">
+                                  <span
+                                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold whitespace-nowrap ${
+                                      item.Status === 'Selesai'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : item.Status === 'In Progress'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : item.Status === 'Batal'
+                                        ? 'bg-slate-200 text-slate-700'
+                                        : 'bg-rose-100 text-rose-800'
+                                    }`}
+                                  >
+                                    {item.Status}
+                                  </span>
+                                  {openPendingNotes.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openPendingNotesModal(item)}
+                                      title={`${openPendingNotes.length} catatan tindak lanjut masih pending — klik untuk kelola`}
+                                      className="text-[10px] font-bold text-amber-700 hover:text-amber-900 hover:underline whitespace-nowrap tabular-nums"
+                                    >
+                                      {openPendingNotes.length} Pending
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             );
                           case 'Delivery Time':
@@ -3090,12 +3288,31 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             return (
                               <td
                                 key={col.id}
-                                className={`p-3 max-w-xs truncate text-slate-600 ${firstColIndicator}`}
+                                className={`p-3 max-w-xs text-slate-600 ${firstColIndicator}`}
                                 title={item.keterangan}
                               >
                                 <div className="truncate">
                                   <HighlightedText text={item.keterangan} fallback="-" query={searchQuery} />
                                 </div>
+                                {openPendingNotes.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPendingNotesModal(item)}
+                                    title="Klik untuk melihat & menandai selesai catatan pending"
+                                    className="mt-1 text-left w-full text-[10px] text-amber-800 hover:text-amber-950 font-semibold truncate block"
+                                  >
+                                    Pending ({openPendingNotes.length}): {openPendingNotes[0].category} · {openPendingNotes[0].note}
+                                  </button>
+                                )}
+                                {openPendingNotes.length === 0 && allPendingNotes.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPendingNotesModal(item)}
+                                    className="mt-1 text-left text-[10px] text-emerald-700 hover:underline font-semibold block"
+                                  >
+                                    {allPendingNotes.length} catatan beres
+                                  </button>
+                                )}
                                 {item.lastModifiedBy && (
                                   <div
                                     className="text-[10px] text-indigo-600 font-semibold truncate mt-0.5"
@@ -3111,6 +3328,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               <td key={col.id} className="p-3 sticky-col-action text-center space-x-1">
                                 {!isReadOnly ? (
                                   <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => openPendingNotesModal(item)}
+                                      className={`p-1.5 rounded-lg shadow text-xs transition relative ${
+                                        openPendingNotes.length > 0
+                                          ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                                          : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                      }`}
+                                      title={
+                                        openPendingNotes.length > 0
+                                          ? `Kelola ${openPendingNotes.length} Catatan Pending`
+                                          : 'Catatan Pending / Tindak Lanjut'
+                                      }
+                                    >
+                                      <ClipboardList className="w-3.5 h-3.5" />
+                                    </button>
                                     {canConfigureChecklist && onUpdateRequiredChecklists && (
                                       <button
                                         type="button"
@@ -3353,6 +3586,232 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     ? 'Simpan Pengaturan Checklist'
                     : 'Ajukan Persetujuan ke Manager'}
                 </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Pending / Follow-Up Notes Modal */}
+      {pendingNotesModalProject && (
+        <div
+          className="fixed inset-0 bg-slate-950/80 z-[155] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
+          onClick={() => setPendingNotesModalSpk(null)}
+        >
+          <div
+            className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] border border-amber-200 pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="theme-header-bg text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-amber-500/20 border border-amber-300/30 shrink-0">
+                  <ClipboardList className="w-5 h-5 text-amber-300" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold truncate">
+                    Catatan Pending — {pendingNotesModalProject.SPK}
+                  </h3>
+                  <p className="text-[11px] text-indigo-100 truncate">
+                    {pendingNotesModalProject['Nama Project']} · {pendingNotesModalProject.Customer} · Status: {pendingNotesModalProject.Status}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingNotesModalSpk(null)}
+                className="min-w-[38px] min-h-[38px] rounded-xl text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+              <p className="text-xs text-slate-600">
+                Centang item di bawah saat sudah beres (misalnya part material yang tertunda sudah dipesan atau dokumen sudah lengkap). Status utama proyek (<strong className="text-slate-800">{pendingNotesModalProject.Status}</strong>) dan KPI tetap aman.
+              </p>
+
+              {!isReadOnly && onUpdatePendingNotes && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = quickNoteText.trim();
+                    if (!trimmed) return;
+                    const newEntry = createPendingNote({
+                      category: quickNoteCategory,
+                      note: trimmed,
+                      createdBy: userRole
+                    });
+                    const existing = normalizePendingNotes(pendingNotesModalProject.pendingNotes);
+                    onUpdatePendingNotes(pendingNotesModalProject.SPK, [newEntry, ...existing]);
+                    setQuickNoteText('');
+                  }}
+                  className="flex flex-col sm:flex-row gap-2 bg-amber-50/60 border border-amber-200 rounded-xl p-3"
+                >
+                  <select
+                    value={quickNoteCategory}
+                    onChange={(e) => setQuickNoteCategory(e.target.value)}
+                    className="text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-2.5 py-2 sm:w-48 focus:ring-2 focus:ring-amber-500 focus:outline-none font-semibold text-slate-700"
+                  >
+                    {noteCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={quickNoteText}
+                    onChange={(e) => setQuickNoteText(e.target.value)}
+                    placeholder="Tambah catatan item yang masih pending..."
+                    className="flex-1 text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!quickNoteText.trim()}
+                    className="min-h-[38px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah</span>
+                  </button>
+                </form>
+              )}
+
+              {(() => {
+                const notes = getProjectPendingNotes(pendingNotesModalProject);
+                if (notes.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                      Belum ada catatan pending untuk proyek ini.
+                    </div>
+                  );
+                }
+                const openCount = notes.filter((n) => n.status === 'open').length;
+                const resolvedCount = notes.filter((n) => n.status === 'resolved').length;
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-600">
+                      <span className="font-semibold">
+                        Daftar Catatan ({notes.length})
+                      </span>
+                      <span className="tabular-nums font-semibold">
+                        <span className={openCount > 0 ? 'text-amber-700 font-bold' : ''}>
+                          {openCount} Pending
+                        </span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="text-emerald-700">{resolvedCount} Beres</span>
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {notes.map((pn) => {
+                        const isResolved = pn.status === 'resolved';
+                        return (
+                          <div
+                            key={pn.id}
+                            className={`flex items-start justify-between gap-3 rounded-xl border p-3 text-xs transition ${
+                              isResolved
+                                ? 'bg-emerald-50/50 border-emerald-200 text-slate-500'
+                                : 'bg-white border-amber-200 text-slate-800'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              disabled={isReadOnly || !onUpdatePendingNotes}
+                              onClick={() => {
+                                if (isReadOnly || !onUpdatePendingNotes) return;
+                                const nowIso = new Date().toISOString();
+                                const next = notes.map((itemNote) => {
+                                  if (itemNote.id !== pn.id) return itemNote;
+                                  if (itemNote.status === 'open') {
+                                    return {
+                                      ...itemNote,
+                                      status: 'resolved' as const,
+                                      resolvedAt: nowIso,
+                                      resolvedBy: userRole
+                                    };
+                                  }
+                                  return {
+                                    id: itemNote.id,
+                                    category: itemNote.category,
+                                    note: itemNote.note,
+                                    status: 'open' as const,
+                                    createdAt: itemNote.createdAt,
+                                    ...(itemNote.createdBy ? { createdBy: itemNote.createdBy } : {})
+                                  };
+                                });
+                                onUpdatePendingNotes(pendingNotesModalProject.SPK, next);
+                              }}
+                              title={
+                                isReadOnly
+                                  ? 'Mode Read-Only'
+                                  : isResolved
+                                  ? 'Buka kembali sebagai Pending'
+                                  : 'Tandai catatan ini sudah beres'
+                              }
+                              className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition disabled:opacity-50 ${
+                                isResolved
+                                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                                  : 'bg-white border-amber-400 hover:bg-amber-50'
+                              }`}
+                            >
+                              {isResolved && <Check className="w-3.5 h-3.5" />}
+                            </button>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="font-bold text-slate-900">{pn.category}</span>
+                                <span aria-hidden="true" className="text-slate-400">·</span>
+                                <span className={isResolved ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                                  {isResolved ? 'Beres' : 'Pending'}
+                                </span>
+                                {pn.createdAt && (
+                                  <>
+                                    <span aria-hidden="true" className="text-slate-400">·</span>
+                                    <span className="text-slate-500 tabular-nums">
+                                      Dibuat {formatPendingNoteTimestamp(pn.createdAt)}
+                                    </span>
+                                  </>
+                                )}
+                                {isResolved && pn.resolvedAt && (
+                                  <>
+                                    <span aria-hidden="true" className="text-slate-400">·</span>
+                                    <span className="text-emerald-700 tabular-nums">
+                                      Selesai {formatPendingNoteTimestamp(pn.resolvedAt)}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <p className={`text-xs mt-1 break-words ${isResolved ? 'line-through text-slate-500' : 'text-slate-800'}`}>
+                                {pn.note}
+                              </p>
+                            </div>
+                            {!isReadOnly && onUpdatePendingNotes && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = notes.filter((itemNote) => itemNote.id !== pn.id);
+                                  onUpdatePendingNotes(pendingNotesModalProject.SPK, next);
+                                }}
+                                title="Hapus catatan"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setPendingNotesModalSpk(null)}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
+              >
+                Tutup
               </button>
             </div>
           </div>

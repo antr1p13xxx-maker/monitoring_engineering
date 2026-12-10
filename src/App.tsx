@@ -88,7 +88,8 @@ import {
   KPIApprovalRequest,
   ActiveSessionPresence,
   TeamChatMessage,
-  MonitoringColumnConfig
+  MonitoringColumnConfig,
+  ProjectPendingNote
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -110,6 +111,7 @@ import {
   normalizeMonitoringColumns,
   saveMonitoringColumnsLocally
 } from './utils/monitoringColumns';
+import { normalizePendingNotes } from './utils/pendingNotes';
 import { CheckCircle2, AlertCircle, Info, Sparkles, Flame, MessageCircle, X } from 'lucide-react';
 
 export default function App() {
@@ -1270,11 +1272,19 @@ export default function App() {
           ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists }, activeChecklistKeys)
           : editingProject.requiredChecklists;
 
+      const nextPendingNotes =
+        formData.pendingNotes !== undefined
+          ? normalizePendingNotes(formData.pendingNotes)
+          : normalizePendingNotes(editingProject.pendingNotes);
+
       const updatedProject: EngineeringProject = {
         ...editingProject,
         ...formData,
         SPK: nextSpk,
         ...(nextRequiredChecklists !== undefined ? { requiredChecklists: nextRequiredChecklists } : {}),
+        ...(nextPendingNotes.length > 0 || formData.pendingNotes !== undefined
+          ? { pendingNotes: nextPendingNotes }
+          : {}),
         lastModifiedBy: actor,
         lastModifiedAt: nowStr
       };
@@ -1320,6 +1330,15 @@ export default function App() {
       if (prevReqList.join(', ') !== nextReqList.join(', ')) {
         oldChanges.push(`Checklist Wajib: ${prevReqList.length} item`);
         newChanges.push(`Checklist Wajib: ${nextReqList.length} item`);
+      }
+
+      const prevPending = normalizePendingNotes(editingProject.pendingNotes);
+      const nextPending = normalizePendingNotes(updatedProject.pendingNotes);
+      if (JSON.stringify(prevPending) !== JSON.stringify(nextPending)) {
+        const prevOpen = prevPending.filter((n) => n.status === 'open').length;
+        const nextOpen = nextPending.filter((n) => n.status === 'open').length;
+        oldChanges.push(`Catatan Pending: ${prevOpen} terbuka (${prevPending.length} total)`);
+        newChanges.push(`Catatan Pending: ${nextOpen} terbuka (${nextPending.length} total)`);
       }
 
       appendAuditLog({
@@ -1370,11 +1389,19 @@ export default function App() {
             ? getProjectRequiredChecklists({ requiredChecklists: formData.requiredChecklists }, activeChecklistKeys)
             : existingBySpk.requiredChecklists;
 
+        const mergedPendingNotes =
+          formData.pendingNotes !== undefined
+            ? normalizePendingNotes(formData.pendingNotes)
+            : normalizePendingNotes(existingBySpk.pendingNotes);
+
         const mergedProject: EngineeringProject = {
           ...existingBySpk,
           ...formData,
           SPK: existingBySpk.SPK,
           ...(mergedRequiredChecklists !== undefined ? { requiredChecklists: mergedRequiredChecklists } : {}),
+          ...(mergedPendingNotes.length > 0 || formData.pendingNotes !== undefined
+            ? { pendingNotes: mergedPendingNotes }
+            : {}),
           lastModifiedBy: actor,
           lastModifiedAt: nowStr
         };
@@ -1447,6 +1474,7 @@ export default function App() {
         penawaran: '',
         keterangan: formData.keterangan || '',
         requiredChecklists: initialRequired,
+        pendingNotes: normalizePendingNotes(formData.pendingNotes),
         lastModifiedBy: actor,
         lastModifiedAt: nowStr
       };
@@ -1577,6 +1605,51 @@ export default function App() {
     });
 
     showToast(`Checklist wajib ${spk} diperbarui: ${cleanKeys.length} dari ${activeChecklistKeys.length} item aktif.`);
+  };
+
+  const handleUpdatePendingNotes = (spk: string, rawNotes: ProjectPendingNote[]) => {
+    if (userRole === 'Viewer') {
+      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah catatan pending.', 'error');
+      return;
+    }
+    const targetProject = projectsRef.current.find((p) => p.SPK === spk);
+    if (!targetProject) return;
+
+    const cleanNotes = normalizePendingNotes(rawNotes);
+    const oldNotes = normalizePendingNotes(targetProject.pendingNotes);
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+
+    const updatedProject: EngineeringProject = {
+      ...targetProject,
+      pendingNotes: cleanNotes,
+      lastModifiedBy: actor,
+      lastModifiedAt: nowStr
+    };
+
+    setProjects((prev) => prev.map((p) => (p.SPK === spk ? updatedProject : p)));
+    saveProjectToFirestore(updatedProject).catch((err) =>
+      console.warn('Firestore pendingNotes save error:', err)
+    );
+
+    const oldOpen = oldNotes.filter((n) => n.status === 'open').length;
+    const nextOpen = cleanNotes.filter((n) => n.status === 'open').length;
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: spk,
+      activity: `Perbarui catatan pending proyek ${spk} (${targetProject['Nama Project']})`,
+      oldValue: `${oldOpen} pending (${oldNotes.length} total)`,
+      newValue: `${nextOpen} pending (${cleanNotes.length} total)`,
+      month: targetProject.Bulan
+    });
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(`Mode Offline: Catatan pending ${spk} masuk antrean sinkronisasi.`, 'info');
+    } else {
+      showToast(`Catatan pending ${spk} disimpan (${nextOpen} terbuka).`);
+    }
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
@@ -2521,6 +2594,7 @@ export default function App() {
             }}
             onEditingActivityChange={setChildEditingTarget}
             onUpdateRequiredChecklists={handleUpdateRequiredChecklists}
+            onUpdatePendingNotes={handleUpdatePendingNotes}
             approvalRequests={approvalRequests}
             onApproveRequest={handleApproveRequest}
             onRejectRequest={handleRejectRequest}

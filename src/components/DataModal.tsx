@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChecklistKey, EngineeringProject, MonitoringColumnConfig, UserRole } from '../types/engineering';
+import { ChecklistKey, EngineeringProject, MonitoringColumnConfig, ProjectPendingNote, UserRole } from '../types/engineering';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists, getCurrentIndonesianMonthName } from '../data/initialData';
 import { getActiveChecklistKeys, getCustomFormColumns } from '../utils/monitoringColumns';
-import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus } from 'lucide-react';
+import {
+  createPendingNote,
+  formatPendingNoteTimestamp,
+  getPendingNoteCategories,
+  normalizePendingNotes
+} from '../utils/pendingNotes';
+import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus, ClipboardList, Trash2 } from 'lucide-react';
 
 interface DataModalProps {
   isOpen: boolean;
@@ -40,7 +46,10 @@ export const DataModal: React.FC<DataModalProps> = ({
   const canConfigureChecklist = isManager || isSupervisor;
   const activeChecklistKeys = useMemo(() => getActiveChecklistKeys(columns), [columns]);
   const customFormColumns = useMemo(() => getCustomFormColumns(columns), [columns]);
+  const noteCategories = useMemo(() => getPendingNoteCategories(activeChecklistKeys), [activeChecklistKeys]);
   const [bulanTouched, setBulanTouched] = useState(false);
+  const [newNoteCategory, setNewNoteCategory] = useState<string>('list material');
+  const [newNoteText, setNewNoteText] = useState<string>('');
   const [formData, setFormData] = useState<Partial<EngineeringProject>>({
     Bulan: getCurrentIndonesianMonthName(),
     SPK: '',
@@ -55,15 +64,19 @@ export const DataModal: React.FC<DataModalProps> = ({
     'Target Design': '',
     'Tanggal Penyelesaian': '',
     keterangan: '',
-    requiredChecklists: [...CHECKLIST_KEYS]
+    requiredChecklists: [...CHECKLIST_KEYS],
+    pendingNotes: []
   });
 
   useEffect(() => {
     setBulanTouched(false);
+    setNewNoteCategory('list material');
+    setNewNoteText('');
     if (initialData) {
       setFormData({
         ...initialData,
-        requiredChecklists: getProjectRequiredChecklists(initialData, activeChecklistKeys)
+        requiredChecklists: getProjectRequiredChecklists(initialData, activeChecklistKeys),
+        pendingNotes: normalizePendingNotes(initialData.pendingNotes)
       });
     } else {
       const now = new Date();
@@ -85,7 +98,8 @@ export const DataModal: React.FC<DataModalProps> = ({
         'Tanggal Penyelesaian': '',
         'File CAD Drive': '',
         keterangan: '',
-        requiredChecklists: [...activeChecklistKeys]
+        requiredChecklists: [...activeChecklistKeys],
+        pendingNotes: []
       });
     }
   }, [initialData, isOpen, activeChecklistKeys]);
@@ -114,6 +128,11 @@ export const DataModal: React.FC<DataModalProps> = ({
     }
     return `${base}-${Date.now().toString().slice(-3)}`;
   }, [existingSpkMatch, existingProjects]);
+
+  const currentPendingNotes: ProjectPendingNote[] = useMemo(
+    () => normalizePendingNotes(formData.pendingNotes),
+    [formData.pendingNotes]
+  );
 
   if (!isOpen) return null;
 
@@ -147,13 +166,77 @@ export const DataModal: React.FC<DataModalProps> = ({
     }));
   };
 
+  const openPendingCount = currentPendingNotes.filter((n) => n.status === 'open').length;
+  const resolvedPendingCount = currentPendingNotes.filter((n) => n.status === 'resolved').length;
+
+  const handleAddPendingNote = () => {
+    const trimmed = newNoteText.trim();
+    if (!trimmed) return;
+    const entry = createPendingNote({
+      category: newNoteCategory,
+      note: trimmed,
+      createdBy: userRole
+    });
+    setFormData((prev) => ({
+      ...prev,
+      pendingNotes: [entry, ...normalizePendingNotes(prev.pendingNotes)]
+    }));
+    setNewNoteText('');
+  };
+
+  const handleTogglePendingNoteStatus = (noteId: string) => {
+    const nowIso = new Date().toISOString();
+    setFormData((prev) => ({
+      ...prev,
+      pendingNotes: normalizePendingNotes(prev.pendingNotes).map((n) => {
+        if (n.id !== noteId) return n;
+        if (n.status === 'open') {
+          return {
+            ...n,
+            status: 'resolved',
+            resolvedAt: nowIso,
+            resolvedBy: userRole
+          };
+        }
+        return {
+          id: n.id,
+          category: n.category,
+          note: n.note,
+          status: 'open',
+          createdAt: n.createdAt,
+          ...(n.createdBy ? { createdBy: n.createdBy } : {})
+        };
+      })
+    }));
+  };
+
+  const handleDeletePendingNote = (noteId: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      pendingNotes: normalizePendingNotes(prev.pendingNotes).filter((n) => n.id !== noteId)
+    }));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    let finalPendingNotes = normalizePendingNotes(formData.pendingNotes);
+    const pendingDraft = newNoteText.trim();
+    if (pendingDraft) {
+      finalPendingNotes = [
+        createPendingNote({
+          category: newNoteCategory,
+          note: pendingDraft,
+          createdBy: userRole
+        }),
+        ...finalPendingNotes
+      ];
+    }
     onSave(
       {
         ...formData,
         SPK: trimmedInputSpk,
-        requiredChecklists: activeRequiredChecklists
+        requiredChecklists: activeRequiredChecklists,
+        pendingNotes: finalPendingNotes
       },
       !!initialData
     );
@@ -619,6 +702,129 @@ export const DataModal: React.FC<DataModalProps> = ({
                 placeholder="Catatan standar toleransi, feedback revisi, atau instruksi perakitan..."
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
+            </div>
+
+            {/* Structured Pending / Follow-Up Notes */}
+            <div className="md:col-span-3 rounded-2xl border border-amber-200 bg-amber-50/45 p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ClipboardList className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div>
+                    <h4 className="text-xs font-extrabold text-slate-900">
+                      Catatan Pending / Tindak Lanjut Item
+                    </h4>
+                    <p className="text-[11px] text-slate-600">
+                      Catat item yang masih tertunda walau pekerjaan utama sudah Selesai (mis. sebagian part list material di-pending). Tidak mempengaruhi nilai KPI.
+                    </p>
+                  </div>
+                </div>
+                <div className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                  <span className={openPendingCount > 0 ? 'text-amber-700 font-bold' : ''}>
+                    {openPendingCount} Pending
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span className="text-emerald-700">{resolvedPendingCount} Selesai</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  value={newNoteCategory}
+                  onChange={(e) => setNewNoteCategory(e.target.value)}
+                  className="text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-2.5 py-2 sm:w-48 focus:ring-2 focus:ring-amber-500 focus:outline-none font-semibold text-slate-700"
+                >
+                  {noteCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={newNoteText}
+                  onChange={(e) => setNewNoteText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddPendingNote();
+                    }
+                  }}
+                  placeholder="Contoh: Part A & B sudah PO, Part C pending tunggu spek motor..."
+                  className="flex-1 text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddPendingNote}
+                  disabled={!newNoteText.trim()}
+                  className="min-h-[38px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah</span>
+                </button>
+              </div>
+
+              {currentPendingNotes.length > 0 ? (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                  {currentPendingNotes.map((pn) => {
+                    const isResolved = pn.status === 'resolved';
+                    return (
+                      <div
+                        key={pn.id}
+                        className={`flex items-start justify-between gap-2.5 rounded-xl border px-3 py-2 text-xs transition ${
+                          isResolved
+                            ? 'bg-emerald-50/50 border-emerald-200/80 text-slate-500'
+                            : 'bg-white border-amber-200 text-slate-800'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePendingNoteStatus(pn.id)}
+                          title={isResolved ? 'Buka kembali sebagai Pending' : 'Tandai catatan ini sudah beres'}
+                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${
+                            isResolved
+                              ? 'bg-emerald-600 border-emerald-600 text-white'
+                              : 'bg-white border-amber-400 hover:bg-amber-50'
+                          }`}
+                        >
+                          {isResolved && <Check className="w-3 h-3" />}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="font-bold text-slate-900">{pn.category}</span>
+                            <span aria-hidden="true" className="text-slate-400">·</span>
+                            <span className={isResolved ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                              {isResolved ? 'Beres' : 'Pending'}
+                            </span>
+                            {pn.createdAt && (
+                              <>
+                                <span aria-hidden="true" className="text-slate-400">·</span>
+                                <span className="text-slate-500 tabular-nums">
+                                  {formatPendingNoteTimestamp(pn.createdAt)}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className={`text-xs mt-0.5 break-words ${isResolved ? 'line-through text-slate-500' : 'text-slate-800'}`}>
+                            {pn.note}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePendingNote(pn.id)}
+                          title="Hapus catatan"
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 italic">
+                  Belum ada catatan pending. Tambahkan poin di atas bila ada part atau dokumen yang masih menunggu tindak lanjut.
+                </p>
+              )}
             </div>
           </div>
 

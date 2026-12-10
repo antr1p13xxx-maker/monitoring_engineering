@@ -41,6 +41,17 @@ export interface MonitoringColumnConfig {
   align?: 'left' | 'center' | 'right';
 }
 
+export interface ProjectPendingNote {
+  id: string;
+  category: string;
+  note: string;
+  status: 'open' | 'resolved';
+  createdAt: string;
+  createdBy?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
 export interface EngineeringProject {
   No: number;
   Bulan: string;
@@ -73,6 +84,7 @@ export interface EngineeringProject {
   penawaran: string;
   keterangan: string;
   requiredChecklists?: ChecklistKey[];
+  pendingNotes?: ProjectPendingNote[];
   lastModifiedBy?: string;
   lastModifiedAt?: string;
   [customKey: string]: any;
