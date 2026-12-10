@@ -222,6 +222,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     [projects]
   );
 
+  useEffect(() => {
+    if (userRole === 'Viewer' && activeMonitoringTab === 'delayAnalysis') {
+      setInternalMonitoringTab('drawingProjects');
+      if (onChangeMonitoringTab) onChangeMonitoringTab('drawingProjects');
+    }
+  }, [userRole, activeMonitoringTab, onChangeMonitoringTab]);
+
   // Mobile display & filter states
   const [mobileDisplayMode, setMobileDisplayMode] = useState<'cards' | 'table'>('cards');
   const [expandedChecklistSpk, setExpandedChecklistSpk] = useState<string | null>(null);
@@ -1066,27 +1073,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveMonitoringTab('delayAnalysis')}
-            className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
-              activeMonitoringTab === 'delayAnalysis'
-                ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50/70'
-            }`}
-          >
-            <GitBranch className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'delayAnalysis' ? 'text-amber-300' : 'text-amber-600'}`} />
-            <span className="truncate">Analisa Keterlambatan</span>
-            <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
-              activeMonitoringTab === 'delayAnalysis'
-                ? 'bg-white/20 text-white'
-                : totalDelayedProjectsCount > 0
-                ? 'bg-rose-50 text-rose-700 font-semibold'
-                : 'bg-slate-100 text-slate-600 font-semibold'
-            }`}>
-              {totalDelayedProjectsCount}
-            </span>
-          </button>
+          {userRole !== 'Viewer' && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('delayAnalysis')}
+              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'delayAnalysis'
+                  ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50/70'
+              }`}
+            >
+              <GitBranch className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'delayAnalysis' ? 'text-amber-300' : 'text-amber-600'}`} />
+              <span className="truncate">Analisa Keterlambatan</span>
+              <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'delayAnalysis'
+                  ? 'bg-white/20 text-white'
+                  : totalDelayedProjectsCount > 0
+                  ? 'bg-rose-50 text-rose-700 font-semibold'
+                  : 'bg-slate-100 text-slate-600 font-semibold'
+              }`}>
+                {totalDelayedProjectsCount}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
@@ -1106,7 +1115,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           showToast={showToast}
           onEditingActivityChange={onEditingActivityChange}
         />
-      ) : activeMonitoringTab === 'delayAnalysis' ? (
+      ) : activeMonitoringTab === 'delayAnalysis' && userRole !== 'Viewer' ? (
         <DelayAnalysisView
           allProjects={projects}
           periodProjects={filteredProjects}
@@ -1229,13 +1238,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         </div>
       </div>
 
-      {/* AI Insight & Rekomendasi Section (Manager Exclusive) */}
-      <AIInsightsSection
-        userRole={userRole}
-        contextType="monitoring"
-        period={`${filterMonth === 'ALL' ? 'Semua Bulan (Januari - Desember)' : filterMonth} ${filterYear ? `Tahun ${filterYear}` : ''}`}
-        dataSummary={monitoringSummary}
-      />
+      {/* AI Insight & Rekomendasi Section (Hidden for Viewer, Manager Exclusive) */}
+      {userRole !== 'Viewer' && (
+        <AIInsightsSection
+          userRole={userRole}
+          contextType="monitoring"
+          period={`${filterMonth === 'ALL' ? 'Semua Bulan (Januari - Desember)' : filterMonth} ${filterYear ? `Tahun ${filterYear}` : ''}`}
+          dataSummary={monitoringSummary}
+        />
+      )}
 
       {/* Analytics & Performance Charts Accordion/Section */}
       <div className="bg-white/95 rounded-2xl shadow-sm border border-indigo-100 p-3.5 sm:p-5 space-y-4 sm:space-y-5">

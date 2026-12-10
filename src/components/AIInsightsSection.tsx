@@ -113,6 +113,10 @@ ${insight.actionPlan.map((a, i) => `[ ] ${a}`).join('\n')}
     setTimeout(() => setCopied(false), 2500);
   };
 
+  if (userRole === 'Viewer') {
+    return null;
+  }
+
   // If user is not authorized, show compact locked notification
   if (!canAccessAI) {
     return (

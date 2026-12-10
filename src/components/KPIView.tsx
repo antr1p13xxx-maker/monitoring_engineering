@@ -1943,13 +1943,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
             </div>
           </div>
 
-          {/* AI Insight & Rekomendasi Section for KPI (Manager Exclusive) */}
-          <AIInsightsSection
-            userRole={userRole}
-            contextType="kpi"
-            period={`${kpiPeriodFilter === 'ALL' ? 'Setahun Penuh (Jan - Des)' : kpiPeriodFilter} ${activeYear}`}
-            dataSummary={kpiSummary}
-          />
+          {/* AI Insight & Rekomendasi Section for KPI (Hidden for Viewer, Manager/Supervisor Exclusive) */}
+          {userRole !== 'Viewer' && (
+            <AIInsightsSection
+              userRole={userRole}
+              contextType="kpi"
+              period={`${kpiPeriodFilter === 'ALL' ? 'Setahun Penuh (Jan - Des)' : kpiPeriodFilter} ${activeYear}`}
+              dataSummary={kpiSummary}
+            />
+          )}
 
           {/* Performance Chart & Dept Info */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">

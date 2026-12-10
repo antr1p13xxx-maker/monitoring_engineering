@@ -174,6 +174,11 @@ export default function App() {
   });
   const [activeStaff, setActiveStaff] = useState<StaffAccount | null>(null);
   const userRole: UserRole = activeStaff ? activeStaff.role : 'Viewer';
+  useEffect(() => {
+    if (userRole === 'Viewer' && monitoringSubTab === 'delayAnalysis') {
+      setMonitoringSubTab('drawingProjects');
+    }
+  }, [userRole, monitoringSubTab]);
   const [staffPinModalState, setStaffPinModalState] = useState<{ isOpen: boolean; tab: 'staff' | 'audit' | 'online' }>({
     isOpen: false,
     tab: 'staff'
