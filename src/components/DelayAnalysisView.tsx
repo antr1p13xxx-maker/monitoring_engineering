@@ -6,8 +6,10 @@ import {
   DelayRcaActionStatus,
   DelaySpkRca,
   EngineeringProject,
+  RoleViewPermissions,
   UserRole
 } from '../types/engineering';
+import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import {
   AnalyzedDelayItem,
   FISHBONE_BRANCHES,
@@ -88,6 +90,7 @@ interface DelayAnalysisViewProps {
   ) => void;
   delaySummaries?: Record<string, DelayExecutiveSummary>;
   onSaveDelaySummary?: (scopeKey: string, summary: DelayExecutiveSummary) => void;
+  rolePermissions?: RoleViewPermissions;
 }
 
 const ACTION_STATUS_LABELS: Record<DelayRcaActionStatus, string> = {
@@ -105,9 +108,10 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   onEditProject,
   onUpdateDelayCause,
   delaySummaries = {},
-  onSaveDelaySummary
+  onSaveDelaySummary,
+  rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
-  const isReadOnly = userRole === 'Viewer';
+  const isReadOnly = isReadOnlyRole(userRole);
   const [scopeMode, setScopeMode] = useState<'all' | 'period'>('all');
   const [viewMode, setViewMode] = useState<'overview' | 'perSpk'>('overview');
   const [selectedSpk, setSelectedSpk] = useState<string>('');
@@ -903,15 +907,17 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={viewMode === 'perSpk' ? handleExportSingleSpkPdf : handleExportRCAPdf}
-            disabled={analyzedDelays.length === 0}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
-          >
-            <FileDown className="w-4 h-4 shrink-0" />
-            <span>{viewMode === 'perSpk' ? 'Cetak RCA SPK Ini (PDF)' : 'Cetak Laporan RCA (PDF)'}</span>
-          </button>
+          {rolePermissions.exportData && (
+            <button
+              type="button"
+              onClick={viewMode === 'perSpk' ? handleExportSingleSpkPdf : handleExportRCAPdf}
+              disabled={analyzedDelays.length === 0}
+              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
+            >
+              <FileDown className="w-4 h-4 shrink-0" />
+              <span>{viewMode === 'perSpk' ? 'Cetak RCA SPK Ini (PDF)' : 'Cetak Laporan RCA (PDF)'}</span>
+            </button>
+          )}
         </div>
       </div>
 

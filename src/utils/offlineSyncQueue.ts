@@ -10,7 +10,8 @@ export type OfflineMutationType =
   | 'audit_log_save'
   | 'chat_send'
   | 'column_config_save'
-  | 'delay_summary_save';
+  | 'delay_summary_save'
+  | 'role_access_save';
 
 export interface OfflineMutationItem {
   id: string;

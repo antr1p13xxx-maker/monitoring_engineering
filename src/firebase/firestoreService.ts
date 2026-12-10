@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -26,6 +26,10 @@ import {
   normalizeMonitoringColumns,
   saveMonitoringColumnsLocally
 } from '../utils/monitoringColumns';
+import {
+  DEFAULT_ROLE_ACCESS_CONFIG,
+  normalizeRoleAccessConfig
+} from '../utils/roleAccess';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -42,6 +46,8 @@ const COLUMN_CONFIGS_COLLECTION = 'monitoring_column_configs';
 const DEFAULT_COLUMN_CONFIG_DOC_ID = 'default_monitoring_columns';
 const DELAY_RCA_SUMMARY_DOC_ID = 'delay_rca_executive_summaries';
 const DELAY_RCA_SUMMARY_LOCAL_KEY = 'eng_delay_rca_summaries';
+const ROLE_ACCESS_CONFIG_DOC_ID = 'role_access_permissions';
+const ROLE_ACCESS_CONFIG_LOCAL_KEY = 'eng_role_access_config';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -1504,6 +1510,84 @@ export async function saveDelaySummariesToFirestore(
   });
 }
 
+export function loadRoleAccessLocally(): RoleAccessConfig {
+  try {
+    const raw = localStorage.getItem(ROLE_ACCESS_CONFIG_LOCAL_KEY);
+    if (!raw) return normalizeRoleAccessConfig(DEFAULT_ROLE_ACCESS_CONFIG);
+    return normalizeRoleAccessConfig(JSON.parse(raw));
+  } catch {
+    return normalizeRoleAccessConfig(DEFAULT_ROLE_ACCESS_CONFIG);
+  }
+}
+
+export function saveRoleAccessLocally(config: RoleAccessConfig): void {
+  try {
+    localStorage.setItem(ROLE_ACCESS_CONFIG_LOCAL_KEY, JSON.stringify(normalizeRoleAccessConfig(config)));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreRoleAccess(
+  onUpdate: (config: RoleAccessConfig) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, ROLE_ACCESS_CONFIG_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.configJson === 'string'
+            ? JSON.parse(data.configJson)
+            : data.config;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeRoleAccessConfig(parsed);
+          saveRoleAccessLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore role access config listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveRoleAccessToFirestore(
+  config: RoleAccessConfig,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeRoleAccessConfig(config);
+  saveRoleAccessLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, ROLE_ACCESS_CONFIG_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'role_access_save',
+    coalesceKey: `role_access:${ROLE_ACCESS_CONFIG_DOC_ID}`,
+    label: 'Simpan Pengaturan Hak Akses Tampilan Role',
+    payload: { config: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: ROLE_ACCESS_CONFIG_DOC_ID,
+        configJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1552,6 +1636,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
     case 'delay_summary_save':
       await saveDelaySummariesToFirestore(
         item.payload.summaries,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'role_access_save':
+      await saveRoleAccessToFirestore(
+        item.payload.config,
         item.payload.updatedBy,
         { bypassQueue: true }
       );

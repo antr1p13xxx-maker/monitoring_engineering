@@ -8,8 +8,10 @@ import {
   ReviewErrorItem,
   UserRole,
   ChecklistKey,
-  MonitoringColumnConfig
+  MonitoringColumnConfig,
+  RoleViewPermissions
 } from '../types/engineering';
+import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { PartAttachmentPreviewModal } from './PartAttachmentPreviewModal';
 import { formatFileSize } from '../utils/partAttachmentUtils';
 import { MONTH_FULL_NAMES, getProjectChecklistProgress, getCurrentIndonesianMonthName } from '../data/initialData';
@@ -81,6 +83,7 @@ interface CustomerBarcodeViewProps {
   onOpenCadViewer: (spk: string, projectName: string, customer: string) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   columns?: MonitoringColumnConfig[];
+  rolePermissions?: RoleViewPermissions;
 }
 
 export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
@@ -99,7 +102,8 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   onEditProject,
   onOpenCadViewer,
   showToast,
-  columns
+  columns,
+  rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
   const activeChecklistKeys = useMemo(() => getActiveChecklistKeys(columns), [columns]);
   const [barcodeViewMode, setBarcodeViewMode] = useState<'customers' | 'spk'>('customers');
@@ -132,7 +136,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
 
-  const isReadOnly = userRole === 'Viewer';
+  const isReadOnly = isReadOnlyRole(userRole);
 
   const customerRecords = useMemo(
     () =>
@@ -1154,26 +1158,28 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               <span>Scan Barcode Kamera</span>
             </button>
 
-            {barcodeViewMode === 'customers' ? (
-              <button
-                type="button"
-                onClick={handleExportAllBarcodesPDF}
-                disabled={filteredRecords.length === 0}
-                className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap disabled:opacity-50"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span>Cetak Label Kastamer PDF</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleExportAllSpkBarcodesPDF}
-                disabled={filteredSpkProjects.length === 0}
-                className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap disabled:opacity-50"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span>Cetak Label SPK PDF</span>
-              </button>
+            {rolePermissions.exportData && (
+              barcodeViewMode === 'customers' ? (
+                <button
+                  type="button"
+                  onClick={handleExportAllBarcodesPDF}
+                  disabled={filteredRecords.length === 0}
+                  className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap disabled:opacity-50"
+                >
+                  <Printer className="w-4 h-4 shrink-0" />
+                  <span>Cetak Label Kastamer PDF</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleExportAllSpkBarcodesPDF}
+                  disabled={filteredSpkProjects.length === 0}
+                  className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap disabled:opacity-50"
+                >
+                  <Printer className="w-4 h-4 shrink-0" />
+                  <span>Cetak Label SPK PDF</span>
+                </button>
+              )
             )}
           </div>
         </div>
@@ -1617,13 +1623,15 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           {rec.totalErrorCases} revisi ({rec.errorRatePct.toFixed(1)}%)
                         </span>
                       </div>
-                      <div className="col-span-2">
-                        <span className="text-slate-500 block text-[11px]">Realisasi Biaya Engineering</span>
-                        <span className="font-semibold text-slate-900 font-mono tabular-nums">
-                          Rp {rec.totalPengeluaran.toLocaleString('id-ID')} / Rp {rec.totalAnggaran.toLocaleString('id-ID')}
-                          {rec.costEfficiencyPct !== null ? ` (${rec.costEfficiencyPct.toFixed(1)}%)` : ''}
-                        </span>
-                      </div>
+                      {rolePermissions.reviewCost && (
+                        <div className="col-span-2">
+                          <span className="text-slate-500 block text-[11px]">Realisasi Biaya Engineering</span>
+                          <span className="font-semibold text-slate-900 font-mono tabular-nums">
+                            Rp {rec.totalPengeluaran.toLocaleString('id-ID')} / Rp {rec.totalAnggaran.toLocaleString('id-ID')}
+                            {rec.costEfficiencyPct !== null ? ` (${rec.costEfficiencyPct.toFixed(1)}%)` : ''}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1635,7 +1643,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                         setSelectedCustomerKey(rec.key);
                         setDossierTab('projects');
                       }}
-                      className="col-span-2 min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                      className={`${rolePermissions.exportData ? 'col-span-2' : 'col-span-3'} min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition`}
                     >
                       <FileText className="w-3.5 h-3.5 shrink-0" />
                       <span>Buka Rekam</span>
@@ -1651,15 +1659,17 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <span>PNG</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleExportCustomerDossierPDF(rec)}
-                      title="Cetak Dossier PDF"
-                      className="min-h-[42px] px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1 transition"
-                    >
-                      <Printer className="w-3.5 h-3.5 shrink-0" />
-                      <span>PDF</span>
-                    </button>
+                    {rolePermissions.exportData && (
+                      <button
+                        type="button"
+                        onClick={() => handleExportCustomerDossierPDF(rec)}
+                        title="Cetak Dossier PDF"
+                        className="min-h-[42px] px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1 transition"
+                      >
+                        <Printer className="w-3.5 h-3.5 shrink-0" />
+                        <span>PDF</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -2055,12 +2065,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                         {selectedCustomer.pics.join(', ') || '-'}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-slate-500 block text-[11px]">Total Anggaran / Cost</span>
-                      <span className="font-bold text-slate-900 font-mono tabular-nums">
-                        Rp {selectedCustomer.totalPengeluaran.toLocaleString('id-ID')} / Rp {selectedCustomer.totalAnggaran.toLocaleString('id-ID')}
-                      </span>
-                    </div>
+                    {rolePermissions.reviewCost && (
+                      <div>
+                        <span className="text-slate-500 block text-[11px]">Total Anggaran / Cost</span>
+                        <span className="font-bold text-slate-900 font-mono tabular-nums">
+                          Rp {selectedCustomer.totalPengeluaran.toLocaleString('id-ID')} / Rp {selectedCustomer.totalAnggaran.toLocaleString('id-ID')}
+                        </span>
+                      </div>
+                    )}
                     <div>
                       <span className="text-slate-500 block text-[11px]">Design Quality & Error</span>
                       <span className="font-bold text-slate-900 font-mono tabular-nums">
@@ -2069,7 +2081,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200">
+                  <div className={`grid ${rolePermissions.exportData ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-2 border-t border-slate-200`}>
                     <button
                       type="button"
                       onClick={() => handleCopyLink(selectedCustomer)}
@@ -2092,14 +2104,16 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <span>Stiker PNG</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleExportCustomerDossierPDF(selectedCustomer)}
-                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1 transition"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      <span>Cetak PDF</span>
-                    </button>
+                    {rolePermissions.exportData && (
+                      <button
+                        type="button"
+                        onClick={() => handleExportCustomerDossierPDF(selectedCustomer)}
+                        className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1 transition"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Cetak PDF</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2246,25 +2260,29 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                 <span>Barcode SPK</span>
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => onOpenCadViewer(p.SPK, p['Nama Project'], p.Customer)}
-                                className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
-                              >
-                                <Box className="w-3.5 h-3.5" />
-                                <span>3D CAD Viewer</span>
-                              </button>
+                              {rolePermissions.cadDriveLink && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenCadViewer(p.SPK, p['Nama Project'], p.Customer)}
+                                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
+                                  >
+                                    <Box className="w-3.5 h-3.5" />
+                                    <span>3D CAD Viewer</span>
+                                  </button>
 
-                              {p['File CAD Drive'] && (
-                                <a
-                                  href={p['File CAD Drive']}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                  <span>Drive CAD</span>
-                                </a>
+                                  {p['File CAD Drive'] && (
+                                    <a
+                                      href={p['File CAD Drive']}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                      <span>Drive CAD</span>
+                                    </a>
+                                  )}
+                                </>
                               )}
 
                               {!isReadOnly && (
@@ -2468,52 +2486,54 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   </div>
 
                   {/* Cost Efficiency */}
-                  <div className="space-y-2.5">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      2. Anggaran & Pengeluaran Cost Engineering ({filteredDossier.reviewCosts.length}
-                      {dossierSearch.trim() ? ` dari ${selectedCustomer.reviewCosts.length}` : ''})
-                    </h4>
-                    {filteredDossier.reviewCosts.length === 0 ? (
-                      <p className="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-200">
-                        {dossierSearch.trim()
-                          ? `Tidak ada catatan anggaran/cost yang cocok dengan "${dossierSearch}".`
-                          : 'Belum ada catatan anggaran atau pengeluaran biaya engineering untuk kastamer ini.'}
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {filteredDossier.reviewCosts.map((rc, idx) => {
-                          const totalExp = rc.pengeluaran.reduce((s, x) => s + x.amount, 0);
-                          const ratio = rc.anggaran > 0 ? ((totalExp / rc.anggaran) * 100).toFixed(1) : '-';
-                          return (
-                            <div key={idx} className="p-3 border border-slate-200 rounded-xl text-xs space-y-2">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-bold text-slate-900">
-                                  {rc.projectName} · <span className="font-normal text-slate-500">{rc.month}</span>
-                                </span>
-                                <span className="font-mono font-bold text-slate-800 tabular-nums">
-                                  Efisiensi: {ratio}{ratio !== '-' ? '%' : ''}
-                                </span>
+                  {rolePermissions.reviewCost && (
+                    <div className="space-y-2.5">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        2. Anggaran & Pengeluaran Cost Engineering ({filteredDossier.reviewCosts.length}
+                        {dossierSearch.trim() ? ` dari ${selectedCustomer.reviewCosts.length}` : ''})
+                      </h4>
+                      {filteredDossier.reviewCosts.length === 0 ? (
+                        <p className="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-200">
+                          {dossierSearch.trim()
+                            ? `Tidak ada catatan anggaran/cost yang cocok dengan "${dossierSearch}".`
+                            : 'Belum ada catatan anggaran atau pengeluaran biaya engineering untuk kastamer ini.'}
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {filteredDossier.reviewCosts.map((rc, idx) => {
+                            const totalExp = rc.pengeluaran.reduce((s, x) => s + x.amount, 0);
+                            const ratio = rc.anggaran > 0 ? ((totalExp / rc.anggaran) * 100).toFixed(1) : '-';
+                            return (
+                              <div key={idx} className="p-3 border border-slate-200 rounded-xl text-xs space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-900">
+                                    {rc.projectName} · <span className="font-normal text-slate-500">{rc.month}</span>
+                                  </span>
+                                  <span className="font-mono font-bold text-slate-800 tabular-nums">
+                                    Efisiensi: {ratio}{ratio !== '-' ? '%' : ''}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-slate-700 tabular-nums">
+                                  <span>Anggaran: Rp {rc.anggaran.toLocaleString('id-ID')}</span>
+                                  <span>Pengeluaran: Rp {totalExp.toLocaleString('id-ID')}</span>
+                                </div>
+                                {rc.pengeluaran.length > 0 && (
+                                  <ul className="pt-1.5 border-t border-slate-100 space-y-1">
+                                    {rc.pengeluaran.map((item) => (
+                                      <li key={item.id} className="flex justify-between text-slate-600">
+                                        <span>{item.desc}</span>
+                                        <span className="font-mono tabular-nums">Rp {item.amount.toLocaleString('id-ID')}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
                               </div>
-                              <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-slate-700 tabular-nums">
-                                <span>Anggaran: Rp {rc.anggaran.toLocaleString('id-ID')}</span>
-                                <span>Pengeluaran: Rp {totalExp.toLocaleString('id-ID')}</span>
-                              </div>
-                              {rc.pengeluaran.length > 0 && (
-                                <ul className="pt-1.5 border-t border-slate-100 space-y-1">
-                                  {rc.pengeluaran.map((item) => (
-                                    <li key={item.id} className="flex justify-between text-slate-600">
-                                      <span>{item.desc}</span>
-                                      <span className="font-mono tabular-nums">Rp {item.amount.toLocaleString('id-ID')}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Design Error Rate */}
                   <div className="space-y-2.5">
@@ -2726,7 +2746,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         {canEditChecklist
                           ? 'Centang atau ubah tanggal checklist langsung dari hasil scan barcode ini (tersinkron real-time ke Firebase).'
-                          : 'Mode Viewer (Read-Only): Login dengan PIN Staff/Manager untuk memperbarui progres checklist.'}
+                          : `Mode ${userRole} (Read-Only): Login dengan PIN Staff/Manager untuk memperbarui progres checklist.`}
                       </p>
                     </div>
 
@@ -2821,31 +2841,35 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
                 {/* Bottom Quick Actions */}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenCadViewer(
-                        selectedSpkProject.SPK,
-                        selectedSpkProject['Nama Project'],
-                        selectedSpkProject.Customer
-                      )
-                    }
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
-                  >
-                    <Box className="w-3.5 h-3.5" />
-                    <span>3D CAD Viewer</span>
-                  </button>
+                  {rolePermissions.cadDriveLink && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenCadViewer(
+                            selectedSpkProject.SPK,
+                            selectedSpkProject['Nama Project'],
+                            selectedSpkProject.Customer
+                          )
+                        }
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
+                      >
+                        <Box className="w-3.5 h-3.5" />
+                        <span>3D CAD Viewer</span>
+                      </button>
 
-                  {selectedSpkProject['File CAD Drive'] && (
-                    <a
-                      href={selectedSpkProject['File CAD Drive']}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Buka File Drive CAD</span>
-                    </a>
+                      {selectedSpkProject['File CAD Drive'] && (
+                        <a
+                          href={selectedSpkProject['File CAD Drive']}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Buka File Drive CAD</span>
+                        </a>
+                      )}
+                    </>
                   )}
 
                   {!isReadOnly && (

@@ -3,8 +3,10 @@ import {
   SerahTerimaStandartPartItem, 
   StandartPartAttachment,
   EngineeringProject, 
-  UserRole 
+  UserRole,
+  RoleViewPermissions
 } from '../types/engineering';
+import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   ACCEPTED_PART_FILE_TYPES,
@@ -50,6 +52,7 @@ interface StandartPartHandoverViewProps {
   userRole: UserRole;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onEditingActivityChange?: (target: string | null) => void;
+  rolePermissions?: RoleViewPermissions;
 }
 
 export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> = ({
@@ -58,7 +61,8 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
   projects,
   userRole,
   showToast,
-  onEditingActivityChange
+  onEditingActivityChange,
+  rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentIndonesianMonthName());
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -115,7 +119,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
     rowId?: string;
   } | null>(null);
 
-  const isReadOnly = userRole === 'Viewer';
+  const isReadOnly = isReadOnlyRole(userRole);
 
   useEffect(() => {
     if (!onEditingActivityChange) return;
@@ -1202,21 +1206,25 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
               </>
             )}
 
-            <button
-              onClick={handleExportOfficialPDF}
-              className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
-            >
-              <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span>Cetak / PDF Resmi</span>
-            </button>
+            {rolePermissions.exportData && (
+              <>
+                <button
+                  onClick={handleExportOfficialPDF}
+                  className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
+                >
+                  <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>Cetak / PDF Resmi</span>
+                </button>
 
-            <button
-              onClick={handleExportExcel}
-              className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
-            >
-              <FileSpreadsheet className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span>Excel</span>
-            </button>
+                <button
+                  onClick={handleExportExcel}
+                  className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
+                >
+                  <FileSpreadsheet className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>Excel</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

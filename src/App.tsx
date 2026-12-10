@@ -74,7 +74,10 @@ import {
   saveColumnConfigToFirestore,
   loadDelaySummariesLocally,
   subscribeToFirestoreDelaySummaries,
-  saveDelaySummariesToFirestore
+  saveDelaySummariesToFirestore,
+  loadRoleAccessLocally,
+  subscribeToFirestoreRoleAccess,
+  saveRoleAccessToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -95,7 +98,9 @@ import {
   ProjectPendingNote,
   DelayFishboneCategory,
   DelaySpkRca,
-  DelayExecutiveSummary
+  DelayExecutiveSummary,
+  RoleAccessConfig,
+  RoleViewPermissions
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -117,6 +122,11 @@ import {
   normalizeMonitoringColumns,
   saveMonitoringColumnsLocally
 } from './utils/monitoringColumns';
+import {
+  getEffectiveRolePermissions,
+  isReadOnlyRole,
+  normalizeRoleAccessConfig
+} from './utils/roleAccess';
 import { normalizePendingNotes } from './utils/pendingNotes';
 import { CheckCircle2, AlertCircle, Info, Sparkles, Flame, MessageCircle, X } from 'lucide-react';
 
@@ -173,13 +183,27 @@ export default function App() {
     return INITIAL_STAFF_ACCOUNTS;
   });
   const [activeStaff, setActiveStaff] = useState<StaffAccount | null>(null);
-  const userRole: UserRole = activeStaff ? activeStaff.role : 'Viewer';
-  useEffect(() => {
-    if (userRole === 'Viewer' && monitoringSubTab === 'delayAnalysis') {
-      setMonitoringSubTab('drawingProjects');
+  const [guestMode, setGuestMode] = useState<'Viewer' | 'Tamu'>(() => {
+    try {
+      const saved = sessionStorage.getItem('eng_guest_role_mode');
+      if (saved === 'Tamu' || saved === 'Viewer') return saved;
+    } catch {
+      // ignore
     }
-  }, [userRole, monitoringSubTab]);
-  const [staffPinModalState, setStaffPinModalState] = useState<{ isOpen: boolean; tab: 'staff' | 'audit' | 'online' }>({
+    return 'Viewer';
+  });
+  const userRole: UserRole = activeStaff ? activeStaff.role : guestMode;
+  const [roleAccessConfig, setRoleAccessConfig] = useState<RoleAccessConfig>(() =>
+    loadRoleAccessLocally()
+  );
+  const effectiveRolePermissions = useMemo<RoleViewPermissions>(
+    () => getEffectiveRolePermissions(userRole, roleAccessConfig),
+    [userRole, roleAccessConfig]
+  );
+  const [staffPinModalState, setStaffPinModalState] = useState<{
+    isOpen: boolean;
+    tab: 'staff' | 'audit' | 'online' | 'permissions';
+  }>({
     isOpen: false,
     tab: 'staff'
   });
@@ -438,7 +462,7 @@ export default function App() {
   const currentIdentityKey = activeStaff ? `stf_${activeStaff.id}` : `ses_${sessionId}`;
   const currentChatDisplayName = activeStaff
     ? activeStaff.name
-    : viewerNickname.trim() || 'Tamu (Viewer)';
+    : viewerNickname.trim() || (guestMode === 'Tamu' ? 'Tamu (Terbatas)' : 'Viewer (Hanya Lihat)');
 
   const isChatOpenRef = useRef<boolean>(isChatOpen);
   isChatOpenRef.current = isChatOpen;
@@ -507,7 +531,9 @@ export default function App() {
         seenChatIdsRef.current.add(m.id);
 
         const senderKey =
-          m.senderStaffId !== 'viewer' ? `stf_${m.senderStaffId}` : `ses_${m.senderSessionId}`;
+          m.senderStaffId !== 'viewer' && m.senderStaffId !== 'tamu'
+            ? `stf_${m.senderStaffId}`
+            : `ses_${m.senderSessionId}`;
         const isFromMe = senderKey === myIdKey || m.senderSessionId === mySessionId;
         if (isFromMe) return;
 
@@ -661,7 +687,7 @@ export default function App() {
       id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       roomId: payload.roomId,
       senderSessionId: sessionId,
-      senderStaffId: activeStaff?.id || 'viewer',
+      senderStaffId: activeStaff?.id || (guestMode === 'Tamu' ? 'tamu' : 'viewer'),
       senderName: currentChatDisplayName,
       senderRole: userRole,
       ...(payload.recipientKey ? { recipientKey: payload.recipientKey } : {}),
@@ -726,9 +752,11 @@ export default function App() {
       if (isFirestoreQuotaExceeded()) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
-      const staffId = activeStaff?.id || 'viewer';
-      const staffName = activeStaff ? activeStaff.name : viewerNickname.trim() || 'Tamu (Viewer)';
-      const role = activeStaff ? activeStaff.role : 'Viewer';
+      const staffId = activeStaff?.id || (guestMode === 'Tamu' ? 'tamu' : 'viewer');
+      const staffName = activeStaff
+        ? activeStaff.name
+        : viewerNickname.trim() || (guestMode === 'Tamu' ? 'Tamu (Terbatas)' : 'Viewer (Hanya Lihat)');
+      const role = activeStaff ? activeStaff.role : guestMode;
       const status: ActiveSessionPresence['status'] = activeEditingTarget ? 'editing' : 'online';
       const sig = `${staffId}|${staffName}|${role}|${status}|${effectivePresenceView}|${activeEditingTarget || ''}`;
       const now = Date.now();
@@ -775,6 +803,7 @@ export default function App() {
   }, [
     sessionId,
     activeStaff,
+    guestMode,
     viewerNickname,
     activeEditingTarget,
     effectivePresenceView,
@@ -947,6 +976,11 @@ export default function App() {
       setDelaySummaries(summaries);
     });
 
+    // 11. Real-time Role Access Permissions Config Listener
+    const unsubRoleAccess = subscribeToFirestoreRoleAccess((cfg) => {
+      setRoleAccessConfig(cfg);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -960,6 +994,7 @@ export default function App() {
       unsubApprovals();
       unsubColumns();
       unsubDelaySummaries();
+      unsubRoleAccess();
     };
   }, [activeYear]);
 
@@ -1024,12 +1059,45 @@ export default function App() {
     }
   }, [auditLogs]);
 
-  // Ensure appsScript view is strictly accessible only by Manager
+  // Enforce page/tab/chat access permissions based on role & Manager role-access configuration
   useEffect(() => {
     if (userRole !== 'Manager' && currentView === 'appsScript') {
       setCurrentView('monitoring');
+      return;
     }
-  }, [userRole, currentView]);
+
+    if (!effectiveRolePermissions.teamChat && isChatOpen) {
+      setIsChatOpen(false);
+    }
+
+    const isCurrentMonitoringAllowed =
+      currentView === 'monitoring' &&
+      ((monitoringSubTab === 'drawingProjects' && effectiveRolePermissions.monitoringSpk) ||
+        (monitoringSubTab === 'standartPartHandover' && effectiveRolePermissions.standartPart) ||
+        (monitoringSubTab === 'delayAnalysis' &&
+          effectiveRolePermissions.delayAnalysis &&
+          !isReadOnlyRole(userRole)));
+
+    const isCurrentAllowed =
+      isCurrentMonitoringAllowed ||
+      (currentView === 'barcodes' && effectiveRolePermissions.barcodes) ||
+      (currentView === 'kpi' && effectiveRolePermissions.kpiDashboard) ||
+      (currentView === 'appsScript' && userRole === 'Manager');
+
+    if (!isCurrentAllowed) {
+      if (effectiveRolePermissions.monitoringSpk) {
+        setCurrentView('monitoring');
+        setMonitoringSubTab('drawingProjects');
+      } else if (effectiveRolePermissions.standartPart) {
+        setCurrentView('monitoring');
+        setMonitoringSubTab('standartPartHandover');
+      } else if (effectiveRolePermissions.barcodes) {
+        setCurrentView('barcodes');
+      } else if (effectiveRolePermissions.kpiDashboard) {
+        setCurrentView('kpi');
+      }
+    }
+  }, [userRole, currentView, monitoringSubTab, effectiveRolePermissions, isChatOpen]);
 
   // Formatting timestamp & active staff actor helpers
   const formatNowTimestamp = (): string => {
@@ -1039,7 +1107,11 @@ export default function App() {
   };
 
   const getActorLabel = (): string =>
-    activeStaff ? `${activeStaff.name} (${activeStaff.role})` : 'Viewer (Read-Only)';
+    activeStaff
+      ? `${activeStaff.name} (${activeStaff.role})`
+      : guestMode === 'Tamu'
+      ? 'Tamu (Read-Only)'
+      : 'Viewer (Read-Only)';
 
   const appendAuditLog = (entry: {
     module: NonNullable<AuditLog['module']>;
@@ -1062,7 +1134,7 @@ export default function App() {
       user: entry.actorOverride || getActorLabel(),
       staffId: activeStaff?.id,
       staffName: activeStaff?.name,
-      staffRole: activeStaff?.role || 'Viewer',
+      staffRole: activeStaff?.role || guestMode,
       module: entry.module,
       actionType: entry.actionType,
       target: entry.target,
@@ -1086,10 +1158,50 @@ export default function App() {
     showToast(`Login berhasil sebagai ${staff.name} (${staff.role}). Setiap perubahan tercatat atas nama Anda.`, 'success');
   };
 
-  const handleLogoutToViewer = () => {
+  const handleLogoutToViewer = (targetGuestMode: 'Viewer' | 'Tamu' = 'Viewer') => {
     setActiveStaff(null);
+    setGuestMode(targetGuestMode);
+    try {
+      sessionStorage.setItem('eng_guest_role_mode', targetGuestMode);
+    } catch {
+      // ignore
+    }
     setSessionLoggedInAt(new Date().toISOString());
-    showToast('Akses dikunci ke mode Viewer (Read-Only).', 'info');
+    showToast(
+      targetGuestMode === 'Tamu'
+        ? 'Akses beralih ke mode Tamu (Read-Only Terbatas).'
+        : 'Akses dikunci ke mode Viewer (Read-Only).',
+      'info'
+    );
+  };
+
+  const handleSwitchGuestMode = (mode: 'Viewer' | 'Tamu') => {
+    handleLogoutToViewer(mode);
+  };
+
+  const handleSaveRoleAccessConfig = (nextConfig: RoleAccessConfig) => {
+    if (userRole !== 'Manager') {
+      showToast('Hanya Manager yang dapat mengatur hak akses tampilan per role!', 'error');
+      return;
+    }
+    const clean = normalizeRoleAccessConfig(nextConfig);
+    const actor = getActorLabel();
+    setRoleAccessConfig(clean);
+    saveRoleAccessToFirestore(clean, actor).catch((err) =>
+      console.warn('Firestore role access save error:', err)
+    );
+    appendAuditLog({
+      module: 'Staff & PIN',
+      actionType: 'update',
+      target: 'Hak Akses Role Tampilan',
+      activity: 'Manager memperbarui matriks hak akses tampilan per role (Tamu, Viewer, Staff)',
+      newValue: 'Konfigurasi hak akses role diperbarui'
+    });
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast('Mode Offline: Matriks hak akses role disimpan lokal & antrean sinkronisasi.', 'info');
+    } else {
+      showToast('Matriks hak akses role berhasil disimpan & disinkronkan!', 'success');
+    }
   };
 
   const handleAddStaffAccount = (name: string, role: Exclude<UserRole, 'Viewer'>, pin: string) => {
@@ -1277,8 +1389,8 @@ export default function App() {
 
   // Project CRUD operations (Synchronized with Google Firebase Firestore)
   const handleSaveProject = (formData: Partial<EngineeringProject>, isEdit: boolean) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer hanya bisa melihat dan tidak bisa mengedit data.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} hanya bisa melihat dan tidak bisa mengedit data.`, 'error');
       return;
     }
     const actor = getActorLabel();
@@ -1643,8 +1755,8 @@ export default function App() {
   };
 
   const handleUpdatePendingNotes = (spk: string, rawNotes: ProjectPendingNote[]) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah catatan pending.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah catatan pending.`, 'error');
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
@@ -1693,8 +1805,8 @@ export default function App() {
     keterangan?: string,
     delayRca?: DelaySpkRca
   ) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah analisa keterlambatan.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah analisa keterlambatan.`, 'error');
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
@@ -1746,8 +1858,8 @@ export default function App() {
   };
 
   const handleSaveDelaySummary = (scopeKey: string, summary: DelayExecutiveSummary) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah kesimpulan & action plan.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah kesimpulan & action plan.`, 'error');
       return;
     }
     const actor = getActorLabel();
@@ -1777,8 +1889,8 @@ export default function App() {
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah status checklist.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah status checklist.`, 'error');
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
@@ -1823,8 +1935,8 @@ export default function App() {
   };
 
   const handleChecklistDateChange = (spk: string, key: ChecklistKey, date: string) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah tanggal checklist.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah tanggal checklist.`, 'error');
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
@@ -1862,8 +1974,8 @@ export default function App() {
   };
 
   const handleCustomFieldChange = (spk: string, key: string, label: string, value: string | number) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah data kolom tabel.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah data kolom tabel.`, 'error');
       return;
     }
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
@@ -1989,8 +2101,8 @@ export default function App() {
   };
 
   const handleUploadSuccess = (spk: string, fileUrl: string, fileName: string) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengunggah file.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengunggah file.`, 'error');
       return;
     }
     const actor = getActorLabel();
@@ -2030,8 +2142,8 @@ export default function App() {
     val: number | null,
     keterangan: string
   ) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah nilai capaian KPI.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah nilai capaian KPI.`, 'error');
       return;
     }
     if (userRole === 'Supervisor') {
@@ -2083,11 +2195,11 @@ export default function App() {
   const handleUpdateReviewCost = (
     updater: ReviewCostItem[] | ((prev: ReviewCostItem[]) => ReviewCostItem[])
   ) => {
-    if (userRole === 'Viewer' || userRole === 'Supervisor') {
+    if (isReadOnlyRole(userRole) || userRole === 'Supervisor') {
       showToast(
         userRole === 'Supervisor'
           ? 'Perubahan Review Cost oleh Supervisor harus melalui Persetujuan Manager.'
-          : 'Akses Dibatasi: Role Viewer tidak dapat mengubah data Review Cost.',
+          : `Akses Dibatasi: Role ${userRole} tidak dapat mengubah data Review Cost.`,
         'error'
       );
       return;
@@ -2138,11 +2250,11 @@ export default function App() {
   const handleUpdateReviewError = (
     updater: ReviewErrorItem[] | ((prev: ReviewErrorItem[]) => ReviewErrorItem[])
   ) => {
-    if (userRole === 'Viewer' || userRole === 'Supervisor') {
+    if (isReadOnlyRole(userRole) || userRole === 'Supervisor') {
       showToast(
         userRole === 'Supervisor'
           ? 'Perubahan Review Error oleh Supervisor harus melalui Persetujuan Manager.'
-          : 'Akses Dibatasi: Role Viewer tidak dapat mengubah data Review Error.',
+          : `Akses Dibatasi: Role ${userRole} tidak dapat mengubah data Review Error.`,
         'error'
       );
       return;
@@ -2193,8 +2305,8 @@ export default function App() {
   const handleUpdateStandartPartList = (
     updater: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])
   ) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah Serah Terima Standart Part.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah Serah Terima Standart Part.`, 'error');
       return;
     }
     const prev = standartPartListRef.current;
@@ -2328,11 +2440,11 @@ export default function App() {
   const handleUpdateFeedback = (
     updater: DesignFeedbackItem[] | ((prev: DesignFeedbackItem[]) => DesignFeedbackItem[])
   ) => {
-    if (userRole === 'Viewer' || userRole === 'Supervisor') {
+    if (isReadOnlyRole(userRole) || userRole === 'Supervisor') {
       showToast(
         userRole === 'Supervisor'
           ? 'Perubahan Design Quality oleh Supervisor harus melalui Persetujuan Manager.'
-          : 'Akses Dibatasi: Role Viewer tidak dapat mengubah data feedback.',
+          : `Akses Dibatasi: Role ${userRole} tidak dapat mengubah data feedback.`,
         'error'
       );
       return;
@@ -2386,8 +2498,8 @@ export default function App() {
   };
 
   const handleUpdateProject = (updated: EngineeringProject) => {
-    if (userRole === 'Viewer') {
-      showToast('Akses Dibatasi: Role Viewer tidak dapat mengubah data proyek.', 'error');
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah data proyek.`, 'error');
       return;
     }
     if (userRole === 'Supervisor') {
@@ -2667,14 +2779,20 @@ export default function App() {
         activeStaff={activeStaff}
         staffAccounts={staffAccounts}
         onStaffLogin={handleStaffLogin}
-        onLogoutToViewer={handleLogoutToViewer}
+        onLogoutToViewer={() => handleLogoutToViewer('Viewer')}
+        onSwitchGuestMode={handleSwitchGuestMode}
+        rolePermissions={effectiveRolePermissions}
         logoUrl={logoUrl}
         onLogoChange={setLogoUrl}
         onOpenFirebaseModal={() => setIsFirebaseModalOpen(true)}
         onOpenVercelModal={() => setIsVercelModalOpen(true)}
         onOpenThemeModal={() => setIsThemeModalOpen(true)}
         onOpenStaffPinModal={(tab) => setStaffPinModalState({ isOpen: true, tab })}
-        onOpenChat={() => setIsChatOpen(true)}
+        onOpenChat={() => {
+          if (effectiveRolePermissions.teamChat) {
+            setIsChatOpen(true);
+          }
+        }}
         unreadChatCount={totalUnreadChatCount}
         onlineSessions={activeOnlineSessions}
         externalRolePickerOpen={mobileRolePickerOpen}
@@ -2687,6 +2805,7 @@ export default function App() {
           <MonitoringView
             projects={projects}
             userRole={userRole}
+            rolePermissions={effectiveRolePermissions}
             activeMonitoringTab={monitoringSubTab}
             onChangeMonitoringTab={setMonitoringSubTab}
             onAddClick={() => {
@@ -2739,6 +2858,7 @@ export default function App() {
             reviewCostList={reviewCostList}
             reviewErrorList={reviewErrorList}
             userRole={userRole}
+            rolePermissions={effectiveRolePermissions}
             initialLookupQuery={barcodeLookupQuery}
             onClearInitialLookup={() => setBarcodeLookupQuery(null)}
             initialSpkLookup={spkLookupQuery}
@@ -2767,6 +2887,7 @@ export default function App() {
             onUpdateActual={handleUpdateActual}
             onBackToMonitoring={() => setCurrentView('monitoring')}
             userRole={userRole}
+            rolePermissions={effectiveRolePermissions}
             projects={projects}
             onUpdateProject={handleUpdateProject}
             reviewCostList={reviewCostList}
@@ -2868,6 +2989,7 @@ export default function App() {
         existingProjects={projects}
         onSwitchToEdit={(proj) => setEditingProject(proj)}
         userRole={userRole}
+        rolePermissions={effectiveRolePermissions}
         columns={monitoringColumns}
       />
 
@@ -2892,7 +3014,7 @@ export default function App() {
       />
 
       {/* Blinking Incoming Chat Floating Alert Banner */}
-      {!isChatOpen && totalUnreadChatCount > 0 && latestUnreadChat && !isChatBannerDismissed && (
+      {effectiveRolePermissions.teamChat && !isChatOpen && totalUnreadChatCount > 0 && latestUnreadChat && !isChatBannerDismissed && (
         <div className="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-5 md:bottom-5 z-[160] sm:w-[340px] animate-in fade-in slide-in-from-bottom-3 duration-200">
           <div
             role="button"
@@ -3002,39 +3124,59 @@ export default function App() {
         onUpdateStaffRole={handleUpdateStaffRole}
         onToggleStaffActive={handleToggleStaffActive}
         onDeleteStaff={handleDeleteStaffAccount}
+        roleAccessConfig={roleAccessConfig}
+        onSaveRoleAccessConfig={handleSaveRoleAccessConfig}
         showToast={showToast}
       />
 
       {/* Real-Time Online Team Chat Drawer */}
-      <TeamChatPanel
-        isOpen={isChatOpen}
-        onClose={() => setIsChatOpen(false)}
-        messages={visibleChatMessages}
-        onlineSessions={activeOnlineSessions}
-        currentSessionId={sessionId}
-        currentIdentityKey={currentIdentityKey}
-        currentDisplayName={currentChatDisplayName}
-        currentRole={userRole}
-        viewerNickname={viewerNickname}
-        onChangeViewerNickname={handleChangeViewerNickname}
-        projects={projects}
-        activeRoomId={activeChatRoomId}
-        onSelectRoom={setActiveChatRoomId}
-        onSendMessage={handleSendChatMessage}
-        onDeleteMessage={handleDeleteChatMessage}
-        onJumpToSpk={(spk) => {
-          setSpkLookupQuery(spk);
-          setCurrentView('barcodes');
-          setIsChatOpen(false);
-        }}
-        unreadByRoom={unreadByRoom}
-      />
+      {effectiveRolePermissions.teamChat && (
+        <TeamChatPanel
+          isOpen={isChatOpen}
+          onClose={() => setIsChatOpen(false)}
+          messages={visibleChatMessages}
+          onlineSessions={activeOnlineSessions}
+          currentSessionId={sessionId}
+          currentIdentityKey={currentIdentityKey}
+          currentDisplayName={currentChatDisplayName}
+          currentRole={userRole}
+          viewerNickname={viewerNickname}
+          onChangeViewerNickname={handleChangeViewerNickname}
+          projects={projects}
+          activeRoomId={activeChatRoomId}
+          onSelectRoom={setActiveChatRoomId}
+          onSendMessage={handleSendChatMessage}
+          onDeleteMessage={handleDeleteChatMessage}
+          onJumpToSpk={(spk) => {
+            if (effectiveRolePermissions.barcodes) {
+              setSpkLookupQuery(spk);
+              setCurrentView('barcodes');
+              setIsChatOpen(false);
+              return;
+            }
+            if (effectiveRolePermissions.monitoringSpk) {
+              const matched = projectsRef.current.find((p) => p.SPK === spk);
+              setCurrentView('monitoring');
+              setMonitoringSubTab('drawingProjects');
+              setIsChatOpen(false);
+              if (matched) {
+                setEditingProject(matched);
+                setIsDataModalOpen(true);
+              }
+              return;
+            }
+            showToast('Akses ke halaman SPK sedang dibatasi untuk role Anda.', 'info');
+          }}
+          unreadByRoom={unreadByRoom}
+        />
+      )}
 
       {/* Mobile Bottom Navigation Bar */}
       <MobileBottomNav
         currentView={currentView}
         monitoringSubTab={monitoringSubTab}
         userRole={userRole}
+        rolePermissions={effectiveRolePermissions}
         activeStaffName={activeStaff?.name}
         pendingApprovalCount={approvalRequests.filter((r) => r.status === 'pending').length}
         onSelectMonitoring={() => {

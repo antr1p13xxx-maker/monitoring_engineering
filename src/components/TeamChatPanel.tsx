@@ -14,7 +14,9 @@ import {
   Lock,
   Sparkles,
   UserCheck,
-  Clock
+  Clock,
+  Search,
+  ExternalLink
 } from 'lucide-react';
 import {
   ActiveSessionPresence,
@@ -23,6 +25,7 @@ import {
   UserRole
 } from '../types/engineering';
 import { TEAM_CHAT_RETENTION_DAYS } from '../firebase/firestoreService';
+import { isGuestRole } from '../utils/roleAccess';
 
 interface TeamChatPanelProps {
   isOpen: boolean;
@@ -52,7 +55,7 @@ interface TeamChatPanelProps {
 }
 
 export function getPresenceIdentityKey(session: Pick<ActiveSessionPresence, 'sessionId' | 'staffId'>): string {
-  return session.staffId && session.staffId !== 'viewer'
+  return session.staffId && session.staffId !== 'viewer' && session.staffId !== 'tamu'
     ? `stf_${session.staffId}`
     : `ses_${session.sessionId}`;
 }
@@ -67,7 +70,8 @@ const ROLE_BADGE_STYLES: Record<UserRole, string> = {
   Lead: 'bg-blue-500/20 text-blue-200 border-blue-400/40',
   Designer: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
   Drafter: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
-  Viewer: 'bg-slate-600/40 text-slate-300 border-slate-500/40'
+  Viewer: 'bg-slate-600/40 text-slate-300 border-slate-500/40',
+  Tamu: 'bg-teal-500/20 text-teal-200 border-teal-400/40'
 };
 
 const ROLE_LIGHT_BADGE: Record<UserRole, string> = {
@@ -76,7 +80,8 @@ const ROLE_LIGHT_BADGE: Record<UserRole, string> = {
   Lead: 'bg-blue-100 text-blue-800 border-blue-200',
   Designer: 'bg-amber-100 text-amber-800 border-amber-200',
   Drafter: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  Viewer: 'bg-slate-200 text-slate-700 border-slate-300'
+  Viewer: 'bg-slate-200 text-slate-700 border-slate-300',
+  Tamu: 'bg-teal-50 text-teal-800 border-teal-200'
 };
 
 const VIEW_LABELS: Record<ActiveSessionPresence['currentView'], string> = {
@@ -128,6 +133,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
 }) => {
   const [draftText, setDraftText] = useState('');
   const [selectedSpk, setSelectedSpk] = useState('');
+  const [spkSearchQuery, setSpkSearchQuery] = useState('');
   const [showSpkPicker, setShowSpkPicker] = useState(false);
   const [replyTarget, setReplyTarget] = useState<TeamChatMessage | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -170,9 +176,9 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
     return Array.from(map.values()).sort((a, b) => {
       if (a.isSelf !== b.isSelf) return a.isSelf ? 1 : -1;
       if (a.session.status !== b.session.status) return a.session.status === 'editing' ? -1 : 1;
-      const aViewer = a.session.role === 'Viewer' ? 1 : 0;
-      const bViewer = b.session.role === 'Viewer' ? 1 : 0;
-      if (aViewer !== bViewer) return aViewer - bViewer;
+      const aGuest = isGuestRole(a.session.role) ? 1 : 0;
+      const bGuest = isGuestRole(b.session.role) ? 1 : 0;
+      if (aGuest !== bGuest) return aGuest - bGuest;
       return a.session.staffName.localeCompare(b.session.staffName);
     });
   }, [onlineSessions, currentIdentityKey, currentSessionId]);
@@ -201,7 +207,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
     const sampleMsg = messages.find((m) => m.roomId === activeRoomId);
     if (sampleMsg) {
       const senderKey =
-        sampleMsg.senderStaffId !== 'viewer'
+        sampleMsg.senderStaffId !== 'viewer' && sampleMsg.senderStaffId !== 'tamu'
           ? `stf_${sampleMsg.senderStaffId}`
           : `ses_${sampleMsg.senderSessionId}`;
       const isMeSender = senderKey === currentIdentityKey;
@@ -223,6 +229,30 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
     () => messages.filter((m) => m.roomId === activeRoomId),
     [messages, activeRoomId]
   );
+
+  const selectedSpkProject = useMemo(
+    () => (selectedSpk ? projects.find((p) => p.SPK === selectedSpk) || null : null),
+    [projects, selectedSpk]
+  );
+
+  const filteredSpkProjects = useMemo(() => {
+    const q = spkSearchQuery.trim().toLowerCase();
+    const sorted = [...projects].sort((a, b) => {
+      const rank = (status?: string) =>
+        status === 'In Progress' || status === 'Revisi' ? 0 : status === 'Selesai' ? 1 : 2;
+      const diff = rank(a.Status) - rank(b.Status);
+      if (diff !== 0) return diff;
+      return (a.SPK || '').localeCompare(b.SPK || '');
+    });
+    if (!q) return sorted;
+    return sorted.filter(
+      (p) =>
+        (p.SPK || '').toLowerCase().includes(q) ||
+        (p['Nama Project'] || '').toLowerCase().includes(q) ||
+        (p.Customer || '').toLowerCase().includes(q) ||
+        (p.PIC || '').toLowerCase().includes(q)
+    );
+  }, [projects, spkSearchQuery]);
 
   // Scroll to bottom when panel opens, room changes, or messages arrive
   useEffect(() => {
@@ -253,6 +283,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
       setDraftText('');
       setReplyTarget(null);
       setSelectedSpk('');
+      setSpkSearchQuery('');
       setShowSpkPicker(false);
     } finally {
       setIsSending(false);
@@ -324,8 +355,8 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             </button>
           </div>
 
-          {/* Optional Viewer Display Name Setter */}
-          {currentRole === 'Viewer' && (
+          {/* Optional Guest Display Name Setter */}
+          {isGuestRole(currentRole) && (
             <div className="mt-2.5 pt-2.5 border-t border-white/10">
               {isEditingViewerName ? (
                 <form onSubmit={handleSaveViewerNickname} className="flex items-center gap-1.5">
@@ -585,7 +616,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
           ) : (
             roomMessages.map((msg, idx) => {
               const senderKey =
-                msg.senderStaffId !== 'viewer'
+                msg.senderStaffId !== 'viewer' && msg.senderStaffId !== 'tamu'
                   ? `stf_${msg.senderStaffId}`
                   : `ses_${msg.senderSessionId}`;
               const isMine =
@@ -658,17 +689,84 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onJumpToSpk && onJumpToSpk(msg.relatedSpk!)}
-                            className={`mb-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                            className={`mb-2 w-full text-left px-2.5 py-2 rounded-xl border transition flex items-start justify-between gap-2 ${
                               isMine
-                                ? 'bg-white/15 hover:bg-white/25 text-cyan-100 border-white/25'
-                                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-200'
+                                ? 'bg-white/15 hover:bg-white/25 text-white border-white/25'
+                                : 'bg-indigo-50/90 hover:bg-indigo-100 text-slate-800 border-indigo-200'
                             }`}
                           >
-                            <FolderKanban className="w-3 h-3 shrink-0" />
-                            <span>
-                              {msg.relatedSpk}
-                              {linkedProj ? ` • ${linkedProj['Nama Project']}` : ''}
-                            </span>
+                            <div className="flex items-start gap-2 min-w-0">
+                              <FolderKanban
+                                className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                                  isMine ? 'text-cyan-200' : 'text-indigo-600'
+                                }`}
+                              />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`text-[11px] font-black tabular-nums ${
+                                      isMine ? 'text-cyan-100' : 'text-indigo-900'
+                                    }`}
+                                  >
+                                    {msg.relatedSpk}
+                                  </span>
+                                  {linkedProj?.Status && (
+                                    <span
+                                      className={`px-1.5 py-0.2 rounded text-[9px] font-extrabold border ${
+                                        isMine
+                                          ? 'bg-white/15 text-white border-white/25'
+                                          : linkedProj.Status === 'Selesai'
+                                          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                          : linkedProj.Status === 'Revisi'
+                                          ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                          : linkedProj.Status === 'Batal'
+                                          ? 'bg-rose-100 text-rose-800 border-rose-200'
+                                          : 'bg-blue-100 text-blue-800 border-blue-200'
+                                      }`}
+                                    >
+                                      {linkedProj.Status}
+                                    </span>
+                                  )}
+                                </div>
+                                {linkedProj ? (
+                                  <>
+                                    <p
+                                      className={`text-[11px] font-bold truncate mt-0.5 ${
+                                        isMine ? 'text-white' : 'text-slate-900'
+                                      }`}
+                                    >
+                                      {linkedProj['Nama Project']}
+                                    </p>
+                                    <p
+                                      className={`text-[10px] truncate ${
+                                        isMine ? 'text-indigo-100/85' : 'text-slate-500'
+                                      }`}
+                                    >
+                                      {linkedProj.Customer}
+                                      {linkedProj.PIC ? ` • PIC: ${linkedProj.PIC}` : ''}
+                                    </p>
+                                  </>
+                                ) : (
+                                  <p
+                                    className={`text-[10px] ${
+                                      isMine ? 'text-indigo-100/80' : 'text-slate-500'
+                                    }`}
+                                  >
+                                    Proyek SPK tertaut
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            {onJumpToSpk && (
+                              <span
+                                className={`inline-flex items-center gap-0.5 text-[9px] font-extrabold shrink-0 mt-0.5 ${
+                                  isMine ? 'text-cyan-200' : 'text-indigo-600'
+                                }`}
+                              >
+                                <span>Buka</span>
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </span>
+                            )}
                           </button>
                         )}
 
@@ -729,45 +827,153 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             </div>
           )}
 
-          {/* Optional SPK Link Picker */}
+          {/* Searchable SPK Link Picker Drawer */}
           {showSpkPicker && (
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2">
-              <FolderKanban className="w-4 h-4 text-indigo-600 shrink-0" />
-              <select
-                value={selectedSpk}
-                onChange={(e) => setSelectedSpk(e.target.value)}
-                className="flex-1 bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
-              >
-                <option value="">-- Tanpa tautan SPK proyek --</option>
-                {projects.map((p) => (
-                  <option key={p.SPK} value={p.SPK}>
-                    {p.SPK} — {p['Nama Project']} ({p.Customer})
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedSpk('');
-                  setShowSpkPicker(false);
-                }}
-                className="p-1 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+            <div className="bg-slate-50 border border-indigo-200 rounded-xl p-2.5 space-y-2 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-900">
+                  <FolderKanban className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <span>Pilih SPK Proyek untuk Disertakan</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {selectedSpk && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSpk('');
+                        setShowSpkPicker(false);
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold"
+                    >
+                      Tanpa SPK
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowSpkPicker(false)}
+                    aria-label="Tutup pemilih SPK"
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={spkSearchQuery}
+                  onChange={(e) => setSpkSearchQuery(e.target.value)}
+                  placeholder="Cari nomor SPK, nama project, customer, atau PIC..."
+                  className="w-full bg-white border border-slate-300 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {spkSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSpkSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
+                {filteredSpkProjects.length === 0 ? (
+                  <div className="py-4 text-center text-[11px] text-slate-500">
+                    Tidak ada SPK yang cocok dengan pencarian Anda.
+                  </div>
+                ) : (
+                  filteredSpkProjects.slice(0, 40).map((p) => {
+                    const isPicked = selectedSpk === p.SPK;
+                    return (
+                      <button
+                        key={p.SPK}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSpk(p.SPK);
+                          setShowSpkPicker(false);
+                          textareaRef.current?.focus();
+                        }}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg border transition flex items-start justify-between gap-2 ${
+                          isPicked
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'bg-white hover:bg-indigo-50/70 text-slate-800 border-slate-200'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[11px] font-black tabular-nums ${
+                                isPicked ? 'text-cyan-200' : 'text-indigo-700'
+                              }`}
+                            >
+                              {p.SPK}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                                isPicked
+                                  ? 'bg-white/15 text-white border-white/30'
+                                  : p.Status === 'Selesai'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : p.Status === 'Revisi'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : p.Status === 'Batal'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }`}
+                            >
+                              {p.Status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-bold truncate mt-0.5">{p['Nama Project']}</p>
+                          <p
+                            className={`text-[10px] truncate ${
+                              isPicked ? 'text-indigo-100' : 'text-slate-500'
+                            }`}
+                          >
+                            {p.Customer}
+                            {p.PIC ? ` • PIC: ${p.PIC}` : ''}
+                          </p>
+                        </div>
+                        {isPicked && <Check className="w-4 h-4 text-white shrink-0 mt-0.5" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 
-          {selectedSpk && !showSpkPicker && (
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-bold">
-              <span className="truncate flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                Tautan Proyek: {selectedSpk}
-              </span>
+          {/* Selected SPK Preview Card above composer */}
+          {selectedSpkProject && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+              <div className="flex items-start gap-2 min-w-0">
+                <UserCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-black text-emerald-900 tabular-nums">
+                      {selectedSpkProject.SPK}
+                    </span>
+                    <span className="px-1.5 py-0.2 rounded bg-white text-emerald-800 border border-emerald-200 text-[9px] font-bold">
+                      {selectedSpkProject.Status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-800 truncate">
+                    {selectedSpkProject['Nama Project']}
+                  </p>
+                  <p className="text-[10px] text-slate-600 truncate">
+                    {selectedSpkProject.Customer}
+                    {selectedSpkProject.PIC ? ` • PIC: ${selectedSpkProject.PIC}` : ''}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setSelectedSpk('')}
-                className="text-emerald-700 hover:text-emerald-950"
+                title="Lepas tautan SPK"
+                className="p-1 rounded-lg text-emerald-700 hover:text-rose-700 hover:bg-emerald-100 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -779,13 +985,16 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               type="button"
               onClick={() => setShowSpkPicker((v) => !v)}
               title="Tautkan SPK Proyek ke pesan"
-              className={`min-w-[40px] min-h-[42px] rounded-xl border flex items-center justify-center transition shrink-0 ${
+              className={`min-h-[42px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-[11px] font-extrabold whitespace-nowrap transition shrink-0 ${
                 showSpkPicker || selectedSpk
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
               }`}
             >
-              <FolderKanban className="w-4 h-4" />
+              <FolderKanban className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">
+                {selectedSpk ? selectedSpk : 'Tautkan SPK'}
+              </span>
             </button>
 
             <textarea

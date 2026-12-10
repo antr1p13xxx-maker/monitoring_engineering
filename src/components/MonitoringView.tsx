@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions } from '../types/engineering';
+import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   DEFAULT_MONITORING_COLUMNS,
@@ -143,6 +144,7 @@ interface MonitoringViewProps {
     options?: { applyNewChecklistKeysToExisting?: string[] }
   ) => void;
   onCustomFieldChange?: (spk: string, key: string, label: string, value: string | number) => void;
+  rolePermissions?: RoleViewPermissions;
 }
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
@@ -173,7 +175,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onRejectRequest,
   columns,
   onSaveColumns,
-  onCustomFieldChange
+  onCustomFieldChange,
+  rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
   // Dynamic Table Column Configuration
   const effectiveColumns = useMemo(
@@ -181,8 +184,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     [columns]
   );
   const visibleColumns = useMemo(
-    () => effectiveColumns.filter((c) => c.visible),
-    [effectiveColumns]
+    () =>
+      effectiveColumns.filter(
+        (c) => c.visible && (rolePermissions.cadDriveLink || c.key !== '__cad__')
+      ),
+    [effectiveColumns, rolePermissions.cadDriveLink]
   );
   const activeChecklistColumns = useMemo(
     () => getActiveChecklistColumns(effectiveColumns),
@@ -222,12 +228,38 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     [projects]
   );
 
+  const isReadOnly = isReadOnlyRole(userRole);
+
   useEffect(() => {
-    if (userRole === 'Viewer' && activeMonitoringTab === 'delayAnalysis') {
-      setInternalMonitoringTab('drawingProjects');
-      if (onChangeMonitoringTab) onChangeMonitoringTab('drawingProjects');
+    const canDelayTab = rolePermissions.delayAnalysis && !isReadOnly;
+    const isTabAllowed =
+      (activeMonitoringTab === 'drawingProjects' && rolePermissions.monitoringSpk) ||
+      (activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart) ||
+      (activeMonitoringTab === 'delayAnalysis' && canDelayTab);
+
+    if (!isTabAllowed) {
+      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' =
+        rolePermissions.monitoringSpk
+          ? 'drawingProjects'
+          : rolePermissions.standartPart
+          ? 'standartPartHandover'
+          : canDelayTab
+          ? 'delayAnalysis'
+          : 'drawingProjects';
+      if (fallback !== activeMonitoringTab) {
+        setInternalMonitoringTab(fallback);
+        if (onChangeMonitoringTab) onChangeMonitoringTab(fallback);
+      }
     }
-  }, [userRole, activeMonitoringTab, onChangeMonitoringTab]);
+  }, [
+    userRole,
+    isReadOnly,
+    activeMonitoringTab,
+    onChangeMonitoringTab,
+    rolePermissions.monitoringSpk,
+    rolePermissions.standartPart,
+    rolePermissions.delayAnalysis
+  ]);
 
   // Mobile display & filter states
   const [mobileDisplayMode, setMobileDisplayMode] = useState<'cards' | 'table'>('cards');
@@ -337,8 +369,6 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [chart1Dim, setChart1Dim] = useState<'2D' | '3D'>('2D');
   const [chart2Dim, setChart2Dim] = useState<'2D' | '3D'>('2D');
   const [chart3Dim, setChart3Dim] = useState<'2D' | '3D'>('2D');
-
-  const isReadOnly = userRole === 'Viewer';
 
   // Helper for Quarter / Month expansion
   const getMonthsForFilter = (val: string): string[] | null => {
@@ -949,7 +979,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       if (chartInstancesRef.current.c2) chartInstancesRef.current.c2.destroy();
       if (chartInstancesRef.current.c3) chartInstancesRef.current.c3.destroy();
     };
-  }, [filteredProjects, filterMonth, filterYear]);
+  }, [filteredProjects, filterMonth, filterYear, rolePermissions.monitoringCharts, activeMonitoringTab]);
 
   // Export to PDF
   const handleExportPDF = () => {
@@ -1037,43 +1067,47 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       {/* Sub-Navigation Tabs: Monitoring Drawing vs Serah Terima Standart Part vs Analisa Keterlambatan */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-white/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl shadow-sm border border-indigo-100">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setActiveMonitoringTab('drawingProjects')}
-            className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
-              activeMonitoringTab === 'drawingProjects'
-                ? 'theme-tab-active'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-indigo-50/70'
-            }`}
-          >
-            <FolderOpen className="w-4 h-4 shrink-0" />
-            <span className="truncate">Monitoring SPK</span>
-            <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
-              activeMonitoringTab === 'drawingProjects' ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700 font-semibold'
-            }`}>
-              {projects.length}
-            </span>
-          </button>
+          {rolePermissions.monitoringSpk && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('drawingProjects')}
+              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'drawingProjects'
+                  ? 'theme-tab-active'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-indigo-50/70'
+              }`}
+            >
+              <FolderOpen className="w-4 h-4 shrink-0" />
+              <span className="truncate">Monitoring SPK</span>
+              <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'drawingProjects' ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700 font-semibold'
+              }`}>
+                {projects.length}
+              </span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setActiveMonitoringTab('standartPartHandover')}
-            className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
-              activeMonitoringTab === 'standartPartHandover'
-                ? 'bg-gradient-to-r from-rose-500 via-pink-600 to-amber-500 text-white shadow-lg shadow-rose-500/25'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-rose-50/70'
-            }`}
-          >
-            <Layers className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'standartPartHandover' ? 'text-white' : 'text-rose-600'}`} />
-            <span className="truncate">Standart Part</span>
-            <span className={`hidden sm:inline text-[10px] px-2 py-0.5 rounded-lg font-mono ${
-              activeMonitoringTab === 'standartPartHandover' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 font-semibold'
-            }`}>
-              KMIL/FM-ENG/01-004
-            </span>
-          </button>
+          {rolePermissions.standartPart && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('standartPartHandover')}
+              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'standartPartHandover'
+                  ? 'bg-gradient-to-r from-rose-500 via-pink-600 to-amber-500 text-white shadow-lg shadow-rose-500/25'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-rose-50/70'
+              }`}
+            >
+              <Layers className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'standartPartHandover' ? 'text-white' : 'text-rose-600'}`} />
+              <span className="truncate">Standart Part</span>
+              <span className={`hidden sm:inline text-[10px] px-2 py-0.5 rounded-lg font-mono ${
+                activeMonitoringTab === 'standartPartHandover' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 font-semibold'
+              }`}>
+                KMIL/FM-ENG/01-004
+              </span>
+            </button>
+          )}
 
-          {userRole !== 'Viewer' && (
+          {rolePermissions.delayAnalysis && !isReadOnly && (
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('delayAnalysis')}
@@ -1106,7 +1140,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       </div>
 
       {/* Render Active View */}
-      {activeMonitoringTab === 'standartPartHandover' ? (
+      {activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart ? (
         <StandartPartHandoverView
           handoverList={standartPartList}
           onUpdateHandoverList={onUpdateStandartPartList}
@@ -1114,8 +1148,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           userRole={userRole}
           showToast={showToast}
           onEditingActivityChange={onEditingActivityChange}
+          rolePermissions={rolePermissions}
         />
-      ) : activeMonitoringTab === 'delayAnalysis' && userRole !== 'Viewer' ? (
+      ) : activeMonitoringTab === 'delayAnalysis' && rolePermissions.delayAnalysis && !isReadOnly ? (
         <DelayAnalysisView
           allProjects={projects}
           periodProjects={filteredProjects}
@@ -1126,6 +1161,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onUpdateDelayCause={onUpdateDelayCause}
           delaySummaries={delaySummaries}
           onSaveDelaySummary={onSaveDelaySummary}
+          rolePermissions={rolePermissions}
         />
       ) : (
         <>
@@ -1238,17 +1274,19 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         </div>
       </div>
 
-      {/* AI Insight & Rekomendasi Section (Hidden for Viewer, Manager Exclusive) */}
-      {userRole !== 'Viewer' && (
+      {/* AI Insight & Rekomendasi Section */}
+      {rolePermissions.aiInsights && !isReadOnly && (
         <AIInsightsSection
           userRole={userRole}
           contextType="monitoring"
           period={`${filterMonth === 'ALL' ? 'Semua Bulan (Januari - Desember)' : filterMonth} ${filterYear ? `Tahun ${filterYear}` : ''}`}
           dataSummary={monitoringSummary}
+          hasPermission={rolePermissions.aiInsights}
         />
       )}
 
       {/* Analytics & Performance Charts Accordion/Section */}
+      {rolePermissions.monitoringCharts && (
       <div className="bg-white/95 rounded-2xl shadow-sm border border-indigo-100 p-3.5 sm:p-5 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-100 gap-3">
           <div className="flex items-center space-x-2.5 sm:space-x-3">
@@ -1536,8 +1574,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* Viewer Read-Only Notice Banner */}
+      {/* Viewer / Tamu Read-Only Notice Banner */}
       {isReadOnly && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-amber-900 shadow-sm">
           <div className="flex items-center space-x-3">
@@ -1545,14 +1584,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold">Akses Role: Viewer (Mode Hanya Melihat)</p>
+              <p className="text-xs font-bold">
+                {userRole === 'Tamu'
+                  ? 'Akses Role: Tamu (Mode Read-Only Terbatas)'
+                  : 'Akses Role: Viewer (Mode Hanya Melihat)'}
+              </p>
               <p className="text-[11px] text-amber-700">
-                Anda memiliki akses penuh untuk melihat tabel monitoring, 3 grafik vertikal, 3D CAD viewer, serta ekspor PDF dan Excel. Hak akses menambah, mengedit, checklist, atau menghapus data terkunci. Untuk mengedit, pilih Nama Akun Staff Anda dan masukkan PIN pribadi pada menu header.
+                {userRole === 'Tamu'
+                  ? 'Anda masuk dengan akses Tamu sesuai konfigurasi tampilan yang diatur oleh Manager. Hak akses menambah, mengedit, checklist, atau menghapus data terkunci. Untuk mengedit, pilih Nama Akun Staff Anda dan masukkan PIN pribadi pada menu header.'
+                  : 'Tampilan mengikuti izin akses yang diatur oleh Manager. Hak akses menambah, mengedit, checklist, atau menghapus data terkunci. Untuk mengedit, pilih Nama Akun Staff Anda dan masukkan PIN pribadi pada menu header.'}
               </p>
             </div>
           </div>
           <span className="shrink-0 px-3 py-1 text-[11px] font-bold bg-amber-200/80 text-amber-900 rounded-xl border border-amber-300">
-            Read-Only Aktif
+            {userRole === 'Tamu' ? 'Mode Tamu Aktif' : 'Read-Only Aktif'}
           </span>
         </div>
       )}
@@ -1580,39 +1625,47 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <span className="truncate">Sinkron Cloud</span>
             </button>
 
-            <button
-              onClick={() => onOpenCadViewer('SPK-DEMO', 'Default Machine Assembly', 'Engineering General')}
-              className="min-h-[42px] bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-violet-500/20 transition flex items-center justify-center space-x-1.5"
-            >
-              <Box className="w-4 h-4 shrink-0" />
-              <span className="truncate">3D CAD Viewer</span>
-            </button>
+            {rolePermissions.cadDriveLink && (
+              <button
+                onClick={() => onOpenCadViewer('SPK-DEMO', 'Default Machine Assembly', 'Engineering General')}
+                className="min-h-[42px] bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-violet-500/20 transition flex items-center justify-center space-x-1.5"
+              >
+                <Box className="w-4 h-4 shrink-0" />
+                <span className="truncate">3D CAD Viewer</span>
+              </button>
+            )}
 
-            <button
-              onClick={handleExportPDF}
-              className="min-h-[42px] bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
-            >
-              <FileDown className="w-4 h-4 shrink-0" />
-              <span className="truncate">Cetak PDF</span>
-            </button>
+            {rolePermissions.exportData && (
+              <>
+                <button
+                  onClick={handleExportPDF}
+                  className="min-h-[42px] bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
+                >
+                  <FileDown className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Cetak PDF</span>
+                </button>
 
-            <button
-              onClick={handleExportExcel}
-              className="min-h-[42px] bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
-            >
-              <FileSpreadsheet className="w-4 h-4 shrink-0" />
-              <span className="truncate">Ekspor Excel</span>
-            </button>
+                <button
+                  onClick={handleExportExcel}
+                  className="min-h-[42px] bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
+                >
+                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Ekspor Excel</span>
+                </button>
+              </>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveMonitoringTab('standartPartHandover')}
-              className="min-h-[42px] bg-gradient-to-r from-[#8B2635] via-rose-700 to-pink-600 hover:from-[#721f2b] hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md shadow-rose-900/20 transition flex items-center justify-center space-x-1.5"
-              title="Buka Form Serah Terima Standart Part (KMIL/FM-ENG/01-004)"
-            >
-              <Layers className="w-4 h-4 text-amber-200 shrink-0" />
-              <span className="truncate">Standart Part</span>
-            </button>
+            {rolePermissions.standartPart && (
+              <button
+                type="button"
+                onClick={() => setActiveMonitoringTab('standartPartHandover')}
+                className="min-h-[42px] bg-gradient-to-r from-[#8B2635] via-rose-700 to-pink-600 hover:from-[#721f2b] hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md shadow-rose-900/20 transition flex items-center justify-center space-x-1.5"
+                title="Buka Form Serah Terima Standart Part (KMIL/FM-ENG/01-004)"
+              >
+                <Layers className="w-4 h-4 text-amber-200 shrink-0" />
+                <span className="truncate">Standart Part</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1959,7 +2012,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         )}
 
         {/* Cross-Month Follow-Up Reminder Banner for Projects with Open Pending Notes */}
-        {projectsWithOpenPendingNotes.length > 0 && (
+        {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
           <div className="pt-2.5 border-t border-slate-100">
             <div className="flex flex-wrap items-center gap-2 text-amber-950 bg-amber-50/85 border border-amber-200 rounded-xl px-3 py-2 text-xs">
               <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
@@ -2470,7 +2523,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       </p>
                     )}
 
-                    {(allPendingNotes.length > 0 || !isReadOnly) && (
+                    {rolePermissions.pendingNotes && (allPendingNotes.length > 0 || !isReadOnly) && (
                       <div className="rounded-xl border border-amber-200/90 bg-amber-50/55 px-3 py-2 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-bold text-amber-950 inline-flex items-center gap-1.5">
@@ -2627,29 +2680,33 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                     {/* Touch Action Dock */}
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenCadViewer(item.SPK, item['Nama Project'], item.Customer)}
-                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5"
-                      >
-                        <Box className="w-4 h-4" />
-                        <span>3D CAD</span>
-                      </button>
+                      {rolePermissions.cadDriveLink && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenCadViewer(item.SPK, item['Nama Project'], item.Customer)}
+                            className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <Box className="w-4 h-4" />
+                            <span>3D CAD</span>
+                          </button>
 
-                      {driveUrl && (
-                        <a
-                          href={driveUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={`flex-1 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                            isPdfDoc
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          }`}
-                        >
-                          {isPdfDoc ? <FileText className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
-                          <span>{isPdfDoc ? 'PDF' : 'Drive'}</span>
-                        </a>
+                          {driveUrl && (
+                            <a
+                              href={driveUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`flex-1 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
+                                isPdfDoc
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {isPdfDoc ? <FileText className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
+                              <span>{isPdfDoc ? 'PDF' : 'Drive'}</span>
+                            </a>
+                          )}
+                        </>
                       )}
 
                       {!isReadOnly && (
@@ -3353,7 +3410,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 <div className="truncate">
                                   <HighlightedText text={item.keterangan} fallback="-" query={searchQuery} />
                                 </div>
-                                {openPendingNotes.length > 0 && (
+                                {rolePermissions.pendingNotes && openPendingNotes.length > 0 && (
                                   <button
                                     type="button"
                                     onClick={() => openPendingNotesModal(item)}
@@ -3363,7 +3420,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     Pending ({openPendingNotes.length}): {openPendingNotes[0].category} · {openPendingNotes[0].note}
                                   </button>
                                 )}
-                                {openPendingNotes.length === 0 && allPendingNotes.length > 0 && (
+                                {rolePermissions.pendingNotes && openPendingNotes.length === 0 && allPendingNotes.length > 0 && (
                                   <button
                                     type="button"
                                     onClick={() => openPendingNotesModal(item)}
@@ -3387,22 +3444,24 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               <td key={col.id} className="p-3 sticky-col-action text-center space-x-1">
                                 {!isReadOnly ? (
                                   <div className="inline-flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => openPendingNotesModal(item)}
-                                      className={`p-1.5 rounded-lg shadow text-xs transition relative ${
-                                        openPendingNotes.length > 0
-                                          ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                                          : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
-                                      }`}
-                                      title={
-                                        openPendingNotes.length > 0
-                                          ? `Kelola ${openPendingNotes.length} Catatan Pending`
-                                          : 'Catatan Pending / Tindak Lanjut'
-                                      }
-                                    >
-                                      <ClipboardList className="w-3.5 h-3.5" />
-                                    </button>
+                                    {rolePermissions.pendingNotes && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPendingNotesModal(item)}
+                                        className={`p-1.5 rounded-lg shadow text-xs transition relative ${
+                                          openPendingNotes.length > 0
+                                            ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                                            : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                        }`}
+                                        title={
+                                          openPendingNotes.length > 0
+                                            ? `Kelola ${openPendingNotes.length} Catatan Pending`
+                                            : 'Catatan Pending / Tindak Lanjut'
+                                        }
+                                      >
+                                        <ClipboardList className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                     {canConfigureChecklist && onUpdateRequiredChecklists && (
                                       <button
                                         type="button"
@@ -3652,7 +3711,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       )}
 
       {/* Quick Pending / Follow-Up Notes Modal */}
-      {pendingNotesModalProject && (
+      {rolePermissions.pendingNotes && pendingNotesModalProject && (
         <div
           className="fixed inset-0 bg-slate-950/80 z-[155] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
           onClick={() => setPendingNotesModalSpk(null)}

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { KPIItem, EngineeringProject, ReviewCostItem, ReviewErrorItem, DesignFeedbackItem, AuditLog, UserRole, KPIApprovalRequest } from '../types/engineering';
+import { KPIItem, EngineeringProject, ReviewCostItem, ReviewErrorItem, DesignFeedbackItem, AuditLog, UserRole, KPIApprovalRequest, RoleViewPermissions } from '../types/engineering';
+import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { MONTH_NAMES, MONTH_FULL_NAMES, getCurrentIndonesianMonthName, getCurrentKpiMonthAbbr, getCurrentYearString } from '../data/initialData';
 import { 
   ArrowLeft, 
@@ -87,6 +88,7 @@ interface KPIViewProps {
   onRejectRequest?: (requestId: string, note?: string) => void;
   onClearReviewedApprovals?: () => void;
   onEditingActivityChange?: (target: string | null) => void;
+  rolePermissions?: RoleViewPermissions;
 }
 
 export const KPIView: React.FC<KPIViewProps> = ({
@@ -111,7 +113,8 @@ export const KPIView: React.FC<KPIViewProps> = ({
   onApproveRequest,
   onRejectRequest,
   onClearReviewedApprovals,
-  onEditingActivityChange
+  onEditingActivityChange,
+  rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'trends' | 'matrix' | 'monitoring' | 'designInput' | 'reviewCost' | 'reviewError' | 'quarterly' | 'approvals' | 'audit'>('dashboard');
   const [selectedChartKpi, setSelectedChartKpi] = useState<string>('all');
@@ -439,7 +442,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
   const isSupervisor = userRole === 'Supervisor';
   const canAccessFullKpiCdr = isManager || isSupervisor;
   const canDelete = isManager;
-  const isReadOnly = userRole === 'Viewer';
+  const isReadOnly = isReadOnlyRole(userRole);
+
+  useEffect(() => {
+    if (
+      (activeTab === 'reviewCost' && !rolePermissions.reviewCost) ||
+      (activeTab === 'audit' && !rolePermissions.auditLog)
+    ) {
+      setActiveTab('dashboard');
+    }
+    if (designCategory === 'costEfficiency' && !rolePermissions.reviewCost) {
+      setDesignCategory('designQuality');
+    }
+  }, [activeTab, designCategory, rolePermissions.reviewCost, rolePermissions.auditLog]);
 
   const pendingApprovals = useMemo(
     () => approvalRequests.filter((r) => r.status === 'pending'),
@@ -1740,17 +1755,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <span>Input Rekapitulasi</span>
                 </button>
 
-                <button
-                  onClick={() => setActiveTab('reviewCost')}
-                  className={`whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
-                    activeTab === 'reviewCost'
-                      ? 'bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/25'
-                      : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'
-                  }`}
-                >
-                  <DollarSign className={`w-3.5 h-3.5 ${activeTab === 'reviewCost' ? 'text-white' : 'text-amber-600'}`} />
-                  <span>Review Cost</span>
-                </button>
+                {rolePermissions.reviewCost && (
+                  <button
+                    onClick={() => setActiveTab('reviewCost')}
+                    className={`whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
+                      activeTab === 'reviewCost'
+                        ? 'bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/25'
+                        : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'
+                    }`}
+                  >
+                    <DollarSign className={`w-3.5 h-3.5 ${activeTab === 'reviewCost' ? 'text-white' : 'text-amber-600'}`} />
+                    <span>Review Cost</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => setActiveTab('reviewError')}
@@ -1797,17 +1814,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
               )}
             </button>
 
-            <button
-              onClick={() => setActiveTab('audit')}
-              className={`whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
-                activeTab === 'audit'
-                  ? 'bg-gradient-to-r from-slate-700 to-indigo-800 text-white shadow-md'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>Audit</span>
-            </button>
+            {rolePermissions.auditLog && (
+              <button
+                onClick={() => setActiveTab('audit')}
+                className={`whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
+                  activeTab === 'audit'
+                    ? 'bg-gradient-to-r from-slate-700 to-indigo-800 text-white shadow-md'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Audit</span>
+              </button>
+            )}
 
             <button
               onClick={() => setShowEmailModal(true)}
@@ -1817,13 +1836,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <span>Email</span>
             </button>
 
-            <button
-              onClick={() => setShowExportModal(true)}
-              className="whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3.5 py-2 text-xs font-bold rounded-xl theme-btn-primary transition flex items-center space-x-1.5"
-            >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Ekspor PDF/Excel</span>
-            </button>
+            {rolePermissions.exportData && (
+              <button
+                onClick={() => setShowExportModal(true)}
+                className="whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3.5 py-2 text-xs font-bold rounded-xl theme-btn-primary transition flex items-center space-x-1.5"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>Ekspor PDF/Excel</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1943,13 +1964,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
             </div>
           </div>
 
-          {/* AI Insight & Rekomendasi Section for KPI (Hidden for Viewer, Manager/Supervisor Exclusive) */}
-          {userRole !== 'Viewer' && (
+          {/* AI Insight & Rekomendasi Section for KPI */}
+          {rolePermissions.aiInsights && !isReadOnly && (
             <AIInsightsSection
               userRole={userRole}
               contextType="kpi"
               period={`${kpiPeriodFilter === 'ALL' ? 'Setahun Penuh (Jan - Des)' : kpiPeriodFilter} ${activeYear}`}
               dataSummary={kpiSummary}
+              hasPermission={rolePermissions.aiInsights}
             />
           )}
 
@@ -2133,22 +2155,24 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 Rekapitulasi target dan pencapaian aktual bulanan resmi • KPI 1–5 terisi otomatis dari Input Rekapitulasi
               </p>
             </div>
-            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto">
-              <button
-                onClick={handleExportMatrixPDF}
-                className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center justify-center space-x-1.5 transition"
-              >
-                <FileDown className="w-4 h-4 shrink-0" />
-                <span>Cetak PDF Resmi</span>
-              </button>
-              <button
-                onClick={handleExportMatrixExcel}
-                className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center justify-center space-x-1.5 transition"
-              >
-                <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                <span>Excel Matriks</span>
-              </button>
-            </div>
+            {rolePermissions.exportData && (
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto">
+                <button
+                  onClick={handleExportMatrixPDF}
+                  className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center justify-center space-x-1.5 transition"
+                >
+                  <FileDown className="w-4 h-4 shrink-0" />
+                  <span>Cetak PDF Resmi</span>
+                </button>
+                <button
+                  onClick={handleExportMatrixExcel}
+                  className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center justify-center space-x-1.5 transition"
+                >
+                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                  <span>Excel Matriks</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Mobile Mode Switcher for Matrix */}
@@ -2596,7 +2620,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <option value="designQuality">1. Design Quality (≥ 90%)</option>
                 <option value="onTimeDesign">2. On-Time Design (≥ 95%)</option>
                 <option value="distribusiDrawing">3. Distribusi Drawing (≤ 10%)</option>
-                <option value="costEfficiency">4. Cost Efficiency (≤ 95%)</option>
+                {rolePermissions.reviewCost && (
+                  <option value="costEfficiency">4. Cost Efficiency (≤ 95%)</option>
+                )}
                 <option value="designErrorRate">5. Design Error Rate (≤ 2%)</option>
               </select>
 
@@ -2611,13 +2637,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   ))}
                 </select>
 
-                <button
-                  onClick={handleExportDesignRecapPDF}
-                  className="w-full sm:w-auto min-h-[42px] sm:min-h-0 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow transition flex items-center justify-center space-x-1.5"
-                >
-                  <FileDown className="w-4 h-4 shrink-0" />
-                  <span>Cetak PDF Rekap</span>
-                </button>
+                {rolePermissions.exportData && (
+                  <button
+                    onClick={handleExportDesignRecapPDF}
+                    className="w-full sm:w-auto min-h-[42px] sm:min-h-0 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow transition flex items-center justify-center space-x-1.5"
+                  >
+                    <FileDown className="w-4 h-4 shrink-0" />
+                    <span>Cetak PDF Rekap</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -3705,7 +3733,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
       )}
 
       {/* SUBTAB 5: REVIEW COST (MANAGER & SUPERVISOR) */}
-      {activeTab === 'reviewCost' && canAccessFullKpiCdr && (
+      {activeTab === 'reviewCost' && canAccessFullKpiCdr && rolePermissions.reviewCost && (
         <div className="bg-white p-3.5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
             <div>
@@ -5010,7 +5038,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
       )}
 
       {/* MODAL: EXPORT MATRIKS */}
-      {showExportModal && (
+      {showExportModal && rolePermissions.exportData && (
         <div className="fixed inset-0 bg-slate-950/80 z-[160] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm">
           <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-sm p-4 sm:p-6 border border-slate-200 space-y-4 max-h-[92dvh] overflow-y-auto pb-safe">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">

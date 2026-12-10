@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ActiveSessionPresence, StaffAccount, UserRole } from '../types/engineering';
+import { ActiveSessionPresence, RoleViewPermissions, StaffAccount, UserRole } from '../types/engineering';
 import { MASTER_PIN } from '../data/initialData';
+import { ALL_PERMISSIONS_ENABLED, isGuestRole, isReadOnlyRole } from '../utils/roleAccess';
 import { 
   BarChart3, 
   Table2, 
@@ -23,7 +24,9 @@ import {
   LogOut,
   ChevronDown,
   Activity,
-  MessageCircle
+  MessageCircle,
+  Sliders,
+  UserCheck
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MonitoringLogo } from './MonitoringLogo';
@@ -36,12 +39,14 @@ interface HeaderProps {
   staffAccounts: StaffAccount[];
   onStaffLogin: (staff: StaffAccount) => void;
   onLogoutToViewer: () => void;
+  onSwitchGuestMode?: (mode: 'Viewer' | 'Tamu') => void;
+  rolePermissions?: RoleViewPermissions;
   logoUrl: string | null;
   onLogoChange: (url: string) => void;
   onOpenFirebaseModal?: () => void;
   onOpenVercelModal?: () => void;
   onOpenThemeModal?: () => void;
-  onOpenStaffPinModal?: (tab: 'staff' | 'audit' | 'online') => void;
+  onOpenStaffPinModal?: (tab: 'staff' | 'audit' | 'online' | 'permissions') => void;
   onOpenChat?: () => void;
   unreadChatCount?: number;
   onlineSessions?: ActiveSessionPresence[];
@@ -57,6 +62,8 @@ export const Header: React.FC<HeaderProps> = ({
   staffAccounts,
   onStaffLogin,
   onLogoutToViewer,
+  onSwitchGuestMode,
+  rolePermissions = ALL_PERMISSIONS_ENABLED,
   logoUrl,
   onLogoChange,
   onOpenFirebaseModal,
@@ -69,9 +76,16 @@ export const Header: React.FC<HeaderProps> = ({
   externalRolePickerOpen = false,
   onCloseExternalRolePicker
 }) => {
-  const loggedInOnlineCount = onlineSessions.filter((s) => s.role !== 'Viewer').length;
+  const loggedInOnlineCount = onlineSessions.filter((s) => s.staffId !== 'viewer' && s.staffId !== 'tamu').length;
   const totalOnlineCount = onlineSessions.length;
   const editingOnlineCount = onlineSessions.filter((s) => s.status === 'editing').length;
+  const canViewMonitoring =
+    rolePermissions.monitoringSpk || rolePermissions.standartPart || rolePermissions.delayAnalysis;
+  const canViewBarcodes = rolePermissions.barcodes;
+  const canViewKpi = rolePermissions.kpiDashboard;
+  const canViewAudit = rolePermissions.auditLog;
+  const canViewChat = rolePermissions.teamChat;
+  const isReadOnlyUser = isReadOnlyRole(userRole);
   const [timeString, setTimeString] = useState<string>('');
   const [showAccountModal, setShowAccountModal] = useState<boolean>(false);
   const [showMobileTools, setShowMobileTools] = useState<boolean>(false);
@@ -144,8 +158,12 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const handleSwitchToViewer = () => {
-    onLogoutToViewer();
+  const handleSwitchGuest = (mode: 'Viewer' | 'Tamu') => {
+    if (onSwitchGuestMode) {
+      onSwitchGuestMode(mode);
+    } else {
+      onLogoutToViewer();
+    }
     setEnteredPin('');
     setPinError('');
     closeAccountModal();
@@ -166,6 +184,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   const shortActorLabel = activeStaff
     ? activeStaff.name
+    : userRole === 'Tamu'
+    ? 'Tamu'
     : userRole === 'Viewer'
     ? 'Viewer'
     : userRole;
@@ -233,7 +253,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {onOpenChat && (
+          {onOpenChat && canViewChat && (
             <button
               type="button"
               onClick={onOpenChat}
@@ -285,7 +305,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="max-w-[82px] truncate">{shortActorLabel}</span>
           </button>
 
-          {userRole !== 'Viewer' &&
+          {(userRole === 'Manager' || (canViewAudit && onOpenStaffPinModal)) &&
             (onOpenStaffPinModal || onOpenFirebaseModal || onOpenVercelModal) && (
             <div className="relative">
               <button
@@ -337,7 +357,20 @@ export const Header: React.FC<HeaderProps> = ({
                         <span>Kelola Staff & PIN</span>
                       </button>
                     )}
-                    {onOpenStaffPinModal && (
+                    {userRole === 'Manager' && onOpenStaffPinModal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMobileTools(false);
+                          onOpenStaffPinModal('permissions');
+                        }}
+                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-teal-200 hover:bg-white/10 flex items-center gap-2"
+                      >
+                        <Sliders className="w-4 h-4 text-teal-400" />
+                        <span>Hak Akses Tampilan Role</span>
+                      </button>
+                    )}
+                    {canViewAudit && onOpenStaffPinModal && (
                       <button
                         type="button"
                         onClick={() => {
@@ -389,42 +422,48 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="hidden md:flex flex-wrap items-center gap-2">
           {/* View Buttons */}
           <div className="flex items-center bg-slate-950/50 p-1 rounded-xl border border-white/15 shadow-inner backdrop-blur-sm">
-            <button
-              onClick={() => onViewChange('monitoring')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                currentView === 'monitoring'
-                  ? 'theme-tab-active'
-                  : 'text-slate-300 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              <span>Monitoring Drawing</span>
-            </button>
-            <button
-              onClick={() => onViewChange('barcodes')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                currentView === 'barcodes'
-                  ? 'theme-tab-active'
-                  : 'text-slate-300 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>Barcode Kastamer</span>
-            </button>
-            <button
-              onClick={() => onViewChange('kpi')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                currentView === 'kpi'
-                  ? 'theme-tab-active'
-                  : 'text-slate-300 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Dashboard KPI CDR</span>
-              {userRole === 'Viewer' && (
-                <span className="text-[9px] bg-white/15 text-slate-200 px-1.5 py-0.2 rounded font-medium">View-Only</span>
-              )}
-            </button>
+            {canViewMonitoring && (
+              <button
+                onClick={() => onViewChange('monitoring')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  currentView === 'monitoring'
+                    ? 'theme-tab-active'
+                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Monitoring Drawing</span>
+              </button>
+            )}
+            {canViewBarcodes && (
+              <button
+                onClick={() => onViewChange('barcodes')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  currentView === 'barcodes'
+                    ? 'theme-tab-active'
+                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Barcode Kastamer</span>
+              </button>
+            )}
+            {canViewKpi && (
+              <button
+                onClick={() => onViewChange('kpi')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  currentView === 'kpi'
+                    ? 'theme-tab-active'
+                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Dashboard KPI CDR</span>
+                {isReadOnlyUser && (
+                  <span className="text-[9px] bg-white/15 text-slate-200 px-1.5 py-0.2 rounded font-medium">View-Only</span>
+                )}
+              </button>
+            )}
             {userRole === 'Manager' && (
               <button
                 onClick={() => onViewChange('appsScript')}
@@ -456,8 +495,8 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Real-Time Team Chat Button (Available for All Online Users) */}
-          {onOpenChat && (
+          {/* Real-Time Team Chat Button */}
+          {onOpenChat && canViewChat && (
             <button
               type="button"
               onClick={onOpenChat}
@@ -529,8 +568,21 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Audit Log Button (Visible for active logged-in staff & Manager) */}
-          {userRole !== 'Viewer' && onOpenStaffPinModal && (
+          {/* Manager Role Display Access Matrix Button */}
+          {userRole === 'Manager' && onOpenStaffPinModal && (
+            <button
+              type="button"
+              onClick={() => onOpenStaffPinModal('permissions')}
+              title="Atur menu, panel & data yang bisa dilihat per Role (termasuk Tamu)"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-teal-500/20 hover:bg-teal-500/30 text-teal-100 border border-teal-400/35 shadow-sm cursor-pointer whitespace-nowrap"
+            >
+              <Sliders className="w-3.5 h-3.5 text-teal-300" />
+              <span>Hak Akses</span>
+            </button>
+          )}
+
+          {/* Audit Log Button */}
+          {canViewAudit && onOpenStaffPinModal && (
             <button
               type="button"
               onClick={() => onOpenStaffPinModal('audit')}
@@ -591,7 +643,11 @@ export const Header: React.FC<HeaderProps> = ({
                 {activeStaff ? 'Operator Aktif:' : 'Mode Akses:'}
               </span>
               <span className="text-xs text-cyan-300 font-bold">
-                {activeStaff ? `${activeStaff.name} (${activeStaff.role})` : 'Viewer (Read-Only)'}
+                {activeStaff
+                  ? `${activeStaff.name} (${activeStaff.role})`
+                  : userRole === 'Tamu'
+                  ? 'Tamu (Read-Only)'
+                  : 'Viewer (Read-Only)'}
               </span>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
@@ -631,27 +687,50 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-              {/* Quick Mode Viewer Switch */}
-              <button
-                type="button"
-                onClick={handleSwitchToViewer}
-                className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
-                  userRole === 'Viewer'
-                    ? 'bg-emerald-500/20 border-emerald-400/50 text-white'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <div className="flex items-center space-x-2.5">
-                  <LogOut className="w-4 h-4 text-slate-400" />
-                  <div>
-                    <p className="text-xs font-bold">Mode Viewer (Hanya Lihat / Keluar Edit)</p>
-                    <p className="text-[10px] text-slate-400">
-                      Kunci form agar aman dari sentuhan atau salah input tidak sengaja
-                    </p>
+              {/* Quick Mode Viewer & Mode Tamu Switches */}
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchGuest('Viewer')}
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
+                    !activeStaff && userRole === 'Viewer'
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-white'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <LogOut className="w-4 h-4 text-slate-400 shrink-0" />
+                    <div>
+                      <p className="text-xs font-bold">Mode Viewer (Hanya Lihat)</p>
+                      <p className="text-[10px] text-slate-400">
+                        Kunci form input agar aman; tampilan mengikuti hak akses Viewer
+                      </p>
+                    </div>
                   </div>
-                </div>
-                {userRole === 'Viewer' && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
-              </button>
+                  {!activeStaff && userRole === 'Viewer' && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSwitchGuest('Tamu')}
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
+                    !activeStaff && userRole === 'Tamu'
+                      ? 'bg-teal-500/20 border-teal-400/50 text-white'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <UserCheck className="w-4 h-4 text-teal-400 shrink-0" />
+                    <div>
+                      <p className="text-xs font-bold">Mode Tamu (Read-Only Terbatas)</p>
+                      <p className="text-[10px] text-slate-400">
+                        Akses tamu eksternal / lintas divisi sesuai izin yang diatur Manager
+                      </p>
+                    </div>
+                  </div>
+                  {!activeStaff && userRole === 'Tamu' && <Check className="w-4 h-4 text-teal-300 shrink-0" />}
+                </button>
+              </div>
 
               {/* Staff Account Selection & Personal PIN Form */}
               <form onSubmit={handleVerifyStaffPin} className="space-y-3 pt-1 border-t border-slate-800">

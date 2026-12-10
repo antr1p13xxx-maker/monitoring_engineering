@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChecklistKey, DelayFishboneCategory, EngineeringProject, MonitoringColumnConfig, ProjectPendingNote, UserRole } from '../types/engineering';
+import { ChecklistKey, DelayFishboneCategory, EngineeringProject, MonitoringColumnConfig, ProjectPendingNote, RoleViewPermissions, UserRole } from '../types/engineering';
+import { ALL_PERMISSIONS_ENABLED } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists, getCurrentIndonesianMonthName } from '../data/initialData';
 import { getActiveChecklistKeys, getCustomFormColumns } from '../utils/monitoringColumns';
 import { FISHBONE_BRANCHES, getDelayedProjectInfo } from '../utils/delayAnalysis';
@@ -20,6 +21,7 @@ interface DataModalProps {
   onSwitchToEdit?: (project: EngineeringProject) => void;
   userRole?: UserRole;
   columns?: MonitoringColumnConfig[];
+  rolePermissions?: RoleViewPermissions;
 }
 
 const INDONESIAN_MONTHS = MONTH_NAMES.map((abbr) => MONTH_FULL_NAMES[abbr]);
@@ -40,7 +42,8 @@ export const DataModal: React.FC<DataModalProps> = ({
   existingProjects = [],
   onSwitchToEdit,
   userRole = 'Viewer',
-  columns
+  columns,
+  rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
   const isManager = userRole === 'Manager';
   const isSupervisor = userRole === 'Supervisor';
@@ -510,19 +513,21 @@ export const DataModal: React.FC<DataModalProps> = ({
               </div>
             </div>
 
-            <div className="md:col-span-3">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Link File CAD / Drawing PDF (Google Drive / Cloud URL)
-              </label>
-              <input
-                type="text"
-                name="File CAD Drive"
-                value={formData['File CAD Drive'] || ''}
-                onChange={handleChange}
-                placeholder="https://drive.google.com/file/d/... atau upload file PDF/CAD langsung di tabel monitoring"
-                className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              />
-            </div>
+            {rolePermissions.cadDriveLink && (
+              <div className="md:col-span-3">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Link File CAD / Drawing PDF (Google Drive / Cloud URL)
+                </label>
+                <input
+                  type="text"
+                  name="File CAD Drive"
+                  value={formData['File CAD Drive'] || ''}
+                  onChange={handleChange}
+                  placeholder="https://drive.google.com/file/d/... atau upload file PDF/CAD langsung di tabel monitoring"
+                  className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                />
+              </div>
+            )}
 
             {customFormColumns.length > 0 && (
               <div className="md:col-span-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
@@ -754,6 +759,7 @@ export const DataModal: React.FC<DataModalProps> = ({
             </div>
 
             {/* Structured Pending / Follow-Up Notes */}
+            {rolePermissions.pendingNotes && (
             <div className="md:col-span-3 rounded-2xl border border-amber-200 bg-amber-50/45 p-3.5 sm:p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -875,6 +881,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                 </p>
               )}
             </div>
+            )}
           </div>
 
           {/* Action buttons */}

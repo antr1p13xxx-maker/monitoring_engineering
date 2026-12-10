@@ -2,10 +2,20 @@ import React, { useMemo, useState, useEffect } from 'react';
 import {
   ActiveSessionPresence,
   AuditLog,
+  RoleAccessConfig,
+  RolePermissionKey,
   StaffAccount,
   UserRole
 } from '../types/engineering';
 import { generateRandomStaffPin } from '../data/initialData';
+import {
+  ALL_PERMISSIONS_ENABLED,
+  CONFIGURABLE_ROLES,
+  DEFAULT_ROLE_ACCESS_CONFIG,
+  ROLE_PERMISSION_DEFINITIONS,
+  isGuestRole,
+  normalizeRoleAccessConfig
+} from '../utils/roleAccess';
 import {
   X,
   Users,
@@ -31,13 +41,15 @@ import {
   Clock,
   Calendar,
   RotateCcw,
-  Filter
+  Filter,
+  Sliders,
+  Save
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 interface StaffPINAndAuditModalProps {
   isOpen: boolean;
-  initialTab?: 'staff' | 'audit' | 'online';
+  initialTab?: 'staff' | 'audit' | 'online' | 'permissions';
   onClose: () => void;
   userRole: UserRole;
   activeStaff: StaffAccount | null;
@@ -50,6 +62,8 @@ interface StaffPINAndAuditModalProps {
   onUpdateStaffRole?: (staffId: string, newRole: Exclude<UserRole, 'Viewer'>) => void;
   onToggleStaffActive: (staffId: string) => void;
   onDeleteStaff: (staffId: string) => void;
+  roleAccessConfig?: RoleAccessConfig;
+  onSaveRoleAccessConfig?: (config: RoleAccessConfig) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -59,7 +73,8 @@ const ROLE_BADGE_STYLES: Record<string, string> = {
   Lead: 'bg-cyan-100 text-cyan-800 border-cyan-200',
   Designer: 'bg-sky-100 text-sky-800 border-sky-200',
   Drafter: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  Viewer: 'bg-slate-100 text-slate-700 border-slate-200'
+  Viewer: 'bg-slate-100 text-slate-700 border-slate-200',
+  Tamu: 'bg-teal-50 text-teal-800 border-teal-200'
 };
 
 const MODULE_BADGE_STYLES: Record<string, string> = {
@@ -92,22 +107,29 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
   onUpdateStaffRole,
   onToggleStaffActive,
   onDeleteStaff,
+  roleAccessConfig,
+  onSaveRoleAccessConfig,
   showToast
 }) => {
   const isManager = userRole === 'Manager';
-  const [activeTab, setActiveTab] = useState<'staff' | 'audit' | 'online'>(
+  const [activeTab, setActiveTab] = useState<'staff' | 'permissions' | 'audit' | 'online'>(
     isManager ? initialTab : 'audit'
   );
   const [onlineFilter, setOnlineFilter] = useState<'all' | 'editing' | 'loggedIn' | 'viewer'>('all');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [selectedConfigRole, setSelectedConfigRole] = useState<UserRole>('Tamu');
+  const [draftRoleConfig, setDraftRoleConfig] = useState<RoleAccessConfig>(() =>
+    normalizeRoleAccessConfig(roleAccessConfig || DEFAULT_ROLE_ACCESS_CONFIG)
+  );
 
   // Sync active tab when initialTab changes on open
   useEffect(() => {
     if (isOpen) {
       setActiveTab(isManager ? initialTab : 'audit');
       setNowMs(Date.now());
+      setDraftRoleConfig(normalizeRoleAccessConfig(roleAccessConfig || DEFAULT_ROLE_ACCESS_CONFIG));
     }
-  }, [isOpen, initialTab, isManager]);
+  }, [isOpen, initialTab, isManager, roleAccessConfig]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -237,7 +259,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
   }, [auditLogs, auditSearch, auditModuleFilter, auditStaffFilter, auditDateFrom, auditDateTo]);
 
   const loggedInSessions = useMemo(
-    () => onlineSessions.filter((s) => s.role !== 'Viewer'),
+    () => onlineSessions.filter((s) => s.staffId !== 'viewer' && s.staffId !== 'tamu'),
     [onlineSessions]
   );
   const editingSessions = useMemo(
@@ -245,7 +267,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
     [onlineSessions]
   );
   const viewerSessions = useMemo(
-    () => onlineSessions.filter((s) => s.role === 'Viewer'),
+    () => onlineSessions.filter((s) => isGuestRole(s.role) && (s.staffId === 'viewer' || s.staffId === 'tamu')),
     [onlineSessions]
   );
 
@@ -255,6 +277,11 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
     if (onlineFilter === 'viewer') return viewerSessions;
     return onlineSessions;
   }, [onlineSessions, editingSessions, loggedInSessions, viewerSessions, onlineFilter]);
+
+  const hasUnsavedRoleConfig = useMemo(() => {
+    if (!roleAccessConfig) return false;
+    return JSON.stringify(draftRoleConfig) !== JSON.stringify(normalizeRoleAccessConfig(roleAccessConfig));
+  }, [draftRoleConfig, roleAccessConfig]);
 
   const formatLastSeen = (isoStr: string): string => {
     const ts = Date.parse(isoStr);
@@ -428,6 +455,20 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
               <span>Daftar Staff & Kelola PIN ({staffAccounts.length})</span>
             </button>
           )}
+          {isManager && onSaveRoleAccessConfig && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('permissions')}
+              className={`pb-2.5 px-3 min-h-[40px] text-xs font-bold flex items-center space-x-1.5 border-b-2 transition whitespace-nowrap ${
+                activeTab === 'permissions'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Sliders className="w-4 h-4" />
+              <span>Hak Akses Tampilan</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('audit')}
@@ -476,7 +517,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
 
                 <div className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex items-center justify-between">
                   <div>
-                    <p className="text-[11px] font-bold text-slate-500 uppercase">Online (Mode Viewer)</p>
+                    <p className="text-[11px] font-bold text-slate-500 uppercase">Online (Tamu / Viewer)</p>
                     <p className="text-2xl font-extrabold text-slate-700 tabular-nums mt-0.5">
                       {viewerSessions.length}
                     </p>
@@ -495,7 +536,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                     { id: 'all', label: `Semua (${onlineSessions.length})` },
                     { id: 'editing', label: `Sedang Edit (${editingSessions.length})` },
                     { id: 'loggedIn', label: `Staff Login (${loggedInSessions.length})` },
-                    { id: 'viewer', label: `Viewer (${viewerSessions.length})` }
+                    { id: 'viewer', label: `Tamu/Viewer (${viewerSessions.length})` }
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -530,6 +571,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                   {filteredSessions.map((sess) => {
                     const isSelf = currentSessionId && sess.sessionId === currentSessionId;
                     const isEditing = sess.status === 'editing';
+                    const isGuestSession = sess.staffId === 'viewer' || sess.staffId === 'tamu';
                     const isMobile = sess.deviceLabel.toLowerCase().includes('hp') || sess.deviceLabel.toLowerCase().includes('mobile');
 
                     return (
@@ -538,7 +580,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                         className={`bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs transition ${
                           isEditing
                             ? 'border-amber-300 ring-1 ring-amber-200/70'
-                            : sess.role !== 'Viewer'
+                            : !isGuestSession
                             ? 'border-emerald-200'
                             : 'border-slate-200'
                         }`}
@@ -553,7 +595,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                 className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
                                   isEditing
                                     ? 'bg-amber-500 animate-pulse'
-                                    : sess.role !== 'Viewer'
+                                    : !isGuestSession
                                     ? 'bg-emerald-500 animate-pulse'
                                     : 'bg-slate-400'
                                 }`}
@@ -582,13 +624,13 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                     <PenLine className="w-3 h-3" />
                                     <span>Sedang Edit</span>
                                   </span>
-                                ) : sess.role !== 'Viewer' ? (
+                                ) : !isGuestSession ? (
                                   <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                     Online & Login
                                   </span>
                                 ) : (
                                   <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                    Online (Viewer)
+                                    Online ({sess.role})
                                   </span>
                                 )}
                               </div>
@@ -699,6 +741,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                       <option value="Lead">Lead Engineer</option>
                       <option value="Supervisor">Supervisor</option>
                       <option value="Manager">Manager</option>
+                      <option value="Tamu">Tamu (Read-Only)</option>
                     </select>
                   </div>
                   <div className="sm:col-span-3">
@@ -804,6 +847,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                   <option value="Lead">Lead</option>
                                   <option value="Supervisor">Supervisor</option>
                                   <option value="Manager">Manager</option>
+                                  <option value="Tamu">Tamu</option>
                                 </select>
                               ) : (
                                 <span
@@ -979,6 +1023,248 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {activeTab === 'permissions' && isManager && onSaveRoleAccessConfig && (
+            <div className="space-y-4">
+              {/* Role Access Header Card */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Pengaturan Hak Akses Tampilan per Role
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Pilih role lalu centang menu, panel, dan data yang boleh dilihat oleh role tersebut. Role{' '}
+                      <strong className="text-indigo-700">Manager</strong> selalu memiliki akses penuh.
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 shrink-0">
+                    <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                    <span>Manager: Akses Penuh (Terkunci)</span>
+                  </div>
+                </div>
+
+                {/* Role Selector Pills */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                  {CONFIGURABLE_ROLES.map((r) => {
+                    const perms = draftRoleConfig[r] || DEFAULT_ROLE_ACCESS_CONFIG[r];
+                    const enabledCount = Object.values(perms).filter(Boolean).length;
+                    const totalCount = ROLE_PERMISSION_DEFINITIONS.length;
+                    const isPicked = selectedConfigRole === r;
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setSelectedConfigRole(r)}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 ${
+                          isPicked
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span>{r}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums ${
+                            isPicked
+                              ? 'bg-white/20 text-cyan-200'
+                              : 'bg-white text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          {enabledCount}/{totalCount}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selected Role Quick Actions & Info */}
+              {(() => {
+                const currentRolePerms =
+                  draftRoleConfig[selectedConfigRole] || DEFAULT_ROLE_ACCESS_CONFIG[selectedConfigRole];
+                const isReadOnlyTarget = isGuestRole(selectedConfigRole);
+
+                const togglePerm = (key: RolePermissionKey) => {
+                  setDraftRoleConfig((prev) => {
+                    const roleMap = { ...(prev[selectedConfigRole] || DEFAULT_ROLE_ACCESS_CONFIG[selectedConfigRole]) };
+                    roleMap[key] = !roleMap[key];
+                    return normalizeRoleAccessConfig({
+                      ...prev,
+                      [selectedConfigRole]: roleMap
+                    });
+                  });
+                };
+
+                const applyPresetForSelected = (preset: 'default' | 'all' | 'minimal') => {
+                  setDraftRoleConfig((prev) => {
+                    const nextMap =
+                      preset === 'all'
+                        ? { ...ALL_PERMISSIONS_ENABLED }
+                        : preset === 'minimal'
+                        ? {
+                            monitoringSpk: true,
+                            standartPart: false,
+                            delayAnalysis: false,
+                            barcodes: true,
+                            kpiDashboard: false,
+                            monitoringCharts: false,
+                            aiInsights: false,
+                            reviewCost: false,
+                            pendingNotes: false,
+                            cadDriveLink: false,
+                            exportData: false,
+                            auditLog: false,
+                            teamChat: true
+                          }
+                        : { ...DEFAULT_ROLE_ACCESS_CONFIG[selectedConfigRole] };
+                    return normalizeRoleAccessConfig({
+                      ...prev,
+                      [selectedConfigRole]: nextMap
+                    });
+                  });
+                };
+
+                return (
+                  <div className="space-y-4">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-extrabold border ${
+                            ROLE_BADGE_STYLES[selectedConfigRole] || ROLE_BADGE_STYLES.Viewer
+                          }`}
+                        >
+                          Role: {selectedConfigRole}
+                        </span>
+                        <span className="text-xs text-slate-600">
+                          {isReadOnlyTarget
+                            ? 'Read-Only (hanya melihat, seluruh form input & edit terkunci).'
+                            : 'Hak edit mengikuti aturan role; pengaturan ini mengatur menu & panel yang terlihat.'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => applyPresetForSelected('minimal')}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition"
+                        >
+                          Minimal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPresetForSelected('default')}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition"
+                        >
+                          Reset Default {selectedConfigRole}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPresetForSelected('all')}
+                          className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition"
+                        >
+                          Izinkan Semua
+                        </button>
+                      </div>
+                    </div>
+
+                    {(['Menu Utama', 'Panel & Data Sensitif'] as const).map((groupName) => {
+                      const defs = ROLE_PERMISSION_DEFINITIONS.filter((d) => d.group === groupName);
+                      return (
+                        <div key={groupName} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                              {groupName}
+                            </h4>
+                            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                              {defs.filter((d) => currentRolePerms[d.key]).length} / {defs.length} diizinkan
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            {defs.map((def) => {
+                              const checked = Boolean(currentRolePerms[def.key]);
+                              return (
+                                <label
+                                  key={def.key}
+                                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                                    checked
+                                      ? 'bg-emerald-50/60 border-emerald-200 hover:border-emerald-300'
+                                      : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 opacity-85'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => togglePerm(def.key)}
+                                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-extrabold text-slate-900">
+                                        {def.label}
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                          checked
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : 'bg-slate-200 text-slate-600'
+                                        }`}
+                                      >
+                                        {checked ? 'Tampil' : 'Tersembunyi'}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                      {def.description}
+                                    </p>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Save Footer */}
+                    <div className="bg-slate-900 text-white rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+                      <div className="text-xs">
+                        <p className="font-bold text-white">
+                          {hasUnsavedRoleConfig
+                            ? 'Ada perubahan hak akses yang belum disimpan.'
+                            : 'Hak akses tampilan tersinkron dengan Cloud Firestore.'}
+                        </p>
+                        <p className="text-[11px] text-slate-300">
+                          Minimal 1 menu utama tetap aktif otomatis agar perangkat tidak menampilkan layar kosong.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {hasUnsavedRoleConfig && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftRoleConfig(
+                                normalizeRoleAccessConfig(roleAccessConfig || DEFAULT_ROLE_ACCESS_CONFIG)
+                              )
+                            }
+                            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold transition"
+                          >
+                            Batalkan
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onSaveRoleAccessConfig(normalizeRoleAccessConfig(draftRoleConfig))}
+                          className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow transition"
+                        >
+                          <Save className="w-4 h-4" />
+                          <span>Simpan Hak Akses</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

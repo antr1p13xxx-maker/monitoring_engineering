@@ -1,4 +1,23 @@
-export type UserRole = 'Manager' | 'Supervisor' | 'Lead' | 'Designer' | 'Drafter' | 'Viewer';
+export type UserRole = 'Manager' | 'Supervisor' | 'Lead' | 'Designer' | 'Drafter' | 'Viewer' | 'Tamu';
+
+export type RolePermissionKey =
+  | 'monitoringSpk'
+  | 'standartPart'
+  | 'delayAnalysis'
+  | 'barcodes'
+  | 'kpiDashboard'
+  | 'monitoringCharts'
+  | 'aiInsights'
+  | 'reviewCost'
+  | 'pendingNotes'
+  | 'cadDriveLink'
+  | 'exportData'
+  | 'auditLog'
+  | 'teamChat';
+
+export type RoleViewPermissions = Record<RolePermissionKey, boolean>;
+
+export type RoleAccessConfig = Record<UserRole, RoleViewPermissions>;
 
 export type DefaultChecklistKey =
   | 'Konsep 3D/2D'

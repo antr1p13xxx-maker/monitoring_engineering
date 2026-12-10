@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole } from '../types/engineering';
+import { isReadOnlyRole } from '../utils/roleAccess';
 import { 
   Sparkles, 
   RotateCw, 
@@ -28,13 +29,15 @@ interface AIInsightsSectionProps {
   contextType: 'monitoring' | 'kpi';
   period: string;
   dataSummary: Record<string, any>;
+  hasPermission?: boolean;
 }
 
 export const AIInsightsSection: React.FC<AIInsightsSectionProps> = ({
   userRole,
   contextType,
   period,
-  dataSummary
+  dataSummary,
+  hasPermission = true
 }) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [insight, setInsight] = useState<AIInsightData | null>(null);
@@ -113,7 +116,7 @@ ${insight.actionPlan.map((a, i) => `[ ] ${a}`).join('\n')}
     setTimeout(() => setCopied(false), 2500);
   };
 
-  if (userRole === 'Viewer') {
+  if (!hasPermission || isReadOnlyRole(userRole)) {
     return null;
   }
 
