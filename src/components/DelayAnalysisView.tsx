@@ -10,6 +10,7 @@ import {
   UserRole
 } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
+import { FULL_MONTH_NAMES, MONTH_FULL_NAMES } from '../data/initialData';
 import {
   AnalyzedDelayItem,
   FISHBONE_BRANCHES,
@@ -24,6 +25,7 @@ import {
   hasCustomSpkRca,
   normalizeDelaySpkRca
 } from '../utils/delayAnalysis';
+import { FishboneDiagram } from './FishboneDiagram';
 import { getOpenPendingNotes } from '../utils/pendingNotes';
 import {
   Chart as ChartJS,
@@ -44,6 +46,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart2,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -113,6 +116,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 }) => {
   const isReadOnly = isReadOnlyRole(userRole);
   const [scopeMode, setScopeMode] = useState<'all' | 'period'>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
+  const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'overview' | 'perSpk'>('overview');
   const [selectedSpk, setSelectedSpk] = useState<string>('');
   const [delayTypeFilter, setDelayTypeFilter] = useState<
@@ -143,9 +148,93 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   const paretoCanvasRef = useRef<HTMLCanvasElement>(null);
   const paretoChartRef = useRef<ChartJS | null>(null);
 
-  const sourceProjects = scopeMode === 'period' ? periodProjects : allProjects;
-  const scopeKey = scopeMode === 'period' ? `period:${activePeriodLabel}` : 'all';
-  const scopeLabel = scopeMode === 'period' ? activePeriodLabel : 'Semua Periode';
+  const resolveProjectMonth = (p: EngineeringProject): string => {
+    const raw = String(p.Bulan || '').trim();
+    if (!raw) return '';
+    if (MONTH_FULL_NAMES[raw]) return MONTH_FULL_NAMES[raw];
+    const matchedFull = FULL_MONTH_NAMES.find(
+      (m) => m.toLowerCase() === raw.toLowerCase()
+    );
+    return matchedFull || raw;
+  };
+
+  const resolveProjectYear = (p: EngineeringProject): string => {
+    const dateCandidates = [
+      p['Delivery Time'],
+      p['Target Design'],
+      p['Permintaan Drawing/Design'],
+      p['Tanggal Penyelesaian']
+    ];
+    for (const ds of dateCandidates) {
+      const m = /^(\d{4})/.exec(String(ds || '').trim());
+      if (m) return m[1];
+    }
+    const spkMatch = /(20\d{2})/.exec(String(p.SPK || ''));
+    return spkMatch ? spkMatch[1] : '';
+  };
+
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    allProjects.forEach((p) => {
+      const y = resolveProjectYear(p);
+      if (y) set.add(y);
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [allProjects]);
+
+  const monthDelayCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    allProjects.forEach((p) => {
+      if (selectedYear !== 'ALL' && resolveProjectYear(p) !== selectedYear) return;
+      const info = classifyDelayedProject(p);
+      if (!info) return;
+      const monthName = resolveProjectMonth(p);
+      if (monthName) {
+        counts[monthName] = (counts[monthName] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [allProjects, selectedYear]);
+
+  const availableMonths = useMemo(() => {
+    const known = new Set<string>(FULL_MONTH_NAMES);
+    const extras: string[] = [];
+    allProjects.forEach((p) => {
+      const m = resolveProjectMonth(p);
+      if (m && !known.has(m) && !extras.includes(m)) {
+        extras.push(m);
+      }
+    });
+    return [...FULL_MONTH_NAMES, ...extras];
+  }, [allProjects]);
+
+  const sourceProjects = useMemo(() => {
+    if (scopeMode === 'period') return periodProjects;
+    return allProjects.filter((p) => {
+      if (selectedMonth !== 'ALL' && resolveProjectMonth(p) !== selectedMonth) return false;
+      if (selectedYear !== 'ALL' && resolveProjectYear(p) !== selectedYear) return false;
+      return true;
+    });
+  }, [scopeMode, periodProjects, allProjects, selectedMonth, selectedYear]);
+
+  const scopeKey =
+    scopeMode === 'period'
+      ? `period:${activePeriodLabel}`
+      : selectedMonth === 'ALL' && selectedYear === 'ALL'
+      ? 'all'
+      : `custom:${selectedMonth}:${selectedYear}`;
+
+  const scopeLabel =
+    scopeMode === 'period'
+      ? activePeriodLabel
+      : selectedMonth === 'ALL' && selectedYear === 'ALL'
+      ? 'Semua Periode'
+      : [
+          selectedMonth !== 'ALL' ? `Bulan ${selectedMonth}` : 'Semua Bulan',
+          selectedYear !== 'ALL' ? selectedYear : ''
+        ]
+          .filter(Boolean)
+          .join(' ');
 
   const analyzedDelays = useMemo<AnalyzedDelayItem[]>(() => {
     const list: AnalyzedDelayItem[] = [];
@@ -758,74 +847,6 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
     }
   };
 
-  const renderFishboneBranchCard = (branchKey: DelayFishboneCategory) => {
-    const meta = FISHBONE_BRANCH_MAP[branchKey];
-    const items = branchBuckets.get(branchKey) || [];
-    const totalDays = items.reduce((sum, i) => sum + i.delayDays, 0);
-    const sharePct =
-      summaryMetrics.total > 0
-        ? Math.round((items.length / summaryMetrics.total) * 100)
-        : 0;
-    const isSelected = selectedBranch === branchKey;
-
-    return (
-      <button
-        key={branchKey}
-        type="button"
-        onClick={() => setSelectedBranch((prev) => (prev === branchKey ? 'ALL' : branchKey))}
-        className={`w-full text-left rounded-xl border p-3 transition cursor-pointer ${
-          isSelected
-            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-            : items.length > 0
-            ? 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900'
-            : 'bg-slate-50/70 hover:bg-slate-100/70 border-slate-200/80 text-slate-500'
-        }`}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className={`text-[11px] font-semibold ${isSelected ? 'text-slate-300' : 'text-slate-500'}`}>
-              {meta.sixMLabel}
-            </p>
-            <h4 className="text-xs sm:text-sm font-extrabold truncate">{meta.title}</h4>
-          </div>
-          <div className="text-right shrink-0 tabular-nums">
-            <span className={`text-sm font-extrabold block leading-none ${isSelected ? 'text-white' : meta.accentText}`}>
-              {items.length} SPK
-            </span>
-            <span className={`text-[10px] font-semibold ${isSelected ? 'text-slate-300' : 'text-slate-500'}`}>
-              {sharePct}% · {totalDays} hr
-            </span>
-          </div>
-        </div>
-
-        {items.length > 0 ? (
-          <div className={`mt-2 pt-2 border-t space-y-1 ${isSelected ? 'border-slate-700' : 'border-slate-100'}`}>
-            {items.slice(0, 2).map((entry) => (
-              <p
-                key={entry.project.SPK}
-                className={`text-[11px] truncate ${isSelected ? 'text-slate-200' : 'text-slate-600'}`}
-                title={`${entry.project.SPK}: ${entry.explanationText || entry.matchedReasonHint}`}
-              >
-                <span className="font-mono font-bold">{entry.project.SPK}</span>
-                <span aria-hidden="true"> · </span>
-                <span>{entry.explanationText || entry.matchedReasonHint}</span>
-              </p>
-            ))}
-            {items.length > 2 && (
-              <p className={`text-[10px] font-semibold ${isSelected ? 'text-cyan-300' : 'text-slate-500'}`}>
-                +{items.length - 2} proyek lainnya
-              </p>
-            )}
-          </div>
-        ) : (
-          <p className={`mt-2 pt-2 border-t text-[11px] italic ${isSelected ? 'border-slate-700 text-slate-400' : 'border-slate-100 text-slate-400'}`}>
-            Belum ada keterlambatan pada cabang ini
-          </p>
-        )}
-      </button>
-    );
-  };
-
   const unclassifiedItems = branchBuckets.get('Unclassified') || [];
   const activeSpkIndex = activeSpkItem
     ? analyzedDelays.findIndex((i) => i.project.SPK === activeSpkItem.project.SPK)
@@ -881,30 +902,86 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             </button>
           </div>
 
-          {/* Scope Filter */}
-          <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setScopeMode('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                scopeMode === 'all'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Semua Periode
-            </button>
-            <button
-              type="button"
-              onClick={() => setScopeMode('period')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                scopeMode === 'period'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Filter Aktif ({activePeriodLabel})
-            </button>
+          {/* Month & Scope Filter */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeMode('all');
+                  setSelectedMonth('ALL');
+                  setSelectedYear('ALL');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  scopeMode === 'all' && selectedMonth === 'ALL' && selectedYear === 'ALL'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Semua Periode
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeMode('period');
+                  setSelectedMonth('ALL');
+                  setSelectedYear('ALL');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  scopeMode === 'period'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Filter Aktif ({activePeriodLabel})
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200">
+              <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <select
+                aria-label="Filter Bulan Analisa Keterlambatan"
+                value={scopeMode === 'period' ? 'ALL' : selectedMonth}
+                onChange={(e) => {
+                  setScopeMode('all');
+                  setSelectedMonth(e.target.value);
+                }}
+                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+              >
+                <option value="ALL">Semua Bulan</option>
+                {availableMonths.map((monthName) => {
+                  const cnt = monthDelayCounts[monthName] || 0;
+                  return (
+                    <option key={monthName} value={monthName}>
+                      {monthName}
+                      {cnt > 0 ? ` (${cnt} SPK)` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+
+              {availableYears.length > 1 && (
+                <>
+                  <span className="text-slate-300" aria-hidden="true">|</span>
+                  <select
+                    aria-label="Filter Tahun Analisa Keterlambatan"
+                    value={scopeMode === 'period' ? 'ALL' : selectedYear}
+                    onChange={(e) => {
+                      setScopeMode('all');
+                      setSelectedYear(e.target.value);
+                    }}
+                    className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer tabular-nums"
+                  >
+                    <option value="ALL">Semua Tahun</option>
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
           </div>
 
           {rolePermissions.exportData && (
@@ -996,13 +1073,17 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
           <p className="text-xs text-slate-500 max-w-md mx-auto">
             Semua proyek pada cakupan {scopeLabel} masih on-track atau selesai tepat waktu sebelum Target Design.
           </p>
-          {scopeMode === 'period' && allProjects.length > periodProjects.length && (
+          {(scopeMode === 'period' || selectedMonth !== 'ALL' || selectedYear !== 'ALL') && (
             <button
               type="button"
-              onClick={() => setScopeMode('all')}
+              onClick={() => {
+                setScopeMode('all');
+                setSelectedMonth('ALL');
+                setSelectedYear('ALL');
+              }}
               className="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
             >
-              Analisa Semua Periode
+              Tampilkan Semua Bulan &amp; Periode
             </button>
           )}
         </div>
@@ -1574,69 +1655,15 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               )}
             </div>
 
-            {/* Visual Fishbone Layout */}
+            {/* Visual Fishbone SVG Diagram */}
             <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {renderFishboneBranchCard('Customer')}
-                {renderFishboneBranchCard('Material')}
-                {renderFishboneBranchCard('Method')}
-              </div>
-
-              <div className="hidden md:flex items-center gap-2 py-1">
-                <div className="flex-1 grid grid-cols-3 gap-3 relative">
-                  <div className="flex justify-center">
-                    <div className="w-px h-5 bg-slate-300" />
-                  </div>
-                  <div className="flex justify-center">
-                    <div className="w-px h-5 bg-slate-300" />
-                  </div>
-                  <div className="flex justify-center">
-                    <div className="w-px h-5 bg-slate-300" />
-                  </div>
-                </div>
-                <div className="w-56 shrink-0" />
-              </div>
-
-              <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
-                <div className="flex-1 flex items-center">
-                  <div className="h-1.5 flex-1 bg-slate-800 rounded-l-full" />
-                  <div className="w-0 h-0 border-y-[7px] border-y-transparent border-l-[12px] border-l-slate-800" />
-                </div>
-                <div className="md:w-64 shrink-0 rounded-xl bg-rose-700 text-white px-4 py-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-semibold text-rose-100 block">
-                      Masalah Utama (Effect)
-                    </span>
-                    <span className="text-xs font-extrabold block truncate">
-                      Keterlambatan Drawing / Design
-                    </span>
-                  </div>
-                  <span className="text-sm font-extrabold tabular-nums shrink-0">
-                    {summaryMetrics.total} SPK
-                  </span>
-                </div>
-              </div>
-
-              <div className="hidden md:flex items-center gap-2 py-1">
-                <div className="flex-1 grid grid-cols-3 gap-3">
-                  <div className="flex justify-center">
-                    <div className="w-px h-5 bg-slate-300" />
-                  </div>
-                  <div className="flex justify-center">
-                    <div className="w-px h-5 bg-slate-300" />
-                  </div>
-                  <div className="flex justify-center">
-                    <div className="w-px h-5 bg-slate-300" />
-                  </div>
-                </div>
-                <div className="w-56 shrink-0" />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {renderFishboneBranchCard('Man')}
-                {renderFishboneBranchCard('Tools')}
-                {renderFishboneBranchCard('Schedule')}
-              </div>
+              <FishboneDiagram
+                branchBuckets={branchBuckets}
+                totalDelayed={summaryMetrics.total}
+                selectedBranch={selectedBranch}
+                onSelectBranch={setSelectedBranch}
+                onOpenPerSpk={handleOpenPerSpk}
+              />
 
               {unclassifiedItems.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
