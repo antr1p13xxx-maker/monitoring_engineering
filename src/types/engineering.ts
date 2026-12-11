@@ -75,6 +75,8 @@ export interface DelaySpkRca {
   why1?: string;
   why2?: string;
   why3?: string;
+  why4?: string;
+  why5?: string;
   rootCause?: string;
   correctiveAction?: string;
   preventiveAction?: string;
@@ -82,6 +84,19 @@ export interface DelaySpkRca {
   actionPic?: string;
   actionDueDate?: string;
   actionStatus?: DelayRcaActionStatus;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface DelayBranchOverride {
+  title?: string;
+  why1?: string;
+  why2?: string;
+  why3?: string;
+  why4?: string;
+  why5?: string;
+  rootCause?: string;
+  correctiveAction?: string;
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -96,9 +111,12 @@ export interface DelayExecutiveActionItem {
 }
 
 export interface DelayExecutiveSummary {
+  customHeadline?: string;
+  fishboneProblemLabel?: string;
   customConclusion?: string;
   followUpDecision?: string;
   actionItems: DelayExecutiveActionItem[];
+  branchOverrides?: Partial<Record<DelayFishboneCategory, DelayBranchOverride>>;
   updatedBy?: string;
   updatedAt?: string;
 }

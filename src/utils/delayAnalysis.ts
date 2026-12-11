@@ -1,4 +1,5 @@
 import {
+  DelayBranchOverride,
   DelayExecutiveActionItem,
   DelayFishboneCategory,
   DelaySpkRca,
@@ -258,6 +259,57 @@ export const FISHBONE_BRANCH_MAP: Record<DelayFishboneCategory, FishboneBranchMe
     acc[branch.key] = branch;
     return acc;
   }, {} as Record<DelayFishboneCategory, FishboneBranchMeta>);
+
+export interface EffectiveBranchAnalysis {
+  key: DelayFishboneCategory;
+  title: string;
+  sixMLabel: string;
+  why1: string;
+  why2: string;
+  why3: string;
+  why4: string;
+  why5: string;
+  rootCause: string;
+  correctiveAction: string;
+  isCustomized: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export function getEffectiveBranchAnalysis(
+  key: DelayFishboneCategory,
+  branchOverrides?: Partial<Record<DelayFishboneCategory, DelayBranchOverride>>
+): EffectiveBranchAnalysis {
+  const base = FISHBONE_BRANCH_MAP[key];
+  const ov = branchOverrides?.[key];
+  const hasCustom = Boolean(
+    ov &&
+      (ov.title?.trim() ||
+        ov.why1?.trim() ||
+        ov.why2?.trim() ||
+        ov.why3?.trim() ||
+        ov.why4?.trim() ||
+        ov.why5?.trim() ||
+        ov.rootCause?.trim() ||
+        ov.correctiveAction?.trim())
+  );
+
+  return {
+    key,
+    title: ov?.title?.trim() || base.title,
+    sixMLabel: base.sixMLabel,
+    why1: ov?.why1?.trim() || base.fiveWhyChain.why1,
+    why2: ov?.why2?.trim() || base.fiveWhyChain.why2,
+    why3: ov?.why3?.trim() || '',
+    why4: ov?.why4?.trim() || '',
+    why5: ov?.why5?.trim() || '',
+    rootCause: ov?.rootCause?.trim() || base.fiveWhyChain.rootCause,
+    correctiveAction: ov?.correctiveAction?.trim() || base.fiveWhyChain.correctiveAction,
+    isCustomized: hasCustom,
+    updatedBy: ov?.updatedBy,
+    updatedAt: ov?.updatedAt
+  };
+}
 
 export interface AnalyzedDelayItem {
   project: EngineeringProject;
@@ -644,6 +696,8 @@ export function normalizeDelaySpkRca(rca?: Partial<DelaySpkRca> | null): DelaySp
     why1: String(rca?.why1 || '').trim(),
     why2: String(rca?.why2 || '').trim(),
     why3: String(rca?.why3 || '').trim(),
+    why4: String(rca?.why4 || '').trim(),
+    why5: String(rca?.why5 || '').trim(),
     rootCause: String(rca?.rootCause || '').trim(),
     correctiveAction: String(rca?.correctiveAction || '').trim(),
     preventiveAction: String(rca?.preventiveAction || '').trim(),
@@ -667,6 +721,8 @@ export function hasCustomSpkRca(project: EngineeringProject): boolean {
       rca.why1?.trim() ||
       rca.why2?.trim() ||
       rca.why3?.trim() ||
+      rca.why4?.trim() ||
+      rca.why5?.trim() ||
       rca.rootCause?.trim() ||
       rca.correctiveAction?.trim() ||
       rca.preventiveAction?.trim() ||
@@ -729,7 +785,8 @@ export function buildAutoSpkRcaDraft(
 export function buildAutoExecutiveConclusion(
   scopeLabel: string,
   analyzedDelays: AnalyzedDelayItem[],
-  paretoBuckets: ParetoBucket[]
+  paretoBuckets: ParetoBucket[],
+  branchOverrides?: Partial<Record<DelayFishboneCategory, DelayBranchOverride>>
 ): {
   headline: string;
   summaryParagraph: string;
@@ -783,29 +840,32 @@ export function buildAutoExecutiveConclusion(
   }
   if (top1 && top1.key !== 'Unclassified') {
     const branch = FISHBONE_BRANCH_MAP[top1.key];
-    nextSteps.push(`Terapkan langkah pencegahan cabang #1 (${branch.shortTitle}): ${branch.fiveWhyChain.correctiveAction}`);
+    const eff1 = getEffectiveBranchAnalysis(top1.key, branchOverrides);
+    nextSteps.push(`Terapkan langkah pencegahan cabang #1 (${branch.shortTitle}): ${eff1.correctiveAction}`);
   }
   if (top2 && top2.key !== 'Unclassified') {
     const branch2 = FISHBONE_BRANCH_MAP[top2.key];
-    nextSteps.push(`Tindak lanjuti cabang #2 (${branch2.shortTitle}): ${branch2.fiveWhyChain.correctiveAction}`);
+    const eff2 = getEffectiveBranchAnalysis(top2.key, branchOverrides);
+    nextSteps.push(`Tindak lanjuti cabang #2 (${branch2.shortTitle}): ${eff2.correctiveAction}`);
   }
 
   return { headline, summaryParagraph, nextSteps };
 }
 
 export function buildRecommendedExecutiveActions(
-  paretoBuckets: ParetoBucket[]
+  paretoBuckets: ParetoBucket[],
+  branchOverrides?: Partial<Record<DelayFishboneCategory, DelayBranchOverride>>
 ): DelayExecutiveActionItem[] {
   const topBranches = paretoBuckets
     .filter((b): b is ParetoBucket & { key: DelayFishboneCategory } => b.key !== 'Unclassified')
     .slice(0, 3);
 
   return topBranches.map((bucket, idx) => {
-    const meta = FISHBONE_BRANCH_MAP[bucket.key];
+    const eff = getEffectiveBranchAnalysis(bucket.key, branchOverrides);
     return {
       id: `rec_${bucket.key}_${Date.now()}_${idx}`,
       branch: bucket.key,
-      action: meta.fiveWhyChain.correctiveAction,
+      action: eff.correctiveAction,
       pic: bucket.key === 'Man' || bucket.key === 'Schedule' ? 'Manager / Lead' : 'PIC Engineering',
       dueDate: '',
       status: 'open'

@@ -7,7 +7,7 @@ import {
   Users,
   Wrench
 } from 'lucide-react';
-import { DelayFishboneCategory } from '../types/engineering';
+import { DelayBranchOverride, DelayFishboneCategory } from '../types/engineering';
 import {
   AnalyzedDelayItem,
   FISHBONE_BRANCH_MAP,
@@ -20,6 +20,8 @@ interface FishboneDiagramProps {
   selectedBranch: FishboneClassificationKey | 'ALL';
   onSelectBranch: (branch: FishboneClassificationKey | 'ALL') => void;
   onOpenPerSpk?: (spk: string) => void;
+  problemLabel?: string;
+  branchOverrides?: Partial<Record<DelayFishboneCategory, DelayBranchOverride>>;
 }
 
 interface BranchGeometry {
@@ -151,9 +153,12 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
   totalDelayed,
   selectedBranch,
   onSelectBranch,
-  onOpenPerSpk
+  onOpenPerSpk,
+  problemLabel,
+  branchOverrides
 }) => {
   const hasActiveFilter = selectedBranch !== 'ALL' && selectedBranch !== 'Unclassified';
+  const effectiveProblemLabel = problemLabel?.trim() || 'Keterlambatan Drawing / Design';
 
   return (
     <div className="w-full overflow-x-auto pb-1">
@@ -193,8 +198,8 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
               <span className="text-[10px] font-semibold text-blue-200 tracking-wide">
                 Masalah Utama
               </span>
-              <span className="text-[15px] font-extrabold leading-tight mt-0.5">
-                Keterlambatan Drawing / Design
+              <span className="text-[15px] font-extrabold leading-tight mt-0.5 line-clamp-2">
+                {effectiveProblemLabel}
               </span>
               <span className="mt-2 text-xs font-bold tabular-nums text-blue-100 border-t border-blue-400/35 pt-1 px-2">
                 {totalDelayed} SPK Terdampak
@@ -289,7 +294,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                         </div>
                         <div className="min-w-0 leading-tight">
                           <div className="text-[12px] font-extrabold truncate">
-                            {geom.indonesianTitle}
+                            {branchOverrides?.[geom.key]?.title?.trim() || geom.indonesianTitle}
                           </div>
                           <div className="text-[10px] text-white/85 truncate tabular-nums">
                             {geom.subLabel} · {sharePct}%

@@ -13,7 +13,10 @@ import {
   Copy, 
   FileText,
   TrendingUp,
-  Cpu
+  Cpu,
+  PenSquare,
+  Save,
+  X
 } from 'lucide-react';
 
 interface AIInsightData {
@@ -44,6 +47,8 @@ export const AIInsightsSection: React.FC<AIInsightsSectionProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [lastGeneratedAt, setLastGeneratedAt] = useState<string | null>(null);
+  const [isEditingInsight, setIsEditingInsight] = useState<boolean>(false);
+  const [insightDraft, setInsightDraft] = useState<AIInsightData | null>(null);
 
   const isManager = userRole === 'Manager';
   const canAccessAI = isManager || (userRole === 'Supervisor' && contextType === 'kpi');
@@ -80,6 +85,8 @@ export const AIInsightsSection: React.FC<AIInsightsSectionProps> = ({
 
       const data: AIInsightData = parsedBody;
       setInsight(data);
+      setIsEditingInsight(false);
+      setInsightDraft(null);
       const now = new Date();
       setLastGeneratedAt(now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     } catch (err: any) {
@@ -88,6 +95,39 @@ export const AIInsightsSection: React.FC<AIInsightsSectionProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleToggleEditInsight = () => {
+    if (!insight) return;
+    if (isEditingInsight) {
+      setIsEditingInsight(false);
+      setInsightDraft(null);
+    } else {
+      setInsightDraft({
+        executiveSummary: insight.executiveSummary,
+        keyFindings: [...insight.keyFindings],
+        strategicRecommendations: [...insight.strategicRecommendations],
+        riskAssessment: insight.riskAssessment,
+        actionPlan: [...insight.actionPlan]
+      });
+      setIsEditingInsight(true);
+    }
+  };
+
+  const handleSaveEditedInsight = () => {
+    if (!insightDraft) return;
+    setInsight({
+      executiveSummary: insightDraft.executiveSummary.trim(),
+      keyFindings: insightDraft.keyFindings.map((s) => s.trim()).filter(Boolean),
+      strategicRecommendations: insightDraft.strategicRecommendations.map((s) => s.trim()).filter(Boolean),
+      riskAssessment: insightDraft.riskAssessment.trim(),
+      actionPlan: insightDraft.actionPlan.map((s) => s.trim()).filter(Boolean)
+    });
+    setIsEditingInsight(false);
+    setInsightDraft(null);
+    setLastGeneratedAt(
+      new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    );
   };
 
   const handleCopyText = () => {
@@ -173,14 +213,26 @@ ${insight.actionPlan.map((a, i) => `[ ] ${a}`).join('\n')}
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto sm:justify-end">
           {insight && (
-            <button
-              onClick={handleCopyText}
-              className="min-h-[42px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-xl bg-white/10 hover:bg-white/15 text-slate-100 border border-white/15 flex items-center justify-center space-x-1.5 transition cursor-pointer"
-              title="Salin ringkasan ke clipboard"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>{copied ? 'Tersalin!' : 'Salin Laporan'}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleToggleEditInsight}
+                className="min-h-[42px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-xl bg-white/10 hover:bg-white/15 text-slate-100 border border-white/15 flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                title="Edit ringkasan, temuan, dan rekomendasi"
+              >
+                {isEditingInsight ? <X className="w-3.5 h-3.5" /> : <PenSquare className="w-3.5 h-3.5" />}
+                <span>{isEditingInsight ? 'Batal Edit' : 'Edit Hasil'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyText}
+                className="min-h-[42px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-xl bg-white/10 hover:bg-white/15 text-slate-100 border border-white/15 flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                title="Salin ringkasan ke clipboard"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{copied ? 'Tersalin!' : 'Salin Laporan'}</span>
+              </button>
+            </>
           )}
 
           <button
@@ -229,7 +281,108 @@ ${insight.actionPlan.map((a, i) => `[ ] ${a}`).join('\n')}
       )}
 
       {/* Insight Content */}
-      {insight && !loading && (
+      {insight && !loading && isEditingInsight && insightDraft ? (
+        <div className="space-y-4 text-xs">
+          <div className="p-4 bg-slate-950/65 rounded-xl border border-cyan-400/35 space-y-2">
+            <label className="block font-bold text-cyan-300 uppercase tracking-wider">
+              Ringkasan Eksekutif
+            </label>
+            <textarea
+              rows={3}
+              value={insightDraft.executiveSummary}
+              onChange={(e) =>
+                setInsightDraft({ ...insightDraft, executiveSummary: e.target.value })
+              }
+              className="w-full rounded-xl bg-slate-900 border border-white/20 px-3 py-2 text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-cyan-400"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-4 bg-indigo-950/55 rounded-xl border border-indigo-400/30 space-y-2">
+              <label className="block font-bold text-cyan-300">
+                Temuan Kunci (1 poin per baris)
+              </label>
+              <textarea
+                rows={4}
+                value={insightDraft.keyFindings.join('\n')}
+                onChange={(e) =>
+                  setInsightDraft({
+                    ...insightDraft,
+                    keyFindings: e.target.value.split('\n')
+                  })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/20 px-3 py-2 text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-cyan-400"
+              />
+            </div>
+            <div className="p-4 bg-emerald-950/50 rounded-xl border border-emerald-400/30 space-y-2">
+              <label className="block font-bold text-emerald-300">
+                Rekomendasi Strategis (1 poin per baris)
+              </label>
+              <textarea
+                rows={4}
+                value={insightDraft.strategicRecommendations.join('\n')}
+                onChange={(e) =>
+                  setInsightDraft({
+                    ...insightDraft,
+                    strategicRecommendations: e.target.value.split('\n')
+                  })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/20 px-3 py-2 text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-4 bg-amber-950/45 rounded-xl border border-amber-400/30 space-y-2">
+              <label className="block font-bold text-amber-300">
+                Evaluasi Risiko &amp; Potensi Hambatan
+              </label>
+              <textarea
+                rows={4}
+                value={insightDraft.riskAssessment}
+                onChange={(e) =>
+                  setInsightDraft({ ...insightDraft, riskAssessment: e.target.value })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/20 px-3 py-2 text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+            </div>
+            <div className="p-4 bg-fuchsia-950/45 rounded-xl border border-fuchsia-400/30 space-y-2">
+              <label className="block font-bold text-fuchsia-300">
+                Action Plan Cepat 7 - 14 Hari (1 poin per baris)
+              </label>
+              <textarea
+                rows={4}
+                value={insightDraft.actionPlan.join('\n')}
+                onChange={(e) =>
+                  setInsightDraft({
+                    ...insightDraft,
+                    actionPlan: e.target.value.split('\n')
+                  })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-white/20 px-3 py-2 text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-fuchsia-400"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleToggleEditInsight}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-100 font-bold"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveEditedInsight}
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold flex items-center gap-1.5"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Simpan Perubahan Insight</span>
+            </button>
+          </div>
+        </div>
+      ) : insight && !loading && (
         <div className="space-y-4">
           {/* Executive Summary Card */}
           <div className="p-4 bg-slate-950/55 rounded-xl border border-cyan-400/30 shadow-inner">

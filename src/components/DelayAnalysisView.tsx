@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DelayBranchOverride,
   DelayExecutiveActionItem,
   DelayExecutiveSummary,
   DelayFishboneCategory,
@@ -22,6 +23,7 @@ import {
   buildParetoSummary,
   buildRecommendedExecutiveActions,
   classifyDelayedProject,
+  getEffectiveBranchAnalysis,
   hasCustomSpkRca,
   normalizeDelaySpkRca
 } from '../utils/delayAnalysis';
@@ -128,8 +130,31 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   const [editingNoteSpk, setEditingNoteSpk] = useState<string | null>(null);
   const [editingNoteText, setEditingNoteText] = useState<string>('');
 
-  // Editable Executive Conclusion & Action Plan state
+  // Editable Executive Conclusion, Fishbone Problem Head & Branch 5-Why state
+  const [isEditingProblemLabel, setIsEditingProblemLabel] = useState<boolean>(false);
+  const [problemLabelDraft, setProblemLabelDraft] = useState<string>('');
+  const [isEditingBranchFiveWhy, setIsEditingBranchFiveWhy] = useState<boolean>(false);
+  const [branchDraft, setBranchDraft] = useState<{
+    title: string;
+    why1: string;
+    why2: string;
+    why3: string;
+    why4: string;
+    why5: string;
+    rootCause: string;
+    correctiveAction: string;
+  }>({
+    title: '',
+    why1: '',
+    why2: '',
+    why3: '',
+    why4: '',
+    why5: '',
+    rootCause: '',
+    correctiveAction: ''
+  });
   const [isEditingConclusion, setIsEditingConclusion] = useState<boolean>(false);
+  const [headlineDraft, setHeadlineDraft] = useState<string>('');
   const [conclusionDraft, setConclusionDraft] = useState<string>('');
   const [decisionDraft, setDecisionDraft] = useState<string>('');
   const [newActionBranch, setNewActionBranch] = useState<DelayFishboneCategory | 'General'>('General');
@@ -332,21 +357,45 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
     [branchBuckets, activeFiveWhyBranch]
   );
 
-  // Executive Conclusion (auto + saved customization)
-  const autoExecutive = useMemo(
-    () => buildAutoExecutiveConclusion(scopeLabel, analyzedDelays, paretoBuckets),
-    [scopeLabel, analyzedDelays, paretoBuckets]
-  );
-
   const savedScopeSummary: DelayExecutiveSummary = useMemo(
     () =>
       delaySummaries[scopeKey] || {
+        customHeadline: '',
+        fishboneProblemLabel: '',
         customConclusion: '',
         followUpDecision: '',
-        actionItems: []
+        actionItems: [],
+        branchOverrides: {}
       },
     [delaySummaries, scopeKey]
   );
+
+  const effectiveActiveFiveWhy = useMemo(
+    () =>
+      getEffectiveBranchAnalysis(
+        activeFiveWhyBranch.key,
+        savedScopeSummary.branchOverrides
+      ),
+    [activeFiveWhyBranch.key, savedScopeSummary.branchOverrides]
+  );
+
+  const effectiveProblemLabel =
+    savedScopeSummary.fishboneProblemLabel?.trim() || 'Keterlambatan Drawing / Design';
+
+  // Executive Conclusion (auto + saved customization)
+  const autoExecutive = useMemo(
+    () =>
+      buildAutoExecutiveConclusion(
+        scopeLabel,
+        analyzedDelays,
+        paretoBuckets,
+        savedScopeSummary.branchOverrides
+      ),
+    [scopeLabel, analyzedDelays, paretoBuckets, savedScopeSummary.branchOverrides]
+  );
+
+  const effectiveHeadline =
+    savedScopeSummary.customHeadline?.trim() || autoExecutive.headline;
 
   const effectiveConclusionText =
     savedScopeSummary.customConclusion?.trim() ||
@@ -355,10 +404,37 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
       .join('\n')}`;
 
   useEffect(() => {
+    setIsEditingProblemLabel(false);
+    setProblemLabelDraft(effectiveProblemLabel);
+  }, [scopeKey, effectiveProblemLabel]);
+
+  useEffect(() => {
+    setIsEditingBranchFiveWhy(false);
+    setBranchDraft({
+      title: effectiveActiveFiveWhy.title,
+      why1: effectiveActiveFiveWhy.why1,
+      why2: effectiveActiveFiveWhy.why2,
+      why3: effectiveActiveFiveWhy.why3,
+      why4: effectiveActiveFiveWhy.why4,
+      why5: effectiveActiveFiveWhy.why5,
+      rootCause: effectiveActiveFiveWhy.rootCause,
+      correctiveAction: effectiveActiveFiveWhy.correctiveAction
+    });
+  }, [scopeKey, effectiveActiveFiveWhy]);
+
+  useEffect(() => {
     setIsEditingConclusion(false);
+    setHeadlineDraft(effectiveHeadline);
     setConclusionDraft(effectiveConclusionText);
     setDecisionDraft(savedScopeSummary.followUpDecision || '');
-  }, [scopeKey, savedScopeSummary.customConclusion, savedScopeSummary.followUpDecision, effectiveConclusionText]);
+  }, [
+    scopeKey,
+    savedScopeSummary.customHeadline,
+    savedScopeSummary.customConclusion,
+    savedScopeSummary.followUpDecision,
+    effectiveHeadline,
+    effectiveConclusionText
+  ]);
 
   // Keep selectedSpk valid when list changes
   const activeSpkItem = useMemo(() => {
@@ -522,10 +598,98 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
     };
   }, [paretoBuckets, viewMode]);
 
+  const handleSaveProblemLabel = () => {
+    if (isReadOnly || !onSaveDelaySummary) return;
+    onSaveDelaySummary(scopeKey, {
+      ...savedScopeSummary,
+      fishboneProblemLabel: problemLabelDraft.trim()
+    });
+    setIsEditingProblemLabel(false);
+  };
+
+  const handleResetProblemLabel = () => {
+    if (isReadOnly || !onSaveDelaySummary) return;
+    onSaveDelaySummary(scopeKey, {
+      ...savedScopeSummary,
+      fishboneProblemLabel: ''
+    });
+    setProblemLabelDraft('Keterlambatan Drawing / Design');
+    setIsEditingProblemLabel(false);
+  };
+
+  const handleSaveBranchFiveWhy = () => {
+    if (isReadOnly || !onSaveDelaySummary) return;
+    const branchKey = activeFiveWhyBranch.key;
+    const override: DelayBranchOverride = {
+      title: branchDraft.title.trim(),
+      why1: branchDraft.why1.trim(),
+      why2: branchDraft.why2.trim(),
+      why3: branchDraft.why3.trim(),
+      why4: branchDraft.why4.trim(),
+      why5: branchDraft.why5.trim(),
+      rootCause: branchDraft.rootCause.trim(),
+      correctiveAction: branchDraft.correctiveAction.trim(),
+      updatedBy: userRole,
+      updatedAt: new Date().toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+    };
+    onSaveDelaySummary(scopeKey, {
+      ...savedScopeSummary,
+      branchOverrides: {
+        ...(savedScopeSummary.branchOverrides || {}),
+        [branchKey]: override
+      }
+    });
+    setIsEditingBranchFiveWhy(false);
+  };
+
+  const handleResetBranchFiveWhy = () => {
+    if (isReadOnly || !onSaveDelaySummary) return;
+    const branchKey = activeFiveWhyBranch.key;
+    const nextOverrides = { ...(savedScopeSummary.branchOverrides || {}) };
+    delete nextOverrides[branchKey];
+    onSaveDelaySummary(scopeKey, {
+      ...savedScopeSummary,
+      branchOverrides: nextOverrides
+    });
+    setIsEditingBranchFiveWhy(false);
+  };
+
+  const handleAddBranchCapaToActionPlan = () => {
+    if (isReadOnly || !onSaveDelaySummary) return;
+    const capaText = effectiveActiveFiveWhy.correctiveAction.trim();
+    if (!capaText) return;
+    const exists = (savedScopeSummary.actionItems || []).some(
+      (a) => a.action.trim().toLowerCase() === capaText.toLowerCase()
+    );
+    if (exists) return;
+    const item: DelayExecutiveActionItem = {
+      id: `branch_act_${activeFiveWhyBranch.key}_${Date.now()}`,
+      branch: activeFiveWhyBranch.key,
+      action: capaText,
+      pic:
+        activeFiveWhyBranch.key === 'Man' || activeFiveWhyBranch.key === 'Schedule'
+          ? 'Manager / Lead'
+          : 'PIC Engineering',
+      dueDate: '',
+      status: 'open'
+    };
+    onSaveDelaySummary(scopeKey, {
+      ...savedScopeSummary,
+      actionItems: [item, ...(savedScopeSummary.actionItems || [])]
+    });
+  };
+
   const handleSaveExecutiveConclusion = () => {
     if (isReadOnly || !onSaveDelaySummary) return;
     onSaveDelaySummary(scopeKey, {
       ...savedScopeSummary,
+      customHeadline: headlineDraft.trim(),
       customConclusion: conclusionDraft.trim(),
       followUpDecision: decisionDraft.trim()
     });
@@ -537,9 +701,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
     const autoText = `${autoExecutive.summaryParagraph}\n\nLangkah Prioritas:\n${autoExecutive.nextSteps
       .map((s, idx) => `${idx + 1}. ${s}`)
       .join('\n')}`;
+    setHeadlineDraft(autoExecutive.headline);
     setConclusionDraft(autoText);
     onSaveDelaySummary(scopeKey, {
       ...savedScopeSummary,
+      customHeadline: '',
       customConclusion: ''
     });
     setIsEditingConclusion(false);
@@ -567,7 +733,10 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
   const handleImportParetoActions = () => {
     if (isReadOnly || !onSaveDelaySummary) return;
-    const recs = buildRecommendedExecutiveActions(paretoBuckets);
+    const recs = buildRecommendedExecutiveActions(
+      paretoBuckets,
+      savedScopeSummary.branchOverrides
+    );
     const existingTexts = new Set(
       (savedScopeSummary.actionItems || []).map((a) => a.action.trim().toLowerCase())
     );
@@ -684,7 +853,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
       // Executive Conclusion Box
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9.5);
-      doc.text('Kesimpulan Eksekutif & Keputusan Tindak Lanjut:', 14, 25);
+      doc.text(`Kesimpulan Eksekutif: ${effectiveHeadline}`, 14, 25);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       const conclusionWrapped = doc.splitTextToSize(effectiveConclusionText, 268);
@@ -706,7 +875,9 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
         head: [['Peringkat Pareto', 'Cabang Fishbone (6M)', 'Jumlah SPK', 'Total Hari Telat', 'Rata-rata (hr)', 'Porsi (%)', 'Kumulatif (%)']],
         body: paretoBuckets.map((b, i) => [
           `#${i + 1}`,
-          b.label,
+          b.key !== 'Unclassified' && savedScopeSummary.branchOverrides?.[b.key]?.title?.trim()
+            ? savedScopeSummary.branchOverrides[b.key]!.title!.trim()
+            : b.label,
           b.count,
           b.totalDelayDays,
           b.avgDelayDays,
@@ -721,10 +892,43 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
       const afterParetoY = ((doc as any).lastAutoTable?.finalY || 80) + 6;
 
+      // Table 1b: 5-Why & CAPA Cabang Fishbone
+      const activeBranchRows = FISHBONE_BRANCHES.filter((b) => {
+        const hasCases = (branchBuckets.get(b.key) || []).length > 0;
+        const eff = getEffectiveBranchAnalysis(b.key, savedScopeSummary.branchOverrides);
+        return hasCases || eff.isCustomized;
+      }).map((b) => {
+        const eff = getEffectiveBranchAnalysis(b.key, savedScopeSummary.branchOverrides);
+        const whySummary = [
+          `Why 1: ${eff.why1}`,
+          `Why 2: ${eff.why2}`,
+          eff.why3 ? `Why 3: ${eff.why3}` : '',
+          eff.why4 ? `Why 4: ${eff.why4}` : '',
+          eff.why5 ? `Why 5: ${eff.why5}` : ''
+        ]
+          .filter(Boolean)
+          .join(' | ');
+        return [eff.title, whySummary, eff.rootCause, eff.correctiveAction];
+      });
+
+      if (activeBranchRows.length > 0) {
+        autoTable(doc, {
+          startY: afterParetoY,
+          head: [['Cabang Fishbone', 'Analisa 5-Why Cabang', 'Akar Masalah (Root Cause)', 'Rencana Perbaikan (CAPA)']],
+          body: activeBranchRows,
+          theme: 'grid',
+          headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontSize: 7.5 },
+          bodyStyles: { fontSize: 7 },
+          margin: { left: 14, right: 14 }
+        });
+      }
+
+      const afterBranchY = ((doc as any).lastAutoTable?.finalY || afterParetoY) + 6;
+
       // Action Plan Departemen if any
       if ((savedScopeSummary.actionItems || []).length > 0) {
         autoTable(doc, {
-          startY: afterParetoY,
+          startY: afterBranchY,
           head: [['Cabang', 'Rencana Aksi Departemen (CAPA)', 'PIC', 'Target Selesai', 'Status']],
           body: (savedScopeSummary.actionItems || []).map((a) => [
             a.branch,
@@ -740,7 +944,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
         });
       }
 
-      const afterActionY = ((doc as any).lastAutoTable?.finalY || afterParetoY) + 6;
+      const afterActionY = ((doc as any).lastAutoTable?.finalY || afterBranchY) + 6;
 
       // Table 3: Itemized Delayed SPKs with Per-SPK RCA summary
       autoTable(doc, {
@@ -812,6 +1016,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
           ['Why 1 (Gejala)', spkRcaDraft.why1 || '-'],
           ['Why 2 (Penyebab Lanjutan)', spkRcaDraft.why2 || '-'],
           ['Why 3 (Faktor Sistemik)', spkRcaDraft.why3 || '-'],
+          ...(spkRcaDraft.why4?.trim() ? [['Why 4 (Pendalaman Sistem)', spkRcaDraft.why4.trim()]] : []),
+          ...(spkRcaDraft.why5?.trim() ? [['Why 5 (Pendalaman Akar)', spkRcaDraft.why5.trim()]] : []),
           ['Akar Masalah (Root Cause)', spkRcaDraft.rootCause || '-'],
           ['Kesimpulan Analisa SPK', spkRcaDraft.conclusion || '-'],
           ['Tindakan Koreksi (Containment)', spkRcaDraft.correctiveAction || '-'],
@@ -1497,6 +1703,41 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   />
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">
+                      Why 4 — Pendalaman Proses (Opsional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={isReadOnly}
+                      value={spkRcaDraft.why4 || ''}
+                      onChange={(e) => {
+                        setSpkRcaDraft((prev) => ({ ...prev, why4: e.target.value }));
+                        setSpkDraftDirty(true);
+                      }}
+                      placeholder="Mengapa sistem/proses belum mencegah hal di Why 3?"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">
+                      Why 5 — Pendalaman Akar (Opsional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={isReadOnly}
+                      value={spkRcaDraft.why5 || ''}
+                      onChange={(e) => {
+                        setSpkRcaDraft((prev) => ({ ...prev, why5: e.target.value }));
+                        setSpkDraftDirty(true);
+                      }}
+                      placeholder="Temuan terdalam sebelum Root Cause..."
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block font-bold text-amber-900 mb-1">
                     Akar Masalah Utama (Root Cause)
@@ -1641,19 +1882,69 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   Diagram Fishbone (Ishikawa 6M)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Klik salah satu tulang penyebab untuk memfilter daftar SPK dan melihat analisis 5-Why di bawah.
+                  Klik salah satu tulang penyebab untuk memfilter daftar SPK dan melihat/mengedit analisis 5-Why di bawah.
                 </p>
               </div>
-              {selectedBranch !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedBranch('ALL')}
-                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
-                >
-                  Tampilkan Semua Cabang
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {!isReadOnly && onSaveDelaySummary && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingProblemLabel((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition ${
+                      isEditingProblemLabel
+                        ? 'bg-slate-200 border-slate-300 text-slate-800'
+                        : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    <PenSquare className="w-3.5 h-3.5" />
+                    <span>{isEditingProblemLabel ? 'Tutup Editor Judul' : 'Edit Judul Masalah'}</span>
+                  </button>
+                )}
+                {selectedBranch !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBranch('ALL')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
+                  >
+                    Tampilkan Semua Cabang
+                  </button>
+                )}
+              </div>
             </div>
+
+            {isEditingProblemLabel && !isReadOnly && onSaveDelaySummary && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
+                <span className="font-bold text-slate-700 shrink-0">
+                  Judul Masalah Utama (Kepala Ikan):
+                </span>
+                <input
+                  type="text"
+                  value={problemLabelDraft}
+                  onChange={(e) => setProblemLabelDraft(e.target.value)}
+                  placeholder="Keterlambatan Drawing / Design"
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-900 font-semibold focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {savedScopeSummary.fishboneProblemLabel?.trim() && (
+                    <button
+                      type="button"
+                      onClick={handleResetProblemLabel}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold"
+                    >
+                      Reset
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveProblemLabel}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Simpan</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Visual Fishbone SVG Diagram */}
             <div className="space-y-3">
@@ -1663,6 +1954,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 selectedBranch={selectedBranch}
                 onSelectBranch={setSelectedBranch}
                 onOpenPerSpk={handleOpenPerSpk}
+                problemLabel={effectiveProblemLabel}
+                branchOverrides={savedScopeSummary.branchOverrides}
               />
 
               {unclassifiedItems.length > 0 && (
@@ -1759,41 +2052,240 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               </div>
             </div>
 
-            {/* 5-Why & CAPA Panel */}
+            {/* 5-Why & CAPA Panel (Editable per Branch) */}
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
-                  <div className="flex items-start gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-start gap-2 min-w-0">
                     <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="text-sm font-extrabold text-slate-900">
                         Analisa 5-Why &amp; Rencana Perbaikan Cabang
                       </h3>
-                      <p className="text-xs text-slate-500">
-                        Fokus cabang: <strong className="text-slate-800">{activeFiveWhyBranch.title}</strong> ({activeFiveWhyItems.length} kasus)
+                      <p className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+                        <span>
+                          Fokus: <strong className="text-slate-800">{effectiveActiveFiveWhy.title}</strong> ({activeFiveWhyItems.length} kasus)
+                        </span>
+                        {effectiveActiveFiveWhy.isCustomized && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            Diedit manual
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <select
+                      aria-label="Pilih cabang 5-Why untuk dilihat atau diedit"
+                      value={activeFiveWhyBranch.key}
+                      onChange={(e) => setSelectedBranch(e.target.value as DelayFishboneCategory)}
+                      className="text-[11px] font-bold bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    >
+                      {FISHBONE_BRANCHES.map((b) => (
+                        <option key={b.key} value={b.key}>
+                          {savedScopeSummary.branchOverrides?.[b.key]?.title?.trim() || b.shortTitle}
+                        </option>
+                      ))}
+                    </select>
+
+                    {!isReadOnly && onSaveDelaySummary && (
+                      <>
+                        {effectiveActiveFiveWhy.isCustomized && (
+                          <button
+                            type="button"
+                            onClick={handleResetBranchFiveWhy}
+                            title="Kembalikan analisa cabang ini ke template standar"
+                            className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold flex items-center gap-1"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reset</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingBranchFiveWhy((prev) => !prev)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
+                            isEditingBranchFiveWhy
+                              ? 'bg-slate-200 text-slate-800'
+                              : 'bg-slate-900 hover:bg-slate-800 text-white'
+                          }`}
+                        >
+                          <PenSquare className="w-3 h-3" />
+                          <span>{isEditingBranchFiveWhy ? 'Tutup' : 'Edit Cabang'}</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                <div className="space-y-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="font-bold text-slate-900 block mb-0.5">1. Gejala &amp; Dampak (Why 1)</span>
-                    <p className="text-slate-700 leading-relaxed">{activeFiveWhyBranch.fiveWhyChain.why1}</p>
+                {isEditingBranchFiveWhy && !isReadOnly && onSaveDelaySummary ? (
+                  <div className="space-y-2.5 text-xs">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Nama / Fokus Cabang Fishbone
+                      </label>
+                      <input
+                        type="text"
+                        value={branchDraft.title}
+                        onChange={(e) => setBranchDraft((p) => ({ ...p, title: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-slate-900 font-semibold focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        1. Gejala &amp; Dampak (Why 1)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={branchDraft.why1}
+                        onChange={(e) => setBranchDraft((p) => ({ ...p, why1: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        2. Penyebab Lanjutan (Why 2)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={branchDraft.why2}
+                        onChange={(e) => setBranchDraft((p) => ({ ...p, why2: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block font-bold text-slate-600 mb-1">
+                          3. Pendalaman (Why 3 — Opsional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={branchDraft.why3}
+                          onChange={(e) => setBranchDraft((p) => ({ ...p, why3: e.target.value }))}
+                          placeholder="Tambahkan Why 3 jika perlu..."
+                          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-600 mb-1">
+                          4. Pendalaman (Why 4 — Opsional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={branchDraft.why4}
+                          onChange={(e) => setBranchDraft((p) => ({ ...p, why4: e.target.value }))}
+                          placeholder="Tambahkan Why 4 jika perlu..."
+                          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-600 mb-1">
+                        5. Faktor Terdalam (Why 5 — Opsional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={branchDraft.why5}
+                        onChange={(e) => setBranchDraft((p) => ({ ...p, why5: e.target.value }))}
+                        placeholder="Pendalaman ke-5 sebelum kesimpulan Root Cause..."
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-amber-900 mb-1">
+                        Akar Masalah Utama (Root Cause)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={branchDraft.rootCause}
+                        onChange={(e) => setBranchDraft((p) => ({ ...p, rootCause: e.target.value }))}
+                        className="w-full rounded-xl border border-amber-300 bg-amber-50/40 px-3 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-600 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-emerald-900 mb-1">
+                        Tindakan Koreksi &amp; Pencegahan (CAPA)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={branchDraft.correctiveAction}
+                        onChange={(e) => setBranchDraft((p) => ({ ...p, correctiveAction: e.target.value }))}
+                        className="w-full rounded-xl border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingBranchFiveWhy(false)}
+                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveBranchFiveWhy}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan Cabang</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="font-bold text-slate-900 block mb-0.5">2. Penyebab Lanjutan (Why 2)</span>
-                    <p className="text-slate-700 leading-relaxed">{activeFiveWhyBranch.fiveWhyChain.why2}</p>
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-bold text-slate-900 block mb-0.5">1. Gejala &amp; Dampak (Why 1)</span>
+                      <p className="text-slate-700 leading-relaxed">{effectiveActiveFiveWhy.why1}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-bold text-slate-900 block mb-0.5">2. Penyebab Lanjutan (Why 2)</span>
+                      <p className="text-slate-700 leading-relaxed">{effectiveActiveFiveWhy.why2}</p>
+                    </div>
+                    {(effectiveActiveFiveWhy.why3 || effectiveActiveFiveWhy.why4 || effectiveActiveFiveWhy.why5) && (
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        {effectiveActiveFiveWhy.why3 && (
+                          <div>
+                            <span className="font-bold text-slate-900">Why 3: </span>
+                            <span className="text-slate-700">{effectiveActiveFiveWhy.why3}</span>
+                          </div>
+                        )}
+                        {effectiveActiveFiveWhy.why4 && (
+                          <div>
+                            <span className="font-bold text-slate-900">Why 4: </span>
+                            <span className="text-slate-700">{effectiveActiveFiveWhy.why4}</span>
+                          </div>
+                        )}
+                        {effectiveActiveFiveWhy.why5 && (
+                          <div>
+                            <span className="font-bold text-slate-900">Why 5: </span>
+                            <span className="text-slate-700">{effectiveActiveFiveWhy.why5}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                      <span className="font-bold text-amber-950 block mb-0.5">Akar Masalah (Root Cause)</span>
+                      <p className="text-amber-900 leading-relaxed">{effectiveActiveFiveWhy.rootCause}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                      <div>
+                        <span className="font-bold text-emerald-950 block mb-0.5">Tindakan Koreksi &amp; Pencegahan (CAPA)</span>
+                        <p className="text-emerald-900 leading-relaxed">{effectiveActiveFiveWhy.correctiveAction}</p>
+                      </div>
+                      {!isReadOnly && onSaveDelaySummary && (
+                        <button
+                          type="button"
+                          onClick={handleAddBranchCapaToActionPlan}
+                          className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 underline flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Masukkan CAPA ke Action Plan Departemen</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-                    <span className="font-bold text-amber-950 block mb-0.5">3. Akar Masalah (Root Cause)</span>
-                    <p className="text-amber-900 leading-relaxed">{activeFiveWhyBranch.fiveWhyChain.rootCause}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                    <span className="font-bold text-emerald-950 block mb-0.5">4. Tindakan Koreksi &amp; Pencegahan (CAPA)</span>
-                    <p className="text-emerald-900 leading-relaxed">{activeFiveWhyBranch.fiveWhyChain.correctiveAction}</p>
-                  </div>
-                </div>
+                )}
               </div>
 
               {activeFiveWhyItems.length > 0 && (
@@ -1828,8 +2320,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     Kesimpulan Analisa &amp; Langkah Tindak Lanjut ({scopeLabel})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {autoExecutive.headline}
-                    {savedScopeSummary.customConclusion?.trim() && (
+                    {effectiveHeadline}
+                    {(savedScopeSummary.customConclusion?.trim() || savedScopeSummary.customHeadline?.trim()) && (
                       <>
                         <span aria-hidden="true"> · </span>
                         <span className="text-slate-700 font-semibold">Kesimpulan sudah disesuaikan manual</span>
@@ -1841,7 +2333,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
               {!isReadOnly && onSaveDelaySummary && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {savedScopeSummary.customConclusion?.trim() && (
+                  {(savedScopeSummary.customConclusion?.trim() || savedScopeSummary.customHeadline?.trim()) && (
                     <button
                       type="button"
                       onClick={handleResetConclusionToAuto}
@@ -1869,6 +2361,18 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
             {isEditingConclusion ? (
               <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Judul / Sorotan Utama Kesimpulan
+                  </label>
+                  <input
+                    type="text"
+                    value={headlineDraft}
+                    onChange={(e) => setHeadlineDraft(e.target.value)}
+                    placeholder={autoExecutive.headline}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
                     Narasi Kesimpulan &amp; Prioritas Perbaikan
@@ -2387,13 +2891,45 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                       {item.project.keterangan ? 'Ubah keterangan' : '+ Isi keterangan'}
                                     </button>
                                   )}
-                                  {hasSpkRca && (
-                                    <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                                      <CheckCircle2 className="w-3 h-3 shrink-0" />
-                                      <span>
-                                        RCA: {ACTION_STATUS_LABELS[spkActionStatus || 'open']}
+                                  {!isReadOnly && onUpdateDelayCause ? (
+                                    <select
+                                      aria-label={`Status RCA ${item.project.SPK}`}
+                                      value={spkActionStatus || 'open'}
+                                      onChange={(e) => {
+                                        const nextStatus = e.target.value as DelayRcaActionStatus;
+                                        const mergedRca = {
+                                          ...normalizeDelaySpkRca(item.project.delayRca),
+                                          actionStatus: nextStatus
+                                        };
+                                        onUpdateDelayCause(
+                                          item.project.SPK,
+                                          activeCatValue,
+                                          item.project.keterangan || '',
+                                          mergedRca
+                                        );
+                                      }}
+                                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold focus:outline-none cursor-pointer ${
+                                        spkActionStatus === 'closed'
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                          : spkActionStatus === 'in_progress'
+                                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                                      }`}
+                                      title="Ubah status tindak lanjut RCA SPK ini"
+                                    >
+                                      <option value="open">RCA: Open</option>
+                                      <option value="in_progress">RCA: Proses</option>
+                                      <option value="closed">RCA: Selesai</option>
+                                    </select>
+                                  ) : (
+                                    hasSpkRca && (
+                                      <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                        <span>
+                                          RCA: {ACTION_STATUS_LABELS[spkActionStatus || 'open']}
+                                        </span>
                                       </span>
-                                    </span>
+                                    )
                                   )}
                                 </div>
                               </div>
