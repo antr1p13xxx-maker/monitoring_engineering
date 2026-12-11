@@ -63,7 +63,11 @@ import {
   Columns3,
   History,
   ClipboardList,
-  GitBranch
+  GitBranch,
+  Eye,
+  EyeOff,
+  Pin,
+  PinOff
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -111,6 +115,26 @@ const getTargetDesignDeadlineInfo = (targetDateStr?: string, status?: string): D
   }
   return null;
 };
+
+const USER_HIDDEN_CORE_COLS_KEY = 'eng_user_hidden_core_cols_v1';
+const USER_FREEZE_MODE_KEY = 'eng_user_freeze_mode_v1';
+
+type TableFreezeMode = 'full' | 'compact' | 'none';
+
+const TOGGLEABLE_CORE_COLUMNS: ReadonlyArray<{
+  key: string;
+  label: string;
+  shortLabel: string;
+}> = [
+  { key: 'Bulan', label: 'Bulan', shortLabel: 'Bulan' },
+  { key: 'SPK', label: 'SPK', shortLabel: 'SPK' },
+  { key: 'Nomor PO', label: 'Nomor PO', shortLabel: 'No PO' },
+  { key: 'Customer', label: 'Customer', shortLabel: 'Customer' },
+  { key: 'Status', label: 'Status', shortLabel: 'Status' },
+  { key: 'Delivery Time', label: 'Delivery Time', shortLabel: 'Delivery' },
+  { key: 'Nama Project', label: 'Nama Project', shortLabel: 'Nama Project' },
+  { key: 'PIC', label: 'PIC', shortLabel: 'PIC' }
+];
 
 interface MonitoringViewProps {
   projects: EngineeringProject[];
@@ -178,17 +202,86 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onCustomFieldChange,
   rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
+  // Per-user column visibility & sticky freeze preference (available to ALL roles)
+  const [userHiddenCoreCols, setUserHiddenCoreCols] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(USER_HIDDEN_CORE_COLS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((x): x is string => typeof x === 'string');
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [freezeMode, setFreezeMode] = useState<TableFreezeMode>(() => {
+    try {
+      const saved = localStorage.getItem(USER_FREEZE_MODE_KEY);
+      if (saved === 'full' || saved === 'compact' || saved === 'none') return saved;
+    } catch {
+      // ignore
+    }
+    return 'full';
+  });
+  const [isUserColumnMenuOpen, setIsUserColumnMenuOpen] = useState(false);
+  const userColumnMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USER_HIDDEN_CORE_COLS_KEY, JSON.stringify(userHiddenCoreCols));
+    } catch {
+      // ignore
+    }
+  }, [userHiddenCoreCols]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USER_FREEZE_MODE_KEY, freezeMode);
+    } catch {
+      // ignore
+    }
+  }, [freezeMode]);
+
+  useEffect(() => {
+    if (!isUserColumnMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (userColumnMenuRef.current && !userColumnMenuRef.current.contains(e.target as Node)) {
+        setIsUserColumnMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isUserColumnMenuOpen]);
+
   // Dynamic Table Column Configuration
   const effectiveColumns = useMemo(
     () => (columns && columns.length > 0 ? columns : DEFAULT_MONITORING_COLUMNS),
     [columns]
   );
-  const visibleColumns = useMemo(
+  const globalVisibleColumns = useMemo(
     () =>
       effectiveColumns.filter(
         (c) => c.visible && (rolePermissions.cadDriveLink || c.key !== '__cad__')
       ),
     [effectiveColumns, rolePermissions.cadDriveLink]
+  );
+  const userHiddenCoreColSet = useMemo(
+    () => new Set(userHiddenCoreCols),
+    [userHiddenCoreCols]
+  );
+  const availableToggleCoreCols = useMemo(
+    () =>
+      TOGGLEABLE_CORE_COLUMNS.filter((tc) =>
+        globalVisibleColumns.some((gc) => gc.key === tc.key)
+      ),
+    [globalVisibleColumns]
+  );
+  const visibleColumns = useMemo(
+    () => globalVisibleColumns.filter((c) => !userHiddenCoreColSet.has(c.key)),
+    [globalVisibleColumns, userHiddenCoreColSet]
   );
   const activeChecklistColumns = useMemo(
     () => getActiveChecklistColumns(effectiveColumns),
@@ -202,10 +295,47 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     () => getCustomFormColumns(effectiveColumns),
     [effectiveColumns]
   );
+  const stickyInputColumns = useMemo(() => {
+    if (freezeMode === 'none') {
+      return visibleColumns.map((c) => ({ ...c, frozenWidthPx: undefined }));
+    }
+    if (freezeMode === 'compact') {
+      const compactFreezeKeys = new Set(['__no__', 'SPK', 'Nama Project']);
+      return visibleColumns.map((c) =>
+        compactFreezeKeys.has(c.key) ? c : { ...c, frozenWidthPx: undefined }
+      );
+    }
+    return visibleColumns;
+  }, [visibleColumns, freezeMode]);
   const stickyOffsets = useMemo(
-    () => computeStickyColumnOffsets(visibleColumns),
-    [visibleColumns]
+    () => computeStickyColumnOffsets(stickyInputColumns),
+    [stickyInputColumns]
   );
+
+  const toggleUserCoreColumn = (colKey: string) => {
+    setUserHiddenCoreCols((prev) =>
+      prev.includes(colKey) ? prev.filter((k) => k !== colKey) : [...prev, colKey]
+    );
+  };
+
+  const applyUserColumnPreset = (preset: 'all' | 'compact' | 'checklist_focus') => {
+    if (preset === 'all') {
+      setUserHiddenCoreCols([]);
+      return;
+    }
+    if (preset === 'compact') {
+      setUserHiddenCoreCols(['Bulan', 'Nomor PO', 'Delivery Time', 'PIC']);
+      return;
+    }
+    setUserHiddenCoreCols([
+      'Bulan',
+      'Nomor PO',
+      'Customer',
+      'Status',
+      'Delivery Time',
+      'PIC'
+    ]);
+  };
 
   const [isColumnManagerOpen, setIsColumnManagerOpen] = useState(false);
   const [editingCustomCell, setEditingCustomCell] = useState<{
@@ -2777,6 +2907,185 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
       {/* Main Table with Frozen Sticky Columns (desktop always, mobile only when toggled to 'table') */}
       <div className={`${mobileDisplayMode === 'table' ? 'flex' : 'hidden md:flex'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex-col`}>
+        {/* Per-User Quick Column Hide/Show + Dropdown Preset + Sticky Freeze Switcher */}
+        {availableToggleCoreCols.length > 0 && (
+          <div className="px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+            {/* Quick Individual Toggle Buttons (Opsi 1) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-600 mr-0.5 whitespace-nowrap">
+                Kolom Identitas:
+              </span>
+              {availableToggleCoreCols.map((tc) => {
+                const isHidden = userHiddenCoreColSet.has(tc.key);
+                return (
+                  <button
+                    key={tc.key}
+                    type="button"
+                    onClick={() => toggleUserCoreColumn(tc.key)}
+                    aria-pressed={!isHidden}
+                    title={
+                      isHidden
+                        ? `Klik untuk memunculkan kolom ${tc.label}`
+                        : `Klik untuk menyembunyikan kolom ${tc.label}`
+                    }
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition whitespace-nowrap ${
+                      isHidden
+                        ? 'bg-slate-100/80 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-white'
+                        : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100 shadow-2xs'
+                    }`}
+                  >
+                    {isHidden ? (
+                      <EyeOff className="w-3 h-3 text-slate-400 shrink-0" />
+                    ) : (
+                      <Eye className="w-3 h-3 text-blue-600 shrink-0" />
+                    )}
+                    <span className={isHidden ? 'line-through' : ''}>{tc.shortLabel}</span>
+                  </button>
+                );
+              })}
+
+              {userHiddenCoreCols.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => applyUserColumnPreset('all')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white transition whitespace-nowrap"
+                >
+                  Tampilkan Semua
+                </button>
+              )}
+            </div>
+
+            {/* Right Group: Freeze Mode (Opsi 3) + Preset & Checklist Dropdown (Opsi 2) */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div
+                className="flex items-center p-0.5 bg-slate-200/75 rounded-lg border border-slate-200"
+                title="Atur mode tempel (freeze) kolom kiri saat geser ke kanan"
+              >
+                <button
+                  type="button"
+                  onClick={() => setFreezeMode('full')}
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition whitespace-nowrap ${
+                    freezeMode === 'full'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Pin className="w-3 h-3 shrink-0" />
+                  <span>Freeze Penuh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFreezeMode('compact')}
+                  title="Hanya SPK & Nama Project yang menempel di kiri saat digeser ke kanan"
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold transition whitespace-nowrap ${
+                    freezeMode === 'compact'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Ringkas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFreezeMode('none')}
+                  title="Lepas semua freeze kiri agar seluruh tabel bebas digeser"
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition whitespace-nowrap ${
+                    freezeMode === 'none'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <PinOff className="w-3 h-3 shrink-0" />
+                  <span>Lepas Freeze</span>
+                </button>
+              </div>
+
+              <div className="relative" ref={userColumnMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsUserColumnMenuOpen((v) => !v)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
+                    isUserColumnMenuOpen || userHiddenCoreCols.length > 0
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span className="tabular-nums">
+                    Tampilan ({availableToggleCoreCols.length - availableToggleCoreCols.filter((c) => userHiddenCoreColSet.has(c.key)).length}/{availableToggleCoreCols.length})
+                  </span>
+                  <ChevronDown className="w-3 h-3 shrink-0" />
+                </button>
+
+                {isUserColumnMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-64 bg-white rounded-xl border border-slate-200 shadow-xl z-40 p-3 space-y-2.5 text-xs">
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-extrabold text-slate-800">
+                        Preset Cepat Tampilan Saya
+                      </p>
+                      <div className="grid grid-cols-1 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyUserColumnPreset('all');
+                            setIsUserColumnMenuOpen(false);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-semibold text-slate-700 transition"
+                        >
+                          Tampilkan Semua (Lengkap)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyUserColumnPreset('compact');
+                            setIsUserColumnMenuOpen(false);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-semibold text-slate-700 transition"
+                        >
+                          Ringkas (SPK, Customer, Status, Project)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyUserColumnPreset('checklist_focus');
+                            setIsUserColumnMenuOpen(false);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-semibold text-slate-700 transition"
+                        >
+                          Fokus Checklist (SPK &amp; Project Saja)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-2 space-y-1">
+                      <p className="text-[11px] font-extrabold text-slate-800 mb-1">
+                        Centang Kolom yang Ditampilkan
+                      </p>
+                      {availableToggleCoreCols.map((tc) => {
+                        const checked = !userHiddenCoreColSet.has(tc.key);
+                        return (
+                          <label
+                            key={tc.key}
+                            className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 cursor-pointer"
+                          >
+                            <span className="font-semibold text-slate-700">{tc.label}</span>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleUserCoreColumn(tc.key)}
+                              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto max-h-[640px] relative scrollbar-thin">
           <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead>
