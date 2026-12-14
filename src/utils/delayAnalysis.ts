@@ -251,6 +251,50 @@ export const FISHBONE_BRANCHES: FishboneBranchMeta[] = [
       rootCause: 'Penentuan Target Design belum memakai standar estimasi jam kerja per kompleksitas & Qty Drawing.',
       correctiveAction: 'Gunakan rumus estimasi lead time berbasis Qty Drawing dan tandai proyek urgent sejak SPK terbit.'
     }
+  },
+  {
+    key: 'Environment',
+    shortTitle: 'Environment',
+    title: 'Environment & Kondisi Kerja',
+    sixMLabel: 'Environment / K3',
+    position: 'bottom',
+    description: 'Kondisi lingkungan kerja, pencahayaan, kebisingan, suhu/AC, ergonomi workstation, gangguan listrik/internet, atau faktor K3.',
+    keywords: [
+      'lingkungan',
+      'environment',
+      'k3',
+      'safety',
+      'listrik',
+      'mati lampu',
+      'padam',
+      'internet',
+      'wifi',
+      'panas',
+      'bising',
+      'sempit',
+      'ergonomi',
+      'kecelakaan',
+      'bahaya',
+      'banjir',
+      'suhu',
+      'hse',
+      '5r',
+      'ruangan',
+      'meja',
+      'kursi',
+      'ac ',
+      'ventilasi'
+    ],
+    accentText: 'text-teal-800',
+    accentBg: 'bg-teal-50',
+    accentBorder: 'border-teal-200',
+    barColor: '#0D9488',
+    fiveWhyChain: {
+      why1: 'Fokus dan produktivitas desain terganggu akibat kondisi lingkungan kerja, infrastruktur listrik/jaringan, atau aspek K3.',
+      why2: 'Gangguan utilitas ruangan, ergonomi workstation, atau paparan kebisingan area produksi tidak segera dimitigasi.',
+      rootCause: 'Belum ada standar inspeksi kesiapan lingkungan kerja & K3 (5R, ergonomi, utilitas CAD) secara berkala di area Engineering.',
+      correctiveAction: 'Lakukan audit 5R & K3 workstation bulanan, sediakan backup UPS/jaringan, dan pisahkan area koordinasi bising dari zona fokus desain.'
+    }
   }
 ];
 

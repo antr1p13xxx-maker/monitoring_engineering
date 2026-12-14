@@ -28,7 +28,7 @@ export const ROLE_PERMISSION_DEFINITIONS: RolePermissionDefinition[] = [
   {
     key: 'delayAnalysis',
     label: 'Analisa Keterlambatan (Fishbone)',
-    description: 'Tab Fishbone 6M, Pareto 80/20, Kesimpulan & analisa RCA per SPK',
+    description: 'Tab Fishbone 6M + Environment, Pareto 80/20, Kesimpulan & analisa RCA per SPK',
     group: 'Menu Utama'
   },
   {

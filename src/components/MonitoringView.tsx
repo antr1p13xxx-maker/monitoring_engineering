@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
@@ -21,6 +21,7 @@ import {
 import { classifyDelayedProject } from '../utils/delayAnalysis';
 import { StandartPartHandoverView } from './StandartPartHandoverView';
 import { DelayAnalysisView } from './DelayAnalysisView';
+import { Analysis4M1EView } from './Analysis4M1EView';
 import { 
   FolderOpen, 
   RotateCw, 
@@ -67,7 +68,8 @@ import {
   Eye,
   EyeOff,
   Pin,
-  PinOff
+  PinOff,
+  Lock
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -150,8 +152,8 @@ interface MonitoringViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   onUpdateStandartPartList: (items: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
-  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis';
-  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis') => void;
+  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e';
+  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e') => void;
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
@@ -169,6 +171,11 @@ interface MonitoringViewProps {
   ) => void;
   onCustomFieldChange?: (spk: string, key: string, label: string, value: string | number) => void;
   rolePermissions?: RoleViewPermissions;
+  reviewErrorList?: ReviewErrorItem[];
+  kpiItems?: KPIItem[];
+  analysis4m1eWorkspace?: Analysis4M1EWorkspace;
+  onSaveAnalysis4M1E?: (next: Analysis4M1EWorkspace, activityMessage?: string) => void;
+  actorLabel?: string;
 }
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
@@ -200,7 +207,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   columns,
   onSaveColumns,
   onCustomFieldChange,
-  rolePermissions = ALL_PERMISSIONS_ENABLED
+  rolePermissions = ALL_PERMISSIONS_ENABLED,
+  reviewErrorList = [],
+  kpiItems = [],
+  analysis4m1eWorkspace,
+  onSaveAnalysis4M1E,
+  actorLabel
 }) => {
   // Per-user column visibility & sticky freeze preference (available to ALL roles)
   const [userHiddenCoreCols, setUserHiddenCoreCols] = useState<string[]>(() => {
@@ -345,10 +357,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     value: string;
   } | null>(null);
 
-  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan
-  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis'>('drawingProjects');
+  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs Analisa 4M + 1E
+  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e'>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
-  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis') => {
+  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e') => {
     setInternalMonitoringTab(tab);
     if (onChangeMonitoringTab) onChangeMonitoringTab(tab);
   };
@@ -362,19 +374,23 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
   useEffect(() => {
     const canDelayTab = rolePermissions.delayAnalysis && !isReadOnly;
+    const can4m1eTab = userRole === 'Manager';
     const isTabAllowed =
       (activeMonitoringTab === 'drawingProjects' && rolePermissions.monitoringSpk) ||
       (activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart) ||
-      (activeMonitoringTab === 'delayAnalysis' && canDelayTab);
+      (activeMonitoringTab === 'delayAnalysis' && canDelayTab) ||
+      (activeMonitoringTab === 'analysis4m1e' && can4m1eTab);
 
     if (!isTabAllowed) {
-      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' =
+      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' =
         rolePermissions.monitoringSpk
           ? 'drawingProjects'
           : rolePermissions.standartPart
           ? 'standartPartHandover'
           : canDelayTab
           ? 'delayAnalysis'
+          : can4m1eTab
+          ? 'analysis4m1e'
           : 'drawingProjects';
       if (fallback !== activeMonitoringTab) {
         setInternalMonitoringTab(fallback);
@@ -1260,6 +1276,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </span>
             </button>
           )}
+
+          {userRole === 'Manager' && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('analysis4m1e')}
+              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'analysis4m1e'
+                  ? 'bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-md shadow-indigo-900/25 ring-1 ring-amber-400/40'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-indigo-50/80 border border-indigo-100/80'
+              }`}
+            >
+              <ShieldAlert className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'analysis4m1e' ? 'text-amber-300' : 'text-indigo-600'}`} />
+              <span className="truncate">Analisa 4M + 1E</span>
+              <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'analysis4m1e'
+                  ? 'bg-white/15 text-amber-200'
+                  : 'bg-indigo-50 text-indigo-700 font-semibold'
+              }`}>
+                <Lock className="w-2.5 h-2.5" />
+                {analysis4m1eWorkspace?.cases?.length ?? 0}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
@@ -1292,6 +1331,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           delaySummaries={delaySummaries}
           onSaveDelaySummary={onSaveDelaySummary}
           rolePermissions={rolePermissions}
+        />
+      ) : activeMonitoringTab === 'analysis4m1e' && userRole === 'Manager' && analysis4m1eWorkspace && onSaveAnalysis4M1E ? (
+        <Analysis4M1EView
+          userRole={userRole}
+          actorLabel={actorLabel || 'Manager'}
+          projects={projects}
+          standartPartList={standartPartList}
+          reviewErrorList={reviewErrorList}
+          kpiItems={kpiItems}
+          workspace={analysis4m1eWorkspace}
+          onSaveWorkspace={onSaveAnalysis4M1E}
+          showToast={showToast}
         />
       ) : (
         <>

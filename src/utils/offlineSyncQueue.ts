@@ -11,7 +11,8 @@ export type OfflineMutationType =
   | 'chat_send'
   | 'column_config_save'
   | 'delay_summary_save'
-  | 'role_access_save';
+  | 'role_access_save'
+  | 'analysis_4m1e_save';
 
 export interface OfflineMutationItem {
   id: string;

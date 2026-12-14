@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Building2,
   CalendarClock,
+  Leaf,
   Package,
   RefreshCw,
   Users,
@@ -43,17 +44,17 @@ const CAPSULE_H = 46;
 const SPINE_Y = 280;
 
 const BRANCH_GEOMETRIES: BranchGeometry[] = [
-  // Top 3 branches (left-to-right)
+  // Top 3 branches (left-to-right with generous spacing)
   {
     key: 'Customer',
     indonesianTitle: 'Customer & Approval',
     subLabel: 'Eksternal / Klien',
     position: 'top',
-    capsuleX: 58,
+    capsuleX: 130,
     capsuleY: 20,
-    ribStartX: 232,
+    ribStartX: 304,
     ribStartY: 66,
-    ribEndX: 336,
+    ribEndX: 398,
     ribEndY: SPINE_Y,
     rowYs: [112, 166, 220]
   },
@@ -62,11 +63,11 @@ const BRANCH_GEOMETRIES: BranchGeometry[] = [
     indonesianTitle: 'Material & Data Part',
     subLabel: 'Material / Part',
     position: 'top',
-    capsuleX: 332,
+    capsuleX: 430,
     capsuleY: 20,
-    ribStartX: 506,
+    ribStartX: 604,
     ribStartY: 66,
-    ribEndX: 610,
+    ribEndX: 698,
     ribEndY: SPINE_Y,
     rowYs: [112, 166, 220]
   },
@@ -75,25 +76,25 @@ const BRANCH_GEOMETRIES: BranchGeometry[] = [
     indonesianTitle: 'Method & Revisi',
     subLabel: 'Metode / Proses',
     position: 'top',
-    capsuleX: 606,
+    capsuleX: 730,
     capsuleY: 20,
-    ribStartX: 780,
+    ribStartX: 904,
     ribStartY: 66,
-    ribEndX: 884,
+    ribEndX: 998,
     ribEndY: SPINE_Y,
     rowYs: [112, 166, 220]
   },
-  // Bottom 3 branches (staggered slightly for authentic fishbone anatomy)
+  // Bottom 4 branches (Man, Tools, Schedule, Environment)
   {
     key: 'Man',
     indonesianTitle: 'Man & Beban PIC',
     subLabel: 'SDM / Engineer',
     position: 'bottom',
-    capsuleX: 38,
+    capsuleX: 40,
     capsuleY: 494,
-    ribStartX: 212,
+    ribStartX: 214,
     ribStartY: 494,
-    ribEndX: 316,
+    ribEndX: 298,
     ribEndY: SPINE_Y,
     rowYs: [340, 394, 448]
   },
@@ -102,11 +103,11 @@ const BRANCH_GEOMETRIES: BranchGeometry[] = [
     indonesianTitle: 'Tools & Teknis CAD',
     subLabel: 'Alat / Software',
     position: 'bottom',
-    capsuleX: 312,
+    capsuleX: 305,
     capsuleY: 494,
-    ribStartX: 486,
+    ribStartX: 479,
     ribStartY: 494,
-    ribEndX: 590,
+    ribEndX: 563,
     ribEndY: SPINE_Y,
     rowYs: [340, 394, 448]
   },
@@ -115,11 +116,24 @@ const BRANCH_GEOMETRIES: BranchGeometry[] = [
     indonesianTitle: 'Schedule & Target',
     subLabel: 'Jadwal / Estimasi',
     position: 'bottom',
-    capsuleX: 586,
+    capsuleX: 570,
     capsuleY: 494,
-    ribStartX: 760,
+    ribStartX: 744,
     ribStartY: 494,
-    ribEndX: 864,
+    ribEndX: 828,
+    ribEndY: SPINE_Y,
+    rowYs: [340, 394, 448]
+  },
+  {
+    key: 'Environment',
+    indonesianTitle: 'Environment & K3',
+    subLabel: 'Lingkungan Kerja',
+    position: 'bottom',
+    capsuleX: 835,
+    capsuleY: 494,
+    ribStartX: 1009,
+    ribStartY: 494,
+    ribEndX: 1093,
     ribEndY: SPINE_Y,
     rowYs: [340, 394, 448]
   }
@@ -140,6 +154,8 @@ function renderBranchIcon(key: DelayFishboneCategory) {
       return <Wrench className={cls} />;
     case 'Schedule':
       return <CalendarClock className={cls} />;
+    case 'Environment':
+      return <Leaf className={cls} />;
   }
 }
 
@@ -162,12 +178,12 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
 
   return (
     <div className="w-full overflow-x-auto pb-1">
-      <div className="min-w-[920px] w-full">
+      <div className="min-w-[1060px] w-full">
         <svg
-          viewBox="0 0 1180 560"
+          viewBox="0 0 1380 560"
           className="w-full h-auto select-none"
           role="img"
-          aria-label="Diagram Fishbone Ishikawa 6M Analisa Keterlambatan Drawing dan Design"
+          aria-label="Diagram Fishbone Ishikawa 6M + Environment Analisa Keterlambatan Drawing dan Design"
         >
           {/* Left Fish Tail Fin */}
           <path
@@ -179,21 +195,21 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
           <line
             x1="112"
             y1={SPINE_Y}
-            x2="896"
+            x2="1102"
             y2={SPINE_Y}
             stroke="#1E3A8A"
             strokeWidth="5"
             strokeLinecap="round"
           />
           {/* Arrowhead entering Fish Head */}
-          <polygon points="890,271 910,280 890,289" fill="#1E3A8A" />
+          <polygon points="1096,271 1116,280 1096,289" fill="#1E3A8A" />
 
           {/* Right Fish Head (Effect / Main Problem) */}
           <path
-            d="M 910 198 C 995 198 1125 224 1156 280 C 1125 336 995 362 910 362 Q 926 280 910 198 Z"
+            d="M 1116 198 C 1201 198 1331 224 1362 280 C 1331 336 1201 362 1116 362 Q 1132 280 1116 198 Z"
             fill="#1E3A8A"
           />
-          <foreignObject x="926" y="210" width="212" height="140">
+          <foreignObject x="1132" y="210" width="212" height="140">
             <div className="w-full h-full flex flex-col items-center justify-center text-center px-3 text-white">
               <span className="text-[10px] font-semibold text-blue-200 tracking-wide">
                 Masalah Utama
@@ -319,7 +335,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                     const rowY = geom.rowYs[1];
                     const boneX = getBoneXAtY(geom, rowY);
                     const tickLeftX = boneX - 18;
-                    const boxW = 195;
+                    const boxW = geom.position === 'bottom' ? 176 : 195;
                     const boxX = tickLeftX - boxW - 4;
                     return (
                       <g>
@@ -351,7 +367,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
 
                     const boneX = getBoneXAtY(geom, rowY);
                     const tickLeftX = boneX - 18;
-                    const boxW = 212;
+                    const boxW = geom.position === 'bottom' ? 178 : 212;
                     const boxX = Math.max(8, tickLeftX - boxW - 4);
                     const actualBoxW = Math.max(120, tickLeftX - 4 - boxX);
 

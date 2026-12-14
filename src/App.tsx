@@ -77,7 +77,10 @@ import {
   saveDelaySummariesToFirestore,
   loadRoleAccessLocally,
   subscribeToFirestoreRoleAccess,
-  saveRoleAccessToFirestore
+  saveRoleAccessToFirestore,
+  loadAnalysis4M1ELocally,
+  subscribeToFirestoreAnalysis4M1E,
+  saveAnalysis4M1EToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -100,7 +103,8 @@ import {
   DelaySpkRca,
   DelayExecutiveSummary,
   RoleAccessConfig,
-  RoleViewPermissions
+  RoleViewPermissions,
+  Analysis4M1EWorkspace
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -168,7 +172,7 @@ export default function App() {
     }
     return null;
   });
-  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis'>('drawingProjects');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e'>('drawingProjects');
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState<boolean>(false);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
     try {
@@ -271,6 +275,10 @@ export default function App() {
 
   const [delaySummaries, setDelaySummaries] = useState<Record<string, DelayExecutiveSummary>>(() =>
     loadDelaySummariesLocally()
+  );
+
+  const [analysis4m1eWorkspace, setAnalysis4m1eWorkspace] = useState<Analysis4M1EWorkspace>(() =>
+    loadAnalysis4M1ELocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -981,6 +989,11 @@ export default function App() {
       setRoleAccessConfig(cfg);
     });
 
+    // 12. Real-time Analisa 4M + 1E Workspace Listener
+    const unsubAnalysis4m1e = subscribeToFirestoreAnalysis4M1E((ws) => {
+      setAnalysis4m1eWorkspace(ws);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -995,6 +1008,7 @@ export default function App() {
       unsubColumns();
       unsubDelaySummaries();
       unsubRoleAccess();
+      unsubAnalysis4m1e();
     };
   }, [activeYear]);
 
@@ -1076,7 +1090,8 @@ export default function App() {
         (monitoringSubTab === 'standartPartHandover' && effectiveRolePermissions.standartPart) ||
         (monitoringSubTab === 'delayAnalysis' &&
           effectiveRolePermissions.delayAnalysis &&
-          !isReadOnlyRole(userRole)));
+          !isReadOnlyRole(userRole)) ||
+        (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager'));
 
     const isCurrentAllowed =
       isCurrentMonitoringAllowed ||
@@ -1886,6 +1901,34 @@ export default function App() {
     });
 
     showToast('Kesimpulan & Action Plan analisa keterlambatan disimpan.');
+  };
+
+  const handleSaveAnalysis4M1E = (
+    nextWorkspace: Analysis4M1EWorkspace,
+    activityMessage?: string
+  ) => {
+    if (userRole !== 'Manager') {
+      showToast('Hanya Manager yang dapat melihat dan mengelola Analisa 4M + 1E.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const stampedWorkspace: Analysis4M1EWorkspace = {
+      ...nextWorkspace,
+      updatedBy: actor,
+      updatedAt: new Date().toISOString()
+    };
+    setAnalysis4m1eWorkspace(stampedWorkspace);
+    saveAnalysis4M1EToFirestore(stampedWorkspace, actor).catch((err) =>
+      console.warn('Firestore 4M+1E save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Analisa 4M + 1E (Manager)',
+      activity: activityMessage || 'Perbarui data Analisa 4M + 1E',
+      newValue: `${stampedWorkspace.cases.length} kasus 4M+1E`
+    });
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
@@ -2847,6 +2890,11 @@ export default function App() {
             columns={monitoringColumns}
             onSaveColumns={handleSaveMonitoringColumns}
             onCustomFieldChange={handleCustomFieldChange}
+            reviewErrorList={reviewErrorList}
+            kpiItems={allYearsData[activeYear] || []}
+            analysis4m1eWorkspace={analysis4m1eWorkspace}
+            onSaveAnalysis4M1E={handleSaveAnalysis4M1E}
+            actorLabel={getActorLabel()}
           />
         )}
 

@@ -712,7 +712,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                 <div className="md:col-span-3 rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="block text-xs font-extrabold text-rose-950">
-                      Kategori Penyebab Keterlambatan / Revisi (Fishbone 6M)
+                      Kategori Penyebab Keterlambatan / Revisi (Fishbone 6M + Environment)
                     </label>
                     {delayStatus.isDelayed && (
                       <span className="text-[11px] font-bold text-rose-700 tabular-nums">

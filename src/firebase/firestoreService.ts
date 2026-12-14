@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -30,6 +30,7 @@ import {
   DEFAULT_ROLE_ACCESS_CONFIG,
   normalizeRoleAccessConfig
 } from '../utils/roleAccess';
+import { normalize4M1EWorkspace } from '../utils/analysis4m1e';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -48,6 +49,8 @@ const DELAY_RCA_SUMMARY_DOC_ID = 'delay_rca_executive_summaries';
 const DELAY_RCA_SUMMARY_LOCAL_KEY = 'eng_delay_rca_summaries';
 const ROLE_ACCESS_CONFIG_DOC_ID = 'role_access_permissions';
 const ROLE_ACCESS_CONFIG_LOCAL_KEY = 'eng_role_access_config';
+const ANALYSIS_4M1E_DOC_ID = 'analysis_4m1e_records';
+const ANALYSIS_4M1E_LOCAL_KEY = 'eng_analysis_4m1e_v1';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -1588,6 +1591,87 @@ export async function saveRoleAccessToFirestore(
   });
 }
 
+export function loadAnalysis4M1ELocally(): Analysis4M1EWorkspace {
+  try {
+    const raw = localStorage.getItem(ANALYSIS_4M1E_LOCAL_KEY);
+    if (!raw) return normalize4M1EWorkspace(null);
+    return normalize4M1EWorkspace(JSON.parse(raw));
+  } catch {
+    return normalize4M1EWorkspace(null);
+  }
+}
+
+export function saveAnalysis4M1ELocally(workspace: Analysis4M1EWorkspace): void {
+  try {
+    localStorage.setItem(
+      ANALYSIS_4M1E_LOCAL_KEY,
+      JSON.stringify(normalize4M1EWorkspace(workspace))
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreAnalysis4M1E(
+  onUpdate: (workspace: Analysis4M1EWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, ANALYSIS_4M1E_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalize4M1EWorkspace(parsed);
+          saveAnalysis4M1ELocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore 4M+1E listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveAnalysis4M1EToFirestore(
+  workspace: Analysis4M1EWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalize4M1EWorkspace(workspace);
+  saveAnalysis4M1ELocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, ANALYSIS_4M1E_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'analysis_4m1e_save',
+    coalesceKey: `analysis_4m1e:${ANALYSIS_4M1E_DOC_ID}`,
+    label: `Simpan Analisa 4M + 1E (${normalized.cases.length} kasus)`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: ANALYSIS_4M1E_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1643,6 +1727,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
     case 'role_access_save':
       await saveRoleAccessToFirestore(
         item.payload.config,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'analysis_4m1e_save':
+      await saveAnalysis4M1EToFirestore(
+        item.payload.workspace,
         item.payload.updatedBy,
         { bypassQueue: true }
       );

@@ -1009,7 +1009,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
         startY: 33,
         head: [['Komponen Analisa RCA & 5-Why', 'Isi / Keterangan']],
         body: [
-          ['Penyebab Utama (Fishbone 6M)', primaryLabel],
+          ['Penyebab Utama (Fishbone 6M + Env)', primaryLabel],
           ['Faktor Pendukung Tambahan', secondaryLabels || '-'],
           ['Keterangan / Kronologi', spkKeteranganDraft || '-'],
           ['Tahap Tertahan / Progres', `${activeSpkBottleneck.completedRequired}/${activeSpkBottleneck.totalRequired} checklist (${activeSpkBottleneck.stalledStage ? `Tertahan di: ${activeSpkBottleneck.stalledStage}` : 'Semua checklist wajib selesai'})`],
@@ -1068,7 +1068,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-              Analisa Akar Masalah Keterlambatan (Fishbone 6M, Pareto &amp; RCA Per SPK)
+              Analisa Akar Masalah Keterlambatan (Fishbone 6M + Environment, Pareto &amp; RCA Per SPK)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Mengelompokkan SPK terlambat, merangkum kesimpulan &amp; action plan, serta menyediakan analisa 5-Why detail per SPK.
@@ -1879,7 +1879,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Diagram Fishbone (Ishikawa 6M)
+                  Diagram Fishbone (Ishikawa 6M + Environment)
                 </h3>
                 <p className="text-xs text-slate-500">
                   Klik salah satu tulang penyebab untuk memfilter daftar SPK dan melihat/mengedit analisis 5-Why di bawah.
