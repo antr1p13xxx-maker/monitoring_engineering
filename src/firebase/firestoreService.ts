@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -31,6 +31,7 @@ import {
   normalizeRoleAccessConfig
 } from '../utils/roleAccess';
 import { normalize4M1EWorkspace } from '../utils/analysis4m1e';
+import { normalizeFmeaWorkspace } from '../utils/executiveAnalytics';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -51,6 +52,8 @@ const ROLE_ACCESS_CONFIG_DOC_ID = 'role_access_permissions';
 const ROLE_ACCESS_CONFIG_LOCAL_KEY = 'eng_role_access_config';
 const ANALYSIS_4M1E_DOC_ID = 'analysis_4m1e_records';
 const ANALYSIS_4M1E_LOCAL_KEY = 'eng_analysis_4m1e_v1';
+const FMEA_DOC_ID = 'fmea_risk_register';
+const FMEA_LOCAL_KEY = 'eng_fmea_register_v1';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -1672,6 +1675,84 @@ export async function saveAnalysis4M1EToFirestore(
   });
 }
 
+export function loadFmeaLocally(): FmeaWorkspace {
+  try {
+    const raw = localStorage.getItem(FMEA_LOCAL_KEY);
+    if (!raw) return normalizeFmeaWorkspace(null);
+    return normalizeFmeaWorkspace(JSON.parse(raw));
+  } catch {
+    return normalizeFmeaWorkspace(null);
+  }
+}
+
+export function saveFmeaLocally(workspace: FmeaWorkspace): void {
+  try {
+    localStorage.setItem(FMEA_LOCAL_KEY, JSON.stringify(normalizeFmeaWorkspace(workspace)));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreFmea(
+  onUpdate: (workspace: FmeaWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, FMEA_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeFmeaWorkspace(parsed);
+          saveFmeaLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore FMEA listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveFmeaToFirestore(
+  workspace: FmeaWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeFmeaWorkspace(workspace);
+  saveFmeaLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, FMEA_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'fmea_save',
+    coalesceKey: `fmea:${FMEA_DOC_ID}`,
+    label: `Simpan Register FMEA (${normalized.items.length} item)`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: FMEA_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1733,6 +1814,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
       break;
     case 'analysis_4m1e_save':
       await saveAnalysis4M1EToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'fmea_save':
+      await saveFmeaToFirestore(
         item.payload.workspace,
         item.payload.updatedBy,
         { bypassQueue: true }

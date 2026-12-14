@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
@@ -22,6 +22,7 @@ import { classifyDelayedProject } from '../utils/delayAnalysis';
 import { StandartPartHandoverView } from './StandartPartHandoverView';
 import { DelayAnalysisView } from './DelayAnalysisView';
 import { Analysis4M1EView } from './Analysis4M1EView';
+import { ExecutiveAnalyticsView } from './ExecutiveAnalyticsView';
 import { 
   FolderOpen, 
   RotateCw, 
@@ -152,8 +153,8 @@ interface MonitoringViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   onUpdateStandartPartList: (items: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
-  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e';
-  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e') => void;
+  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics';
+  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics') => void;
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
@@ -172,9 +173,13 @@ interface MonitoringViewProps {
   onCustomFieldChange?: (spk: string, key: string, label: string, value: string | number) => void;
   rolePermissions?: RoleViewPermissions;
   reviewErrorList?: ReviewErrorItem[];
+  reviewCostList?: ReviewCostItem[];
+  feedbackList?: DesignFeedbackItem[];
   kpiItems?: KPIItem[];
   analysis4m1eWorkspace?: Analysis4M1EWorkspace;
   onSaveAnalysis4M1E?: (next: Analysis4M1EWorkspace, activityMessage?: string) => void;
+  fmeaWorkspace?: FmeaWorkspace;
+  onSaveFmeaWorkspace?: (next: FmeaWorkspace, activityMessage?: string) => void;
   actorLabel?: string;
 }
 
@@ -209,9 +214,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onCustomFieldChange,
   rolePermissions = ALL_PERMISSIONS_ENABLED,
   reviewErrorList = [],
+  reviewCostList = [],
+  feedbackList = [],
   kpiItems = [],
   analysis4m1eWorkspace,
   onSaveAnalysis4M1E,
+  fmeaWorkspace,
+  onSaveFmeaWorkspace,
   actorLabel
 }) => {
   // Per-user column visibility & sticky freeze preference (available to ALL roles)
@@ -357,10 +366,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     value: string;
   } | null>(null);
 
-  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs Analisa 4M + 1E
-  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e'>('drawingProjects');
+  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs Analisa 4M + 1E vs Analisa Eksekutif
+  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics'>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
-  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e') => {
+  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics') => {
     setInternalMonitoringTab(tab);
     if (onChangeMonitoringTab) onChangeMonitoringTab(tab);
   };
@@ -374,22 +383,23 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
   useEffect(() => {
     const canDelayTab = rolePermissions.delayAnalysis && !isReadOnly;
-    const can4m1eTab = userRole === 'Manager';
+    const canManagerOnlyTab = userRole === 'Manager';
     const isTabAllowed =
       (activeMonitoringTab === 'drawingProjects' && rolePermissions.monitoringSpk) ||
       (activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart) ||
       (activeMonitoringTab === 'delayAnalysis' && canDelayTab) ||
-      (activeMonitoringTab === 'analysis4m1e' && can4m1eTab);
+      (activeMonitoringTab === 'analysis4m1e' && canManagerOnlyTab) ||
+      (activeMonitoringTab === 'executiveAnalytics' && canManagerOnlyTab);
 
     if (!isTabAllowed) {
-      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' =
+      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' =
         rolePermissions.monitoringSpk
           ? 'drawingProjects'
           : rolePermissions.standartPart
           ? 'standartPartHandover'
           : canDelayTab
           ? 'delayAnalysis'
-          : can4m1eTab
+          : canManagerOnlyTab
           ? 'analysis4m1e'
           : 'drawingProjects';
       if (fallback !== activeMonitoringTab) {
@@ -1299,6 +1309,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </span>
             </button>
           )}
+
+          {userRole === 'Manager' && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('executiveAnalytics')}
+              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'executiveAnalytics'
+                  ? 'bg-slate-900 text-white shadow-md shadow-slate-900/25 ring-1 ring-emerald-400/40'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-emerald-50/80 border border-slate-200'
+              }`}
+            >
+              <BarChart2 className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'executiveAnalytics' ? 'text-emerald-300' : 'text-emerald-700'}`} />
+              <span className="truncate">Analisa Eksekutif</span>
+              <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'executiveAnalytics'
+                  ? 'bg-white/15 text-emerald-200'
+                  : 'bg-slate-100 text-slate-700 font-semibold'
+              }`}>
+                <Lock className="w-2.5 h-2.5" />
+                5
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
@@ -1342,6 +1375,21 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           kpiItems={kpiItems}
           workspace={analysis4m1eWorkspace}
           onSaveWorkspace={onSaveAnalysis4M1E}
+          showToast={showToast}
+        />
+      ) : activeMonitoringTab === 'executiveAnalytics' && userRole === 'Manager' && fmeaWorkspace && onSaveFmeaWorkspace ? (
+        <ExecutiveAnalyticsView
+          userRole={userRole}
+          actorLabel={actorLabel || 'Manager'}
+          projects={projects}
+          standartPartList={standartPartList}
+          reviewCostList={reviewCostList}
+          reviewErrorList={reviewErrorList}
+          feedbackList={feedbackList}
+          analysis4m1eCases={analysis4m1eWorkspace?.cases || []}
+          activeChecklistKeys={activeChecklistKeys}
+          fmeaWorkspace={fmeaWorkspace}
+          onSaveFmeaWorkspace={onSaveFmeaWorkspace}
           showToast={showToast}
         />
       ) : (

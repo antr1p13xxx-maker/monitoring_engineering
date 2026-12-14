@@ -5,7 +5,7 @@ import { ALL_PERMISSIONS_ENABLED } from '../utils/roleAccess';
 
 interface MobileBottomNavProps {
   currentView: 'monitoring' | 'barcodes' | 'kpi' | 'appsScript';
-  monitoringSubTab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e';
+  monitoringSubTab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics';
   userRole: UserRole;
   rolePermissions?: RoleViewPermissions;
   activeStaffName?: string;

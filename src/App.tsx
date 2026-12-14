@@ -80,7 +80,10 @@ import {
   saveRoleAccessToFirestore,
   loadAnalysis4M1ELocally,
   subscribeToFirestoreAnalysis4M1E,
-  saveAnalysis4M1EToFirestore
+  saveAnalysis4M1EToFirestore,
+  loadFmeaLocally,
+  subscribeToFirestoreFmea,
+  saveFmeaToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -104,7 +107,8 @@ import {
   DelayExecutiveSummary,
   RoleAccessConfig,
   RoleViewPermissions,
-  Analysis4M1EWorkspace
+  Analysis4M1EWorkspace,
+  FmeaWorkspace
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -172,7 +176,7 @@ export default function App() {
     }
     return null;
   });
-  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e'>('drawingProjects');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics'>('drawingProjects');
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState<boolean>(false);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
     try {
@@ -279,6 +283,10 @@ export default function App() {
 
   const [analysis4m1eWorkspace, setAnalysis4m1eWorkspace] = useState<Analysis4M1EWorkspace>(() =>
     loadAnalysis4M1ELocally()
+  );
+
+  const [fmeaWorkspace, setFmeaWorkspace] = useState<FmeaWorkspace>(() =>
+    loadFmeaLocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -994,6 +1002,11 @@ export default function App() {
       setAnalysis4m1eWorkspace(ws);
     });
 
+    // 13. Real-time FMEA Risk Register Listener
+    const unsubFmea = subscribeToFirestoreFmea((ws) => {
+      setFmeaWorkspace(ws);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -1009,6 +1022,7 @@ export default function App() {
       unsubDelaySummaries();
       unsubRoleAccess();
       unsubAnalysis4m1e();
+      unsubFmea();
     };
   }, [activeYear]);
 
@@ -1091,7 +1105,8 @@ export default function App() {
         (monitoringSubTab === 'delayAnalysis' &&
           effectiveRolePermissions.delayAnalysis &&
           !isReadOnlyRole(userRole)) ||
-        (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager'));
+        (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager') ||
+        (monitoringSubTab === 'executiveAnalytics' && userRole === 'Manager'));
 
     const isCurrentAllowed =
       isCurrentMonitoringAllowed ||
@@ -1928,6 +1943,34 @@ export default function App() {
       target: 'Analisa 4M + 1E (Manager)',
       activity: activityMessage || 'Perbarui data Analisa 4M + 1E',
       newValue: `${stampedWorkspace.cases.length} kasus 4M+1E`
+    });
+  };
+
+  const handleSaveFmeaWorkspace = (
+    nextWorkspace: FmeaWorkspace,
+    activityMessage?: string
+  ) => {
+    if (userRole !== 'Manager') {
+      showToast('Hanya Manager yang dapat melihat dan mengelola Register FMEA.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const stampedWorkspace: FmeaWorkspace = {
+      ...nextWorkspace,
+      updatedBy: actor,
+      updatedAt: new Date().toISOString()
+    };
+    setFmeaWorkspace(stampedWorkspace);
+    saveFmeaToFirestore(stampedWorkspace, actor).catch((err) =>
+      console.warn('Firestore FMEA save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Analisa Eksekutif / FMEA (Manager)',
+      activity: activityMessage || 'Perbarui data Register FMEA',
+      newValue: `${stampedWorkspace.items.length} item FMEA`
     });
   };
 
@@ -2891,9 +2934,13 @@ export default function App() {
             onSaveColumns={handleSaveMonitoringColumns}
             onCustomFieldChange={handleCustomFieldChange}
             reviewErrorList={reviewErrorList}
+            reviewCostList={reviewCostList}
+            feedbackList={feedbackList}
             kpiItems={allYearsData[activeYear] || []}
             analysis4m1eWorkspace={analysis4m1eWorkspace}
             onSaveAnalysis4M1E={handleSaveAnalysis4M1E}
+            fmeaWorkspace={fmeaWorkspace}
+            onSaveFmeaWorkspace={handleSaveFmeaWorkspace}
             actorLabel={getActorLabel()}
           />
         )}
