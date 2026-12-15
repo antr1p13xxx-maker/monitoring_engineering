@@ -4,6 +4,7 @@ import {
   DelayRcaActionStatus,
   DesignFeedbackItem,
   EngineeringProject,
+  ExecutiveCalibration,
   FmeaDomain,
   FmeaItem,
   FmeaWorkspace,
@@ -40,7 +41,8 @@ export interface PicWorkloadRow {
 
 export function computePicWorkloadMetrics(
   projects: EngineeringProject[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  calibration?: Partial<ExecutiveCalibration>
 ): {
   rows: PicWorkloadRow[];
   summary: {
@@ -102,10 +104,15 @@ export function computePicWorkloadMetrics(
     const onTimeRatePercent =
       totalEvaluated > 0 ? Math.round((completedOnTime / totalEvaluated) * 100) : null;
 
+    const maxSpk = Math.max(2, Number(calibration?.maxActiveSpkPerPic || 5));
+    const maxQty = Math.max(20, Number(calibration?.maxActiveQtyPerPic || 120));
+    const highSpk = Math.max(1, Math.ceil(maxSpk * 0.6));
+    const highQty = Math.max(10, Math.ceil(maxQty * 0.5));
+
     let loadLevel: PicLoadLevel = 'Longgar';
-    if (overdueActive >= 2 || activeTotal >= 5 || activeQtyDrawing >= 120) {
+    if (overdueActive >= 2 || activeTotal >= maxSpk || activeQtyDrawing >= maxQty) {
       loadLevel = 'Overload';
-    } else if (overdueActive === 1 || activeTotal >= 3 || activeQtyDrawing >= 60) {
+    } else if (overdueActive === 1 || activeTotal >= highSpk || activeQtyDrawing >= highQty) {
       loadLevel = 'Tinggi';
     } else if (activeTotal >= 1) {
       loadLevel = 'Optimal';
@@ -552,7 +559,8 @@ export function computeCustomerSlaMetrics(
   standartPartList: SerahTerimaStandartPartItem[],
   feedbackList: DesignFeedbackItem[],
   reviewErrorList: ReviewErrorItem[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  calibration?: Partial<ExecutiveCalibration>
 ): {
   rows: CustomerSlaRow[];
   summary: {
@@ -628,11 +636,15 @@ export function computeCustomerSlaMetrics(
           )
         : null;
 
+    const maxAppWait = Math.max(1, Number(calibration?.targetApprovalWaitDays || 7));
+    const warnAppWait = Math.max(1, Math.ceil(maxAppWait * 0.6));
+    const minOnTime = Math.min(99, Math.max(20, Number(calibration?.minCustomerOnTimePct || 70)));
+
     let slaStatus: CustomerSlaRisk = 'Sehat';
     if (
-      (onTimeRatePercent !== null && onTimeRatePercent < 70) ||
+      (onTimeRatePercent !== null && onTimeRatePercent < minOnTime) ||
       delayedCount >= 2 ||
-      (avgApprovalWaitDays !== null && avgApprovalWaitDays >= 7) ||
+      (avgApprovalWaitDays !== null && avgApprovalWaitDays >= maxAppWait) ||
       custFeedbackRevisionCount >= 2
     ) {
       slaStatus = 'Risiko Tinggi';
@@ -640,7 +652,7 @@ export function computeCustomerSlaMetrics(
       delayedCount === 1 ||
       revisiCount >= 1 ||
       errorCount >= 2 ||
-      (avgApprovalWaitDays !== null && avgApprovalWaitDays >= 4)
+      (avgApprovalWaitDays !== null && avgApprovalWaitDays >= warnAppWait)
     ) {
       slaStatus = 'Perlu Perhatian';
     }

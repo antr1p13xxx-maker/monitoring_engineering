@@ -83,7 +83,10 @@ import {
   saveAnalysis4M1EToFirestore,
   loadFmeaLocally,
   subscribeToFirestoreFmea,
-  saveFmeaToFirestore
+  saveFmeaToFirestore,
+  loadExecutiveWorkspaceLocally,
+  subscribeToFirestoreExecutiveWorkspace,
+  saveExecutiveWorkspaceToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -108,7 +111,8 @@ import {
   RoleAccessConfig,
   RoleViewPermissions,
   Analysis4M1EWorkspace,
-  FmeaWorkspace
+  FmeaWorkspace,
+  ExecutiveAnalyticsWorkspace
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -287,6 +291,10 @@ export default function App() {
 
   const [fmeaWorkspace, setFmeaWorkspace] = useState<FmeaWorkspace>(() =>
     loadFmeaLocally()
+  );
+
+  const [executiveWorkspace, setExecutiveWorkspace] = useState<ExecutiveAnalyticsWorkspace>(() =>
+    loadExecutiveWorkspaceLocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -1007,6 +1015,11 @@ export default function App() {
       setFmeaWorkspace(ws);
     });
 
+    // 14. Real-time Executive Analytics (8D, SPC, Calibration) Listener
+    const unsubExecutiveWorkspace = subscribeToFirestoreExecutiveWorkspace((ws) => {
+      setExecutiveWorkspace(ws);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -1023,6 +1036,7 @@ export default function App() {
       unsubRoleAccess();
       unsubAnalysis4m1e();
       unsubFmea();
+      unsubExecutiveWorkspace();
     };
   }, [activeYear]);
 
@@ -1971,6 +1985,34 @@ export default function App() {
       target: 'Analisa Eksekutif / FMEA (Manager)',
       activity: activityMessage || 'Perbarui data Register FMEA',
       newValue: `${stampedWorkspace.items.length} item FMEA`
+    });
+  };
+
+  const handleSaveExecutiveWorkspace = (
+    nextWorkspace: ExecutiveAnalyticsWorkspace,
+    activityMessage?: string
+  ) => {
+    if (userRole !== 'Manager') {
+      showToast('Hanya Manager yang dapat melihat dan mengelola RCA 8D, Six Sigma SPC & Kalibrasi.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const stampedWorkspace: ExecutiveAnalyticsWorkspace = {
+      ...nextWorkspace,
+      updatedBy: actor,
+      updatedAt: new Date().toISOString()
+    };
+    setExecutiveWorkspace(stampedWorkspace);
+    saveExecutiveWorkspaceToFirestore(stampedWorkspace, actor).catch((err) =>
+      console.warn('Firestore Executive Workspace save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Analisa Eksekutif / 8D & SPC (Manager)',
+      activity: activityMessage || 'Perbarui data RCA 8D / Six Sigma SPC',
+      newValue: `8D: ${stampedWorkspace.eightDReports.length}, SPC: ${stampedWorkspace.spcDatasets.length}`
     });
   };
 
@@ -2941,6 +2983,8 @@ export default function App() {
             onSaveAnalysis4M1E={handleSaveAnalysis4M1E}
             fmeaWorkspace={fmeaWorkspace}
             onSaveFmeaWorkspace={handleSaveFmeaWorkspace}
+            executiveWorkspace={executiveWorkspace}
+            onSaveExecutiveWorkspace={handleSaveExecutiveWorkspace}
             actorLabel={getActorLabel()}
           />
         )}

@@ -1,16 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Analysis4M1ECase,
   ChecklistKey,
   DelayRcaActionStatus,
   DesignFeedbackItem,
+  EightDReport,
   EngineeringProject,
+  ExecutiveAnalyticsWorkspace,
+  ExecutiveCalibration,
   FmeaDomain,
   FmeaItem,
   FmeaWorkspace,
   ReviewCostItem,
   ReviewErrorItem,
   SerahTerimaStandartPartItem,
+  SpcDataset,
   UserRole
 } from '../types/engineering';
 import { FULL_MONTH_NAMES } from '../data/initialData';
@@ -23,15 +27,18 @@ import {
   getFmeaRiskLevel,
   scanOperationalDataToFmea
 } from '../utils/executiveAnalytics';
+import { RcaEightDView } from './RcaEightDView';
+import { SixSigmaSpcView } from './SixSigmaSpcView';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
-  AlertTriangle,
+  Activity,
   BarChart3,
   Building2,
-  CheckCircle2,
+  Check,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Clock,
   DollarSign,
   FileDown,
@@ -53,7 +60,9 @@ export type ExecutiveModuleTab =
   | 'leadTime'
   | 'fmea'
   | 'copq'
-  | 'customerSla';
+  | 'customerSla'
+  | 'rca8d'
+  | 'sixSigmaSpc';
 
 interface ExecutiveAnalyticsViewProps {
   userRole: UserRole;
@@ -67,6 +76,11 @@ interface ExecutiveAnalyticsViewProps {
   activeChecklistKeys: ChecklistKey[];
   fmeaWorkspace: FmeaWorkspace;
   onSaveFmeaWorkspace: (next: FmeaWorkspace, activityMessage?: string) => void;
+  executiveWorkspace: ExecutiveAnalyticsWorkspace;
+  onSaveExecutiveWorkspace: (
+    next: ExecutiveAnalyticsWorkspace,
+    activityMessage?: string
+  ) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -118,6 +132,8 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
   activeChecklistKeys,
   fmeaWorkspace,
   onSaveFmeaWorkspace,
+  executiveWorkspace,
+  onSaveExecutiveWorkspace,
   showToast
 }) => {
   const [activeModule, setActiveModule] = useState<ExecutiveModuleTab>('picWorkload');
@@ -129,8 +145,39 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
   const [expandedPic, setExpandedPic] = useState<string | null>(null);
   const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
 
-  // COPQ filter
+  // COPQ filter & inline editable manager notes
   const [copqFilter, setCopqFilter] = useState<'ALL' | 'ISSUES' | 'EFFICIENT'>('ALL');
+  const [editingCopqNoteKey, setEditingCopqNoteKey] = useState<string | null>(null);
+  const [copqNoteDraft, setCopqNoteDraft] = useState<string>('');
+
+  // Editable calibration draft states
+  const cal = executiveWorkspace.calibration;
+  const [calMaxSpk, setCalMaxSpk] = useState<string>(String(cal.maxActiveSpkPerPic));
+  const [calMaxQty, setCalMaxQty] = useState<string>(String(cal.maxActiveQtyPerPic));
+  const [calLeadDays, setCalLeadDays] = useState<string>(String(cal.targetLeadTimeDays));
+  const [calAppDays, setCalAppDays] = useState<string>(String(cal.targetApprovalWaitDays));
+  const [calMinOnTime, setCalMinOnTime] = useState<string>(String(cal.minCustomerOnTimePct));
+  const [fmeaThresholdDraft, setFmeaThresholdDraft] = useState<string>(
+    String(fmeaWorkspace.rpnThreshold || 120)
+  );
+
+  useEffect(() => {
+    setCalMaxSpk(String(cal.maxActiveSpkPerPic));
+    setCalMaxQty(String(cal.maxActiveQtyPerPic));
+    setCalLeadDays(String(cal.targetLeadTimeDays));
+    setCalAppDays(String(cal.targetApprovalWaitDays));
+    setCalMinOnTime(String(cal.minCustomerOnTimePct));
+  }, [
+    cal.maxActiveSpkPerPic,
+    cal.maxActiveQtyPerPic,
+    cal.targetLeadTimeDays,
+    cal.targetApprovalWaitDays,
+    cal.minCustomerOnTimePct
+  ]);
+
+  useEffect(() => {
+    setFmeaThresholdDraft(String(fmeaWorkspace.rpnThreshold || 120));
+  }, [fmeaWorkspace.rpnThreshold]);
 
   // FMEA filters & modal
   const [fmeaDomainFilter, setFmeaDomainFilter] = useState<FmeaDomain | 'ALL'>('ALL');
@@ -184,10 +231,10 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
     return standartPartList.filter((s) => String(s.month || '').trim() === filterMonth);
   }, [standartPartList, filterMonth]);
 
-  // 1. PIC Workload
+  // 1. PIC Workload (driven by editable Manager calibration)
   const picWorkload = useMemo(
-    () => computePicWorkloadMetrics(scopedProjects),
-    [scopedProjects]
+    () => computePicWorkloadMetrics(scopedProjects, new Date(), cal),
+    [scopedProjects, cal]
   );
 
   const filteredPicRows = useMemo(() => {
@@ -237,16 +284,18 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
     });
   }, [copqData.rows, copqFilter, searchQuery]);
 
-  // 4. Customer SLA
+  // 4. Customer SLA (driven by editable Manager calibration)
   const customerSlaData = useMemo(
     () =>
       computeCustomerSlaMetrics(
         scopedProjects,
         scopedStandartParts,
         scopedFeedbackList,
-        scopedErrorList
+        scopedErrorList,
+        new Date(),
+        cal
       ),
-    [scopedProjects, scopedStandartParts, scopedFeedbackList, scopedErrorList]
+    [scopedProjects, scopedStandartParts, scopedFeedbackList, scopedErrorList, cal]
   );
 
   const filteredCustomerRows = useMemo(() => {
@@ -284,6 +333,82 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
   const periodLabel = `${filterMonth === 'ALL' ? 'Semua Bulan' : filterMonth}${
     filterYear === 'ALL' ? '' : ` ${filterYear}`
   }`;
+
+  const handleUpdateCalibration = (nextCal: ExecutiveCalibration, msg?: string) => {
+    onSaveExecutiveWorkspace(
+      {
+        ...executiveWorkspace,
+        calibration: nextCal
+      },
+      msg || 'Perbarui kalibrasi ambang analisa eksekutif'
+    );
+  };
+
+  const handleSavePicCalibration = () => {
+    const maxSpk = Math.max(2, Math.min(30, Math.round(Number(calMaxSpk) || 5)));
+    const maxQty = Math.max(20, Math.min(1000, Math.round(Number(calMaxQty) || 120)));
+    handleUpdateCalibration(
+      { ...cal, maxActiveSpkPerPic: maxSpk, maxActiveQtyPerPic: maxQty },
+      `Ubah batas overload PIC (SPK ≥${maxSpk}, Qty ≥${maxQty})`
+    );
+    showToast(`Ambang beban PIC diperbarui (SPK ≥ ${maxSpk}, Qty ≥ ${maxQty}).`);
+  };
+
+  const handleSaveLeadTimeTarget = () => {
+    const days = Math.max(1, Math.min(120, Math.round(Number(calLeadDays) || 14)));
+    handleUpdateCalibration(
+      { ...cal, targetLeadTimeDays: days },
+      `Ubah target SLA Lead Time menjadi ${days} hari`
+    );
+    showToast(`Target SLA Lead Time diperbarui ke ${days} hari.`);
+  };
+
+  const handleSaveCustomerCalibration = () => {
+    const appDays = Math.max(1, Math.min(60, Math.round(Number(calAppDays) || 7)));
+    const minPct = Math.max(20, Math.min(99, Math.round(Number(calMinOnTime) || 70)));
+    handleUpdateCalibration(
+      { ...cal, targetApprovalWaitDays: appDays, minCustomerOnTimePct: minPct },
+      `Ubah ambang SLA Customer (Approval ≥${appDays} hr, On-Time <${minPct}%)`
+    );
+    showToast(`Ambang SLA Customer diperbarui.`);
+  };
+
+  const handleSaveFmeaThreshold = () => {
+    const threshold = Math.max(20, Math.min(500, Math.round(Number(fmeaThresholdDraft) || 120)));
+    onSaveFmeaWorkspace(
+      { ...fmeaWorkspace, rpnThreshold: threshold },
+      `Ubah ambang batas RPN FMEA menjadi ≥ ${threshold}`
+    );
+    showToast(`Ambang batas RPN FMEA diperbarui ke ≥ ${threshold}.`);
+  };
+
+  const handleSaveCopqNote = (rowKey: string) => {
+    const nextNotes = { ...(executiveWorkspace.copqNotes || {}) };
+    const clean = copqNoteDraft.trim();
+    if (clean) nextNotes[rowKey] = clean;
+    else delete nextNotes[rowKey];
+    onSaveExecutiveWorkspace(
+      { ...executiveWorkspace, copqNotes: nextNotes },
+      'Simpan catatan evaluasi biaya kualitas (COPQ)'
+    );
+    setEditingCopqNoteKey(null);
+    setCopqNoteDraft('');
+    showToast('Catatan COPQ berhasil disimpan.');
+  };
+
+  const handleSaveEightDReports = (nextReports: EightDReport[], msg?: string) => {
+    onSaveExecutiveWorkspace(
+      { ...executiveWorkspace, eightDReports: nextReports },
+      msg || 'Perbarui register RCA 8D'
+    );
+  };
+
+  const handleSaveSpcDatasets = (nextDatasets: SpcDataset[], msg?: string) => {
+    onSaveExecutiveWorkspace(
+      { ...executiveWorkspace, spcDatasets: nextDatasets },
+      msg || 'Perbarui dataset Six Sigma SPC'
+    );
+  };
 
   const handleRunFmeaScan = () => {
     const res = scanOperationalDataToFmea({
@@ -507,7 +632,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         leadTime: 'LAPORAN ANALISA LEAD TIME & BOTTLENECK SIKLUS KERJA',
         fmea: 'REGISTER FMEA (FAILURE MODE & EFFECTS ANALYSIS — RPN)',
         copq: 'LAPORAN BIAYA KUALITAS (COST OF POOR QUALITY: COST VS ERROR)',
-        customerSla: 'LAPORAN PERFORMA SLA & WAKTU APPROVAL PER CUSTOMER'
+        customerSla: 'LAPORAN PERFORMA SLA & WAKTU APPROVAL PER CUSTOMER',
+        rca8d: 'LAPORAN ANALISA AKAR MASALAH RCA 8D (D1–D8)',
+        sixSigmaSpc: 'LAPORAN SIX SIGMA SPC (CONTROL CHART & KAPABILITAS PROSES)'
       };
 
       doc.text(titles[activeModule], 14, 13);
@@ -595,6 +722,43 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           bodyStyles: { fontSize: 7.5 },
           margin: { left: 14, right: 14 }
         });
+      } else if (activeModule === 'rca8d') {
+        autoTable(doc, {
+          startY: 24,
+          head: [['Kode', 'Masalah', 'Tahap', 'Status', 'D3 Containment', 'D4 Akar Masalah', 'D5 Perbaikan Permanen']],
+          body: executiveWorkspace.eightDReports.map((r) => [
+            r.code,
+            r.title,
+            r.currentDiscipline,
+            STATUS_LABELS[r.status],
+            r.d3Containment || '-',
+            r.d4RootCause || '-',
+            r.d5CorrectivePlan || '-'
+          ]),
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+          bodyStyles: { fontSize: 7.5 },
+          margin: { left: 14, right: 14 }
+        });
+      } else if (activeModule === 'sixSigmaSpc') {
+        autoTable(doc, {
+          startY: 24,
+          head: [['Kode', 'Parameter QC', 'Part / Proses', 'Tipe Chart', 'Unit', 'LSL', 'USL', 'Jumlah Sampel']],
+          body: executiveWorkspace.spcDatasets.map((d) => [
+            d.code,
+            d.name,
+            d.partOrProcess,
+            d.chartType,
+            d.unit,
+            d.lsl ?? '-',
+            d.usl ?? '-',
+            d.samples.length
+          ]),
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+          bodyStyles: { fontSize: 7.5 },
+          margin: { left: 14, right: 14 }
+        });
       } else {
         autoTable(doc, {
           startY: 24,
@@ -638,7 +802,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               <Lock className="w-3.5 h-3.5 text-slate-700 shrink-0" />
               <span>Akses Terbatas Manager</span>
               <span aria-hidden="true">·</span>
-              <span>5 Modul Analisa Eksekutif</span>
+              <span>7 Modul Analisa Eksekutif</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">{periodLabel}</span>
             </div>
@@ -782,6 +946,38 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <Building2 className="w-3.5 h-3.5" />
             <span>05. Performa Customer</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveModule('rca8d');
+              setSearchQuery('');
+            }}
+            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              activeModule === 'rca8d'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>06. RCA 8D ({executiveWorkspace.eightDReports.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveModule('sixSigmaSpc');
+              setSearchQuery('');
+            }}
+            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              activeModule === 'sixSigmaSpc'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>07. Six Sigma SPC ({executiveWorkspace.spcDatasets.length})</span>
+          </button>
         </div>
       </div>
 
@@ -828,7 +1024,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               >
                 {picWorkload.summary.overloadPics}
               </p>
-              <p className="text-xs text-slate-500 mt-1">≥2 overdue / ≥5 SPK aktif</p>
+              <p className="text-xs text-slate-500 mt-1">
+                ≥2 overdue / ≥{cal.maxActiveSpkPerPic} SPK / ≥{cal.maxActiveQtyPerPic} dwg
+              </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
               <p className="text-xs text-slate-500">Total SPK Sedang Berjalan</p>
@@ -851,24 +1049,54 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
                   Distribusi Beban Kerja &amp; Ketepatan Waktu per PIC
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Klik nama PIC untuk melihat rincian SPK aktif yang sedang ditangani.
+                  Klik nama PIC untuk rincian SPK aktif. Ambang Overload dapat dikalibrasi oleh Manager.
                 </p>
               </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama PIC..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-slate-600">Batas SPK:</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={calMaxSpk}
+                    onChange={(e) => setCalMaxSpk(e.target.value)}
+                    className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                  />
+                  <span className="text-slate-600">Qty:</span>
+                  <input
+                    type="number"
+                    min={20}
+                    max={1000}
+                    value={calMaxQty}
+                    onChange={(e) => setCalMaxQty(e.target.value)}
+                    className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSavePicCalibration}
+                    className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>Simpan</span>
+                  </button>
+                </div>
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari nama PIC..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1140,21 +1368,45 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
           {/* Per-SPK Lead Time Table */}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
                   Perbandingan Lead Time Target vs Aktual per SPK
                 </h3>
+                <p className="text-xs text-slate-500">
+                  SPK melebihi Target SLA ({cal.targetLeadTimeDays} hari) ditandai merah.
+                </p>
               </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari SPK, Customer, PIC..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-slate-600">Target SLA (hari):</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={calLeadDays}
+                    onChange={(e) => setCalLeadDays(e.target.value)}
+                    className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveLeadTimeTarget}
+                    className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>Simpan</span>
+                  </button>
+                </div>
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari SPK, Customer, PIC..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -1182,7 +1434,13 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
                         {row.plannedDays !== null ? `${row.plannedDays} hr` : '-'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 font-semibold">
+                      <td
+                        className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
+                          row.actualDays !== null && row.actualDays > cal.targetLeadTimeDays
+                            ? 'text-rose-600'
+                            : 'text-slate-900'
+                        }`}
+                      >
                         {row.actualDays !== null ? `${row.actualDays} hr` : '-'}
                       </td>
                       <td
@@ -1265,6 +1523,25 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-slate-600">Ambang RPN:</span>
+                  <input
+                    type="number"
+                    min={20}
+                    max={500}
+                    value={fmeaThresholdDraft}
+                    onChange={(e) => setFmeaThresholdDraft(e.target.value)}
+                    className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveFmeaThreshold}
+                    className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>Set</span>
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={handleRunFmeaScan}
@@ -1569,63 +1846,109 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                       <th className="py-2.5 px-3 text-right">Selisih</th>
                       <th className="py-2.5 px-3 text-right">Error</th>
                       <th className="py-2.5 px-3">Revisi / Feedback</th>
-                      <th className="py-2.5 px-4">Status Kualitas</th>
+                      <th className="py-2.5 px-3">Status Kualitas</th>
+                      <th className="py-2.5 px-4">Catatan Tindak Lanjut Manager</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredCopqRows.map((row) => (
-                      <tr key={row.key} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-4">
-                          <div className="font-semibold text-slate-900">{row.projectName}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {row.customer} · {row.month}
-                            {row.spk ? ` · ${row.spk}` : ''}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
-                          {formatRupiah(row.anggaran)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
-                          {formatRupiah(row.realisasi)}
-                        </td>
-                        <td
-                          className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
-                            row.variance > 0 ? 'text-rose-600' : 'text-emerald-700'
-                          }`}
-                        >
-                          {row.variance > 0 ? `+${formatRupiah(row.variance)}` : formatRupiah(row.variance)}
-                        </td>
-                        <td
-                          className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
-                            row.errorCount > 0 ? 'text-rose-600' : 'text-slate-500'
-                          }`}
-                        >
-                          {row.errorCount}
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-600">
-                          {[
-                            row.hasProdRevision ? 'Revisi Produksi' : '',
-                            row.hasCustRevision ? 'Revisi Kastamer' : '',
-                            row.projectStatus === 'Revisi' ? 'SPK Revisi' : ''
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || '-'}
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <span
-                            className={`text-xs font-semibold ${
-                              row.copqFlag === 'Overbudget & Error'
-                                ? 'text-rose-700'
-                                : row.copqFlag === 'Overbudget' || row.copqFlag === 'Error / Revisi Tinggi'
-                                ? 'text-amber-700'
-                                : 'text-emerald-700'
+                    {filteredCopqRows.map((row) => {
+                      const savedNote = executiveWorkspace.copqNotes?.[row.key] || '';
+                      const isEditingNote = editingCopqNoteKey === row.key;
+                      return (
+                        <tr key={row.key} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold text-slate-900">{row.projectName}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {row.customer} · {row.month}
+                              {row.spk ? ` · ${row.spk}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                            {formatRupiah(row.anggaran)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                            {formatRupiah(row.realisasi)}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
+                              row.variance > 0 ? 'text-rose-600' : 'text-emerald-700'
                             }`}
                           >
-                            {row.copqFlag}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                            {row.variance > 0 ? `+${formatRupiah(row.variance)}` : formatRupiah(row.variance)}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
+                              row.errorCount > 0 ? 'text-rose-600' : 'text-slate-500'
+                            }`}
+                          >
+                            {row.errorCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {[
+                              row.hasProdRevision ? 'Revisi Produksi' : '',
+                              row.hasCustRevision ? 'Revisi Kastamer' : '',
+                              row.projectStatus === 'Revisi' ? 'SPK Revisi' : ''
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || '-'}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`text-xs font-semibold ${
+                                row.copqFlag === 'Overbudget & Error'
+                                  ? 'text-rose-700'
+                                  : row.copqFlag === 'Overbudget' || row.copqFlag === 'Error / Revisi Tinggi'
+                                  ? 'text-amber-700'
+                                  : 'text-emerald-700'
+                              }`}
+                            >
+                              {row.copqFlag}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 min-w-[200px]">
+                            {isEditingNote ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  value={copqNoteDraft}
+                                  onChange={(e) => setCopqNoteDraft(e.target.value)}
+                                  placeholder="Tulis keputusan Manager..."
+                                  className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveCopqNote(row.key)}
+                                  className="px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-semibold"
+                                >
+                                  Simpan
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCopqNoteKey(null)}
+                                  className="px-1.5 py-1 rounded border border-slate-200 text-slate-600 text-[11px]"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCopqNoteKey(row.key);
+                                  setCopqNoteDraft(savedNote);
+                                }}
+                                className="text-left text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5"
+                              >
+                                <PenSquare className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span className={savedNote ? 'text-slate-800' : 'text-slate-400'}>
+                                  {savedNote || 'Tambah catatan...'}
+                                </span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1656,7 +1979,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               >
                 {customerSlaData.summary.highRiskCustomers}
               </p>
-              <p className="text-xs text-slate-500 mt-1">On-Time &lt;70% / Approval ≥7 hari</p>
+              <p className="text-xs text-slate-500 mt-1">
+                On-Time &lt;{cal.minCustomerOnTimePct}% / Approval ≥{cal.targetApprovalWaitDays} hari
+              </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
               <p className="text-xs text-slate-500">Rata-rata Tunggu Approval</p>
@@ -1679,24 +2004,55 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
                   Evaluasi SLA, Waktu Tunggu Approval &amp; Revisi per Customer
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Klik baris customer untuk meninjau daftar SPK dan status ketepatan waktunya.
+                  Klik baris customer untuk rincian SPK. Ambang SLA dapat disesuaikan Manager.
                 </p>
               </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama customer..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-slate-600">Approval ≥</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={calAppDays}
+                    onChange={(e) => setCalAppDays(e.target.value)}
+                    className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                  />
+                  <span className="text-slate-600">hr · OnTime &lt;</span>
+                  <input
+                    type="number"
+                    min={20}
+                    max={99}
+                    value={calMinOnTime}
+                    onChange={(e) => setCalMinOnTime(e.target.value)}
+                    className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                  />
+                  <span className="text-slate-600">%</span>
+                  <button
+                    type="button"
+                    onClick={handleSaveCustomerCalibration}
+                    className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>Simpan</span>
+                  </button>
+                </div>
+                <div className="relative w-full sm:w-52">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari nama customer..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1816,6 +2172,37 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* ==================== MODULE 6: RCA 8D (D1-D8) ==================== */}
+      {activeModule === 'rca8d' && (
+        <RcaEightDView
+          userRole={userRole}
+          actorLabel={actorLabel}
+          reports={executiveWorkspace.eightDReports}
+          projects={scopedProjects}
+          reviewErrorList={scopedErrorList}
+          feedbackList={scopedFeedbackList}
+          analysis4m1eCases={analysis4m1eCases}
+          onSaveReports={handleSaveEightDReports}
+          showToast={showToast}
+        />
+      )}
+
+      {/* ==================== MODULE 7: SIX SIGMA SPC ==================== */}
+      {activeModule === 'sixSigmaSpc' && (
+        <SixSigmaSpcView
+          userRole={userRole}
+          actorLabel={actorLabel}
+          projects={scopedProjects}
+          reviewErrorList={scopedErrorList}
+          feedbackList={scopedFeedbackList}
+          calibration={cal}
+          spcDatasets={executiveWorkspace.spcDatasets}
+          onUpdateCalibration={handleUpdateCalibration}
+          onSaveSpcDatasets={handleSaveSpcDatasets}
+          showToast={showToast}
+        />
       )}
 
       {/* ==================== FMEA CREATE / EDIT MODAL ==================== */}

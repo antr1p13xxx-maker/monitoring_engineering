@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -32,6 +32,7 @@ import {
 } from '../utils/roleAccess';
 import { normalize4M1EWorkspace } from '../utils/analysis4m1e';
 import { normalizeFmeaWorkspace } from '../utils/executiveAnalytics';
+import { normalizeExecutiveWorkspace } from '../utils/spcAndEightD';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -54,6 +55,8 @@ const ANALYSIS_4M1E_DOC_ID = 'analysis_4m1e_records';
 const ANALYSIS_4M1E_LOCAL_KEY = 'eng_analysis_4m1e_v1';
 const FMEA_DOC_ID = 'fmea_risk_register';
 const FMEA_LOCAL_KEY = 'eng_fmea_register_v1';
+const EXECUTIVE_WORKSPACE_DOC_ID = 'executive_analytics_suite';
+const EXECUTIVE_WORKSPACE_LOCAL_KEY = 'eng_executive_analytics_suite_v1';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -1753,6 +1756,87 @@ export async function saveFmeaToFirestore(
   });
 }
 
+export function loadExecutiveWorkspaceLocally(): ExecutiveAnalyticsWorkspace {
+  try {
+    const raw = localStorage.getItem(EXECUTIVE_WORKSPACE_LOCAL_KEY);
+    if (!raw) return normalizeExecutiveWorkspace(null);
+    return normalizeExecutiveWorkspace(JSON.parse(raw));
+  } catch {
+    return normalizeExecutiveWorkspace(null);
+  }
+}
+
+export function saveExecutiveWorkspaceLocally(workspace: ExecutiveAnalyticsWorkspace): void {
+  try {
+    localStorage.setItem(
+      EXECUTIVE_WORKSPACE_LOCAL_KEY,
+      JSON.stringify(normalizeExecutiveWorkspace(workspace))
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreExecutiveWorkspace(
+  onUpdate: (workspace: ExecutiveAnalyticsWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, EXECUTIVE_WORKSPACE_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeExecutiveWorkspace(parsed);
+          saveExecutiveWorkspaceLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore Executive Workspace listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveExecutiveWorkspaceToFirestore(
+  workspace: ExecutiveAnalyticsWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeExecutiveWorkspace(workspace);
+  saveExecutiveWorkspaceLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, EXECUTIVE_WORKSPACE_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'executive_workspace_save',
+    coalesceKey: `executive_workspace:${EXECUTIVE_WORKSPACE_DOC_ID}`,
+    label: `Simpan Analisa Eksekutif (8D: ${normalized.eightDReports.length}, SPC: ${normalized.spcDatasets.length})`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: EXECUTIVE_WORKSPACE_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1821,6 +1905,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
       break;
     case 'fmea_save':
       await saveFmeaToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'executive_workspace_save':
+      await saveExecutiveWorkspaceToFirestore(
         item.payload.workspace,
         item.payload.updatedBy,
         { bypassQueue: true }

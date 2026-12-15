@@ -13,7 +13,8 @@ export type OfflineMutationType =
   | 'delay_summary_save'
   | 'role_access_save'
   | 'analysis_4m1e_save'
-  | 'fmea_save';
+  | 'fmea_save'
+  | 'executive_workspace_save';
 
 export interface OfflineMutationItem {
   id: string;

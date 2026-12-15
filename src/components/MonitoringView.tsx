@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
@@ -180,6 +180,8 @@ interface MonitoringViewProps {
   onSaveAnalysis4M1E?: (next: Analysis4M1EWorkspace, activityMessage?: string) => void;
   fmeaWorkspace?: FmeaWorkspace;
   onSaveFmeaWorkspace?: (next: FmeaWorkspace, activityMessage?: string) => void;
+  executiveWorkspace?: ExecutiveAnalyticsWorkspace;
+  onSaveExecutiveWorkspace?: (next: ExecutiveAnalyticsWorkspace, activityMessage?: string) => void;
   actorLabel?: string;
 }
 
@@ -221,6 +223,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onSaveAnalysis4M1E,
   fmeaWorkspace,
   onSaveFmeaWorkspace,
+  executiveWorkspace,
+  onSaveExecutiveWorkspace,
   actorLabel
 }) => {
   // Per-user column visibility & sticky freeze preference (available to ALL roles)
@@ -1328,7 +1332,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   : 'bg-slate-100 text-slate-700 font-semibold'
               }`}>
                 <Lock className="w-2.5 h-2.5" />
-                5
+                7
               </span>
             </button>
           )}
@@ -1377,7 +1381,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onSaveWorkspace={onSaveAnalysis4M1E}
           showToast={showToast}
         />
-      ) : activeMonitoringTab === 'executiveAnalytics' && userRole === 'Manager' && fmeaWorkspace && onSaveFmeaWorkspace ? (
+      ) : activeMonitoringTab === 'executiveAnalytics' && userRole === 'Manager' && fmeaWorkspace && onSaveFmeaWorkspace && executiveWorkspace && onSaveExecutiveWorkspace ? (
         <ExecutiveAnalyticsView
           userRole={userRole}
           actorLabel={actorLabel || 'Manager'}
@@ -1390,6 +1394,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           activeChecklistKeys={activeChecklistKeys}
           fmeaWorkspace={fmeaWorkspace}
           onSaveFmeaWorkspace={onSaveFmeaWorkspace}
+          executiveWorkspace={executiveWorkspace}
+          onSaveExecutiveWorkspace={onSaveExecutiveWorkspace}
           showToast={showToast}
         />
       ) : (
