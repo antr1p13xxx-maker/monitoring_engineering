@@ -26,6 +26,7 @@ import {
 } from '../types/engineering';
 import { TEAM_CHAT_RETENTION_DAYS } from '../firebase/firestoreService';
 import { isGuestRole } from '../utils/roleAccess';
+import { AppLanguage, useI18n } from '../utils/i18n';
 
 interface TeamChatPanelProps {
   isOpen: boolean;
@@ -84,21 +85,41 @@ const ROLE_LIGHT_BADGE: Record<UserRole, string> = {
   Tamu: 'bg-teal-50 text-teal-800 border-teal-200'
 };
 
-const VIEW_LABELS: Record<ActiveSessionPresence['currentView'], string> = {
-  monitoring: 'Monitoring Drawing',
-  standartPart: 'Serah Terima Std Part',
-  barcodes: 'Barcode Kastamer',
-  kpi: 'Dashboard KPI CDR',
-  appsScript: 'GAS Code'
-};
-
-function formatMessageTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+function getViewLabel(
+  view: ActiveSessionPresence['currentView'],
+  tr: (idText: string, enText: string, jaText: string) => string
+): string {
+  switch (view) {
+    case 'monitoring':
+      return tr('Monitoring Drawing', 'Drawing Monitor', '図面監視');
+    case 'standartPart':
+      return tr('Serah Terima Std Part', 'Std Part Handover', '標準部品引渡し');
+    case 'barcodes':
+      return tr('Barcode Kastamer', 'Customer Barcodes', '顧客バーコード');
+    case 'kpi':
+      return tr('Dashboard KPI CDR', 'KPI CDR Dashboard', 'KPI CDR ダッシュボード');
+    case 'appsScript':
+      return tr('GAS Code', 'GAS Code', 'GASコード');
+  }
 }
 
-function formatMessageDay(iso: string): string {
+function getLocaleForLang(lang: AppLanguage): string {
+  if (lang === 'en') return 'en-US';
+  if (lang === 'ja') return 'ja-JP';
+  return 'id-ID';
+}
+
+function formatMessageTime(iso: string, lang: AppLanguage): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString(getLocaleForLang(lang), { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatMessageDay(
+  iso: string,
+  lang: AppLanguage,
+  tr: (idText: string, enText: string, jaText: string) => string
+): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const today = new Date();
@@ -107,9 +128,13 @@ function formatMessageDay(iso: string): string {
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate()
   ) {
-    return 'Hari ini';
+    return tr('Hari ini', 'Today', '今日');
   }
-  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(getLocaleForLang(lang), {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
 }
 
 export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
@@ -131,6 +156,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   onJumpToSpk,
   unreadByRoom
 }) => {
+  const { lang, tr, formatStatus, formatRole } = useI18n();
   const [draftText, setDraftText] = useState('');
   const [selectedSpk, setSelectedSpk] = useState('');
   const [spkSearchQuery, setSpkSearchQuery] = useState('');
@@ -213,7 +239,9 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
       const isMeSender = senderKey === currentIdentityKey;
       return {
         identityKey: isMeSender ? sampleMsg.recipientKey || '' : senderKey,
-        name: isMeSender ? sampleMsg.recipientName || 'Rekan Tim' : sampleMsg.senderName,
+        name: isMeSender
+          ? sampleMsg.recipientName || tr('Rekan Tim', 'Teammate', 'チームメンバー')
+          : sampleMsg.senderName,
         role: isMeSender ? ('Viewer' as UserRole) : sampleMsg.senderRole,
         isOnline: false,
         status: 'online' as const,
@@ -223,7 +251,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
     }
 
     return null;
-  }, [activeRoomId, otherOnlinePeers, currentIdentityKey, messages]);
+  }, [activeRoomId, otherOnlinePeers, currentIdentityKey, messages, tr]);
 
   const roomMessages = useMemo(
     () => messages.filter((m) => m.roomId === activeRoomId),
@@ -312,7 +340,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
     >
       <div
         role="dialog"
-        aria-label="Chat Real-Time Tim Online"
+        aria-label={tr('Chat Real-Time Tim Online', 'Real-Time Team Chat', 'リアルタイムチームチャット')}
         className="w-full sm:max-w-md md:max-w-lg h-full bg-slate-50 shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200"
         onClick={(e) => e.stopPropagation()}
       >
@@ -326,21 +354,21 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-extrabold tracking-tight truncate">
-                    Chat Tim Online
+                    {tr('Chat Tim Online', 'Online Team Chat', 'オンラインチームチャット')}
                   </h2>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    {onlinePeers.length} Online
+                    {onlinePeers.length} {tr('Online', 'Online', 'オンライン')}
                   </span>
                   {editingOnlineCount > 0 && (
                     <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
-                      {editingOnlineCount} Edit
+                      {editingOnlineCount} {tr('Edit', 'Editing', '編集中')}
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-indigo-200/80 truncate">
-                  Terhubung sebagai{' '}
-                  <span className="font-bold text-cyan-300">{currentDisplayName}</span> ({currentRole})
+                  {tr('Terhubung sebagai', 'Connected as', '接続中:')}{' '}
+                  <span className="font-bold text-cyan-300">{currentDisplayName}</span> ({formatRole(currentRole)})
                 </p>
               </div>
             </div>
@@ -348,7 +376,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup Chat"
+              aria-label={tr('Tutup Chat', 'Close Chat', 'チャットを閉じる')}
               className="min-w-[38px] min-h-[38px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 shrink-0"
             >
               <X className="w-5 h-5" />
@@ -364,7 +392,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                     type="text"
                     value={tempViewerName}
                     onChange={(e) => setTempViewerName(e.target.value)}
-                    placeholder="Ketik nama Anda (mis. Budi - Produksi)..."
+                    placeholder={tr(
+                      'Ketik nama Anda (mis. Budi - Produksi)...',
+                      'Enter your name (e.g. Budi - Production)...',
+                      'お名前を入力（例：Budi - 製造部）...'
+                    )}
                     maxLength={40}
                     autoFocus
                     className="flex-1 bg-slate-950/80 border border-cyan-400/50 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-400"
@@ -374,7 +406,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Simpan</span>
+                    <span>{tr('Simpan', 'Save', '保存')}</span>
                   </button>
                   <button
                     type="button"
@@ -384,13 +416,13 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                     }}
                     className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
                   >
-                    Batal
+                    {tr('Batal', 'Cancel', 'キャンセル')}
                   </button>
                 </form>
               ) : (
                 <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-950/45 border border-white/10 rounded-lg px-2.5 py-1.5">
                   <span className="text-slate-300 truncate">
-                    Nama tampilan chat Anda:{' '}
+                    {tr('Nama tampilan chat Anda:', 'Your chat display name:', 'チャット表示名:')}{' '}
                     <strong className="text-white">{currentDisplayName}</strong>
                   </span>
                   <button
@@ -399,7 +431,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                     className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-bold shrink-0"
                   >
                     <Pencil className="w-3 h-3" />
-                    <span>Ganti Nama</span>
+                    <span>{tr('Ganti Nama', 'Rename', '名前変更')}</span>
                   </button>
                 </div>
               )}
@@ -411,11 +443,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/75 flex items-center gap-1">
                 <Users className="w-3 h-3" />
-                Pilih Ruang / Chat Langsung User Online
+                {tr('Pilih Ruang / Chat Langsung User Online', 'Select Room / Direct Chat Online Users', 'ルーム選択 / オンライン個別チャット')}
               </span>
               {otherOnlinePeers.length > 0 && (
                 <span className="text-[10px] text-emerald-300/90 font-semibold">
-                  Klik nama untuk DM
+                  {tr('Klik nama untuk DM', 'Click name for DM', '名前クリックでDM')}
                 </span>
               )}
             </div>
@@ -437,13 +469,15 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   }`}
                 />
                 <div className="leading-tight">
-                  <p className="text-xs font-extrabold whitespace-nowrap">Semua Online</p>
+                  <p className="text-xs font-extrabold whitespace-nowrap">
+                    {tr('Semua Online', 'All Online', '全員オンライン')}
+                  </p>
                   <p
                     className={`text-[9px] font-semibold whitespace-nowrap ${
                       activeRoomId === 'global' ? 'text-slate-500' : 'text-slate-400'
                     }`}
                   >
-                    Grup Tim Engineering
+                    {tr('Grup Tim Engineering', 'Engineering Team Group', 'エンジニアリング全体')}
                   </p>
                 </div>
                 {(unreadByRoom['global'] || 0) > 0 && activeRoomId !== 'global' && (
@@ -465,10 +499,18 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                     key={peer.identityKey}
                     type="button"
                     onClick={() => onSelectRoom(dmRoomId)}
-                    title={`${peer.session.staffName} (${peer.session.role}) • ${
+                    title={`${peer.session.staffName} (${formatRole(peer.session.role)}) • ${
                       isEditing
-                        ? `Sedang edit: ${peer.session.editingTarget || 'Data'}`
-                        : `Di halaman ${VIEW_LABELS[peer.session.currentView]}`
+                        ? tr(
+                            `Sedang edit: ${peer.session.editingTarget || 'Data'}`,
+                            `Editing: ${peer.session.editingTarget || 'Data'}`,
+                            `編集中: ${peer.session.editingTarget || 'データ'}`
+                          )
+                        : tr(
+                            `Di halaman ${getViewLabel(peer.session.currentView, tr)}`,
+                            `On ${getViewLabel(peer.session.currentView, tr)}`,
+                            `${getViewLabel(peer.session.currentView, tr)}を閲覧中`
+                          )
                     }`}
                     className={`relative shrink-0 px-2.5 py-2 rounded-xl border text-left transition flex items-center gap-2 max-w-[185px] ${
                       isSelected
@@ -505,7 +547,9 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                             : 'text-slate-400'
                         }`}
                       >
-                        {isEditing ? 'Sedang Edit' : peer.session.role}
+                        {isEditing
+                          ? tr('Sedang Edit', 'Editing', '編集中')
+                          : formatRole(peer.session.role)}
                       </p>
                     </div>
                     {unreadCount > 0 && !isSelected && (
@@ -519,7 +563,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
 
               {otherOnlinePeers.length === 0 && (
                 <div className="px-3 py-2 rounded-xl bg-slate-900/40 border border-white/10 text-[11px] text-slate-400 whitespace-nowrap">
-                  Belum ada user lain yang online saat ini
+                  {tr(
+                    'Belum ada user lain yang online saat ini',
+                    'No other users are currently online',
+                    '現在オンラインの他ユーザーはいません'
+                  )}
                 </div>
               )}
             </div>
@@ -533,11 +581,21 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <Hash className="w-4 h-4 text-indigo-600 shrink-0" />
               <div className="min-w-0">
                 <p className="text-xs font-extrabold text-slate-800 truncate">
-                  Obrolan Grup — Semua User Online
+                  {tr(
+                    'Obrolan Grup — Semua User Online',
+                    'Group Chat — All Online Users',
+                    'グループチャット — オンライン全員'
+                  )}
                 </p>
                 <p className="text-[10px] text-slate-500 truncate flex items-center gap-1">
                   <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span>Histori chat otomatis terhapus setelah {TEAM_CHAT_RETENTION_DAYS} hari</span>
+                  <span>
+                    {tr(
+                      `Histori chat otomatis terhapus setelah ${TEAM_CHAT_RETENTION_DAYS} hari`,
+                      `Chat history auto-deletes after ${TEAM_CHAT_RETENTION_DAYS} days`,
+                      `チャット履歴は${TEAM_CHAT_RETENTION_DAYS}日後に自動削除されます`
+                    )}
+                  </span>
                 </p>
               </div>
             </div>
@@ -547,7 +605,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <p className="text-xs font-extrabold text-slate-800 truncate">
-                    Chat Pribadi dengan {activeDmInfo?.name || 'Rekan Tim'}
+                    {tr(
+                      `Chat Pribadi dengan ${activeDmInfo?.name || 'Rekan Tim'}`,
+                      `Private Chat with ${activeDmInfo?.name || 'Teammate'}`,
+                      `${activeDmInfo?.name || 'チームメンバー'}との個別チャット`
+                    )}
                   </p>
                   <span
                     className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
@@ -560,19 +622,25 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   >
                     {activeDmInfo?.isOnline
                       ? activeDmInfo.status === 'editing'
-                        ? 'Sedang Edit'
-                        : 'Online'
-                      : 'Offline'}
+                        ? tr('Sedang Edit', 'Editing', '編集中')
+                        : tr('Online', 'Online', 'オンライン')
+                      : tr('Offline', 'Offline', 'オフライン')}
                   </span>
                 </div>
                 {activeDmInfo?.isOnline && activeDmInfo.editingTarget ? (
                   <p className="text-[10px] text-amber-700 font-medium truncate">
-                    Aktivitas: {activeDmInfo.editingTarget}
+                    {tr('Aktivitas:', 'Activity:', '作業内容:')} {activeDmInfo.editingTarget}
                   </p>
                 ) : (
                   <p className="text-[10px] text-slate-500 truncate flex items-center gap-1">
                     <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span>Auto-hapus setelah {TEAM_CHAT_RETENTION_DAYS} hari</span>
+                    <span>
+                      {tr(
+                        `Auto-hapus setelah ${TEAM_CHAT_RETENTION_DAYS} hari`,
+                        `Auto-delete after ${TEAM_CHAT_RETENTION_DAYS} days`,
+                        `${TEAM_CHAT_RETENTION_DAYS}日後に自動削除`
+                      )}
+                    </span>
                   </p>
                 )}
               </div>
@@ -586,7 +654,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   key={peer.identityKey}
                   type="button"
                   onClick={() => handleInsertMention(peer.session.staffName)}
-                  title={`Mention @${peer.session.staffName}`}
+                  title={`${tr('Mention', 'Mention', 'メンション')} @${peer.session.staffName}`}
                   className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-[10px] font-bold flex items-center gap-0.5 transition"
                 >
                   <AtSign className="w-2.5 h-2.5" />
@@ -606,11 +674,19 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               </div>
               <p className="text-sm font-extrabold text-slate-700">
                 {activeRoomId === 'global'
-                  ? 'Belum ada pesan di Obrolan Tim'
-                  : `Mulai obrolan dengan ${activeDmInfo?.name || 'rekan online'}`}
+                  ? tr('Belum ada pesan di Obrolan Tim', 'No messages in Team Chat yet', 'チームチャットにまだメッセージはありません')
+                  : tr(
+                      `Mulai obrolan dengan ${activeDmInfo?.name || 'rekan online'}`,
+                      `Start a chat with ${activeDmInfo?.name || 'online teammate'}`,
+                      `${activeDmInfo?.name || 'オンラインメンバー'}とチャットを開始`
+                    )}
               </p>
               <p className="text-xs text-slate-500 mt-1 max-w-xs leading-relaxed">
-                Kirim pesan koordinasi drawing, cek revisi, atau tautkan nomor SPK agar rekan yang sedang online langsung melihatnya secara real-time.
+                {tr(
+                  'Kirim pesan koordinasi drawing, cek revisi, atau tautkan nomor SPK agar rekan yang sedang online langsung melihatnya secara real-time.',
+                  'Send drawing coordination messages, check revisions, or link an SPK number so online teammates see it immediately in real time.',
+                  '図面の連絡、改訂確認、またはSPK番号の添付を送信すると、オンラインのチームメンバーへリアルタイムで通知されます。'
+                )}
               </p>
             </div>
           ) : (
@@ -622,8 +698,8 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               const isMine =
                 senderKey === currentIdentityKey || msg.senderSessionId === currentSessionId;
               const prevMsg = idx > 0 ? roomMessages[idx - 1] : null;
-              const dayLabel = formatMessageDay(msg.createdAt);
-              const prevDayLabel = prevMsg ? formatMessageDay(prevMsg.createdAt) : '';
+              const dayLabel = formatMessageDay(msg.createdAt, lang, tr);
+              const prevDayLabel = prevMsg ? formatMessageDay(prevMsg.createdAt, lang, tr) : '';
               const showDayDivider = dayLabel && dayLabel !== prevDayLabel;
               const canDelete = isMine || currentRole === 'Manager';
 
@@ -649,17 +725,17 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       }`}
                     >
                       <span className="text-[11px] font-extrabold text-slate-700">
-                        {isMine ? `${msg.senderName} (Anda)` : msg.senderName}
+                        {isMine ? `${msg.senderName} ${tr('(Anda)', '(You)', '(自分)')}` : msg.senderName}
                       </span>
                       <span
                         className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
                           ROLE_LIGHT_BADGE[msg.senderRole] || ROLE_LIGHT_BADGE.Viewer
                         }`}
                       >
-                        {msg.senderRole}
+                        {formatRole(msg.senderRole)}
                       </span>
                       <span className="text-[10px] text-slate-400 tabular-nums">
-                        {formatMessageTime(msg.createdAt)}
+                        {formatMessageTime(msg.createdAt, lang)}
                       </span>
                     </div>
 
@@ -724,7 +800,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                                           : 'bg-blue-100 text-blue-800 border-blue-200'
                                       }`}
                                     >
-                                      {linkedProj.Status}
+                                      {formatStatus(linkedProj.Status)}
                                     </span>
                                   )}
                                 </div>
@@ -752,7 +828,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                                       isMine ? 'text-indigo-100/80' : 'text-slate-500'
                                     }`}
                                   >
-                                    Proyek SPK tertaut
+                                    {tr('Proyek SPK tertaut', 'Linked SPK project', '紐付けSPK案件')}
                                   </p>
                                 )}
                               </div>
@@ -763,7 +839,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                                   isMine ? 'text-cyan-200' : 'text-indigo-600'
                                 }`}
                               >
-                                <span>Buka</span>
+                                <span>{tr('Buka', 'Open', '開く')}</span>
                                 <ExternalLink className="w-2.5 h-2.5" />
                               </span>
                             )}
@@ -781,7 +857,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                             setReplyTarget(msg);
                             textareaRef.current?.focus();
                           }}
-                          title="Balas pesan ini"
+                          title={tr('Balas pesan ini', 'Reply to this message', 'このメッセージに返信')}
                           className="p-1.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 border border-slate-200 shadow-xs"
                         >
                           <Reply className="w-3 h-3" />
@@ -790,7 +866,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onDeleteMessage(msg.id)}
-                            title="Hapus pesan"
+                            title={tr('Hapus pesan', 'Delete message', 'メッセージを削除')}
                             className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 shadow-xs"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -813,7 +889,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs">
               <div className="min-w-0">
                 <p className="text-[10px] font-extrabold text-indigo-700">
-                  Membalas {replyTarget.senderName}:
+                  {tr('Membalas', 'Replying to', '返信先:')} {replyTarget.senderName}:
                 </p>
                 <p className="text-[11px] text-slate-600 truncate">{replyTarget.text}</p>
               </div>
@@ -833,7 +909,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-900">
                   <FolderKanban className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                  <span>Pilih SPK Proyek untuk Disertakan</span>
+                  <span>{tr('Pilih SPK Proyek untuk Disertakan', 'Select Project SPK to Attach', '添付するSPK案件を選択')}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {selectedSpk && (
@@ -845,13 +921,13 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       }}
                       className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold"
                     >
-                      Tanpa SPK
+                      {tr('Tanpa SPK', 'No SPK', 'SPKなし')}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setShowSpkPicker(false)}
-                    aria-label="Tutup pemilih SPK"
+                    aria-label={tr('Tutup pemilih SPK', 'Close SPK picker', 'SPK選択を閉じる')}
                     className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -865,7 +941,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   type="text"
                   value={spkSearchQuery}
                   onChange={(e) => setSpkSearchQuery(e.target.value)}
-                  placeholder="Cari nomor SPK, nama project, customer, atau PIC..."
+                  placeholder={tr(
+                    'Cari nomor SPK, nama project, customer, atau PIC...',
+                    'Search SPK number, project name, customer, or PIC...',
+                    'SPK番号・案件名・顧客名・担当者で検索...'
+                  )}
                   className="w-full bg-white border border-slate-300 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 {spkSearchQuery && (
@@ -882,7 +962,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
                 {filteredSpkProjects.length === 0 ? (
                   <div className="py-4 text-center text-[11px] text-slate-500">
-                    Tidak ada SPK yang cocok dengan pencarian Anda.
+                    {tr(
+                      'Tidak ada SPK yang cocok dengan pencarian Anda.',
+                      'No SPK projects match your search.',
+                      '検索条件に一致するSPKがありません。'
+                    )}
                   </div>
                 ) : (
                   filteredSpkProjects.slice(0, 40).map((p) => {
@@ -924,7 +1008,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                                   : 'bg-blue-50 text-blue-700 border-blue-200'
                               }`}
                             >
-                              {p.Status}
+                              {formatStatus(p.Status)}
                             </span>
                           </div>
                           <p className="text-[11px] font-bold truncate mt-0.5">{p['Nama Project']}</p>
@@ -957,7 +1041,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       {selectedSpkProject.SPK}
                     </span>
                     <span className="px-1.5 py-0.2 rounded bg-white text-emerald-800 border border-emerald-200 text-[9px] font-bold">
-                      {selectedSpkProject.Status}
+                      {formatStatus(selectedSpkProject.Status)}
                     </span>
                   </div>
                   <p className="text-[11px] font-bold text-slate-800 truncate">
@@ -972,7 +1056,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedSpk('')}
-                title="Lepas tautan SPK"
+                title={tr('Lepas tautan SPK', 'Unlink SPK', 'SPKリンク解除')}
                 className="p-1 rounded-lg text-emerald-700 hover:text-rose-700 hover:bg-emerald-100 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
@@ -984,7 +1068,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             <button
               type="button"
               onClick={() => setShowSpkPicker((v) => !v)}
-              title="Tautkan SPK Proyek ke pesan"
+              title={tr('Tautkan SPK Proyek ke pesan', 'Attach Project SPK to message', 'メッセージにSPK案件を添付')}
               className={`min-h-[42px] px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-[11px] font-extrabold whitespace-nowrap transition shrink-0 ${
                 showSpkPicker || selectedSpk
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
@@ -993,7 +1077,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             >
               <FolderKanban className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">
-                {selectedSpk ? selectedSpk : 'Tautkan SPK'}
+                {selectedSpk ? selectedSpk : tr('Tautkan SPK', 'Link SPK', 'SPK添付')}
               </span>
             </button>
 
@@ -1011,8 +1095,16 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               maxLength={1500}
               placeholder={
                 activeRoomId === 'global'
-                  ? 'Ketik pesan ke semua user online... (Enter kirim)'
-                  : `Pesan ke ${activeDmInfo?.name || 'rekan tim'}...`
+                  ? tr(
+                      'Ketik pesan ke semua user online... (Enter kirim)',
+                      'Type a message to all online users... (Enter to send)',
+                      'オンライン全員へメッセージを入力...（Enterで送信）'
+                    )
+                  : tr(
+                      `Pesan ke ${activeDmInfo?.name || 'rekan tim'}...`,
+                      `Message to ${activeDmInfo?.name || 'teammate'}...`,
+                      `${activeDmInfo?.name || 'メンバー'}へのメッセージ...`
+                    )
               }
               className="flex-1 min-h-[42px] max-h-28 resize-none bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
             />
@@ -1020,11 +1112,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             <button
               type="submit"
               disabled={!draftText.trim() || isSending}
-              aria-label="Kirim Pesan"
+              aria-label={tr('Kirim Pesan', 'Send Message', 'メッセージを送信')}
               className="min-w-[44px] min-h-[42px] px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 disabled:opacity-45 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-95 shrink-0"
             >
               <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">Kirim</span>
+              <span className="hidden sm:inline">{tr('Kirim', 'Send', '送信')}</span>
             </button>
           </form>
         </div>

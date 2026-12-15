@@ -20,21 +20,35 @@ app.use(express.json({ limit: '10mb' }));
 app.post('/api/ai-insights', async (req, res) => {
   try {
     const rawBody = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const { contextType, period, dataSummary, role } = rawBody;
+    const { contextType, period, dataSummary, role, lang } = rawBody;
+    const effectiveLang: 'id' | 'en' | 'ja' =
+      role === 'Manager' && (lang === 'en' || lang === 'ja') ? lang : 'id';
 
     const isAuthorized = role === 'Manager' || (role === 'Supervisor' && contextType === 'kpi');
     if (!isAuthorized) {
-      return res.status(403).json({
-        error: 'Akses ditolak: Fitur AI Insight & Rekomendasi hanya dapat diakses oleh Engineering Manager atau Supervisor (KPI CDR).',
-      });
+      const deniedMsg =
+        effectiveLang === 'en'
+          ? 'Access denied: AI Insights & Recommendations are only accessible to the Engineering Manager or Supervisor (KPI CDR).'
+          : effectiveLang === 'ja'
+          ? 'アクセス拒否：AIインサイト・推奨機能はエンジニアリングマネージャーまたはスーパーバイザー（KPI CDR）のみ利用可能です。'
+          : 'Akses ditolak: Fitur AI Insight & Rekomendasi hanya dapat diakses oleh Engineering Manager atau Supervisor (KPI CDR).';
+      return res.status(403).json({ error: deniedMsg });
     }
 
-    const result = await generateAIInsights({ contextType, period, dataSummary, role });
+    const result = await generateAIInsights({ contextType, period, dataSummary, role, lang: effectiveLang });
     return res.json(result);
   } catch (error: any) {
     console.error('AI Insights API Error:', error);
+    const rawBody = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body || '{}'); } catch { return {}; } })() : (req.body || {});
+    const errLang = rawBody?.role === 'Manager' && (rawBody?.lang === 'en' || rawBody?.lang === 'ja') ? rawBody.lang : 'id';
+    const fallbackErr =
+      errLang === 'en'
+        ? 'Failed to process AI insights.'
+        : errLang === 'ja'
+        ? 'AIインサイトの処理に失敗しました。'
+        : 'Gagal memproses AI insight.';
     return res.status(500).json({
-      error: error?.message || 'Gagal memproses AI insight.',
+      error: error?.message || fallbackErr,
     });
   }
 });

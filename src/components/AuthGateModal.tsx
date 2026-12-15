@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { MASTER_PIN } from '../data/initialData';
 import { KeyRound, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { MonitoringLogo } from './MonitoringLogo';
+import { useI18n } from '../utils/i18n';
 
 interface AuthGateModalProps {
   isOpen: boolean;
@@ -9,6 +10,7 @@ interface AuthGateModalProps {
 }
 
 export const AuthGateModal: React.FC<AuthGateModalProps> = ({ isOpen, onAuthenticated }) => {
+  const { tx, tr } = useI18n();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
 
@@ -19,7 +21,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({ isOpen, onAuthenti
     if (pin.trim() === MASTER_PIN) {
       onAuthenticated();
     } else {
-      setError('PIN otentikasi salah! Silakan coba lagi.');
+      setError(tr('PIN otentikasi salah! Silakan coba lagi.', 'Invalid authentication PIN! Please try again.', '認証PINが正しくありません。もう一度お試しください。'));
       setPin('');
     }
   };
@@ -45,17 +47,21 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({ isOpen, onAuthenti
             <MonitoringLogo className="w-12 h-12" />
           </div>
           <h2 className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-indigo-200 bg-clip-text text-transparent">
-            Otentikasi Akses WebApp
+            {tx('Otentikasi Akses WebApp')}
           </h2>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Sistem Monitoring Design & Drawing Engineering & KPI Cloud. Masukkan PIN master untuk membuka sistem.
+            {tr(
+              'Sistem Monitoring Design & Drawing Engineering & KPI Cloud. Masukkan PIN master untuk membuka sistem.',
+              'Engineering Design & Drawing Monitoring & KPI Cloud System. Enter master PIN to unlock.',
+              '技術設計・図面モニタリング＆KPIクラウドシステム。マスターPINを入力して解除してください。'
+            )}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-cyan-200 mb-1.5">
-              Kode Akses / PIN WebApp
+              {tr('Kode Akses / PIN WebApp', 'WebApp Access Code / PIN', 'Webアプリ アクセスPIN')}
             </label>
             <div className="relative">
               <input
@@ -67,7 +73,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({ isOpen, onAuthenti
                 }}
                 autoFocus
                 required
-                placeholder="Masukkan PIN rahasia..."
+                placeholder={tr('Masukkan PIN rahasia...', 'Enter secret PIN...', 'シークレットPINを入力...')}
                 className="w-full bg-slate-950/90 border border-indigo-500/40 rounded-xl px-4 py-3 text-sm text-white focus:ring-2 focus:ring-cyan-400 focus:border-cyan-400 focus:outline-none transition-all placeholder-slate-500 font-mono tracking-widest text-center text-lg"
               />
             </div>
@@ -84,7 +90,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({ isOpen, onAuthenti
             className="w-full py-3 bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:via-blue-500 hover:to-indigo-500 font-bold text-sm rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center space-x-2 cursor-pointer"
           >
             <KeyRound className="w-4 h-4" />
-            <span>Buka Aplikasi Sistem</span>
+            <span>{tr('Buka Aplikasi Sistem', 'Unlock System', 'システムを開く')}</span>
           </button>
 
           <button
@@ -93,13 +99,13 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({ isOpen, onAuthenti
             className="w-full py-2.5 bg-gradient-to-r from-emerald-500/15 to-teal-500/15 hover:from-emerald-500/25 hover:to-teal-500/25 border border-emerald-400/30 text-xs text-emerald-200 hover:text-white rounded-xl transition flex items-center justify-center space-x-1.5 cursor-pointer font-semibold"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Masuk Cepat (Authorized Session)</span>
+            <span>{tr('Masuk Cepat (Authorized Session)', 'Quick Enter (Authorized Session)', 'クイックログイン（認証済みセッション）')}</span>
           </button>
         </form>
 
         <div className="text-center pt-2 border-t border-indigo-500/20">
           <p className="text-[11px] text-slate-400">
-            Industrial Engineering Cloud System • Connected with Google Sheets
+            {tx('Industrial Engineering Cloud System • Connected with Google Sheets')}
           </p>
         </div>
       </div>

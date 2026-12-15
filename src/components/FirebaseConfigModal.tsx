@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
+import { useI18n } from '../utils/i18n';
 import { 
   Flame, 
   Database, 
   ExternalLink, 
   Copy, 
   Check, 
-  ShieldCheck, 
   X, 
   RefreshCw, 
-  Server, 
   Layers,
   KeyRound,
   Eye,
@@ -65,6 +64,7 @@ export const FirebaseConfigModal: React.FC<FirebaseConfigModalProps> = ({
   onRefreshSync,
   showToast
 }) => {
+  const { lang, tr } = useI18n();
   const [copied, setCopied] = useState(false);
   const [rulesCopied, setRulesCopied] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
@@ -151,7 +151,11 @@ service cloud.firestore {
   };
 
   const handleReset = () => {
-    if (window.confirm('Reset konfigurasi Firebase kembali ke pengaturan awal bawaan file config?')) {
+    if (window.confirm(tr(
+      'Reset konfigurasi Firebase kembali ke pengaturan awal bawaan file config?',
+      'Reset Firebase configuration back to default config file settings?',
+      'Firebase設定を初期設定ファイルの状態にリセットしますか？'
+    ))) {
       resetToDefaultFirebaseConfig();
     }
   };
@@ -184,11 +188,19 @@ service cloud.firestore {
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
 
-      const msg = `Cloud Backup berhasil diunduh (${payload.projectsCount} proyek SPK & ${payload.kpiRecordsCount} record KPI).`;
+      const msg = tr(
+        `Cloud Backup berhasil diunduh (${payload.projectsCount} proyek SPK & ${payload.kpiRecordsCount} record KPI).`,
+        `Cloud Backup downloaded (${payload.projectsCount} SPK projects & ${payload.kpiRecordsCount} KPI records).`,
+        `クラウドバックアップを保存しました（SPK ${payload.projectsCount}件・KPIレコード ${payload.kpiRecordsCount}件）。`
+      );
       setBackupMessage({ type: 'success', text: msg });
       if (showToast) showToast(msg, 'success');
     } catch (err) {
-      const msg = `Gagal membuat Cloud Backup: ${err instanceof Error ? err.message : String(err)}`;
+      const msg = tr(
+        `Gagal membuat Cloud Backup: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to create Cloud Backup: ${err instanceof Error ? err.message : String(err)}`,
+        `クラウドバックアップの作成に失敗しました: ${err instanceof Error ? err.message : String(err)}`
+      );
       setBackupMessage({ type: 'error', text: msg });
       if (showToast) showToast(msg, 'error');
     } finally {
@@ -215,7 +227,11 @@ service cloud.firestore {
         : 0;
 
       if (projLen === 0 && kpiLen === 0) {
-        throw new Error('File JSON tidak mengandung data proyek maupun record KPI yang valid.');
+        throw new Error(tr(
+          'File JSON tidak mengandung data proyek maupun record KPI yang valid.',
+          'JSON file does not contain valid project or KPI records.',
+          'JSONファイルに有効な案件データまたはKPIレコードが含まれていません。'
+        ));
       }
 
       setPendingRestore({
@@ -227,7 +243,11 @@ service cloud.firestore {
         sourceProjectId: parsed.firebaseProjectId || '-',
       });
     } catch (err) {
-      const msg = `File backup tidak valid: ${err instanceof Error ? err.message : String(err)}`;
+      const msg = tr(
+        `File backup tidak valid: ${err instanceof Error ? err.message : String(err)}`,
+        `Invalid backup file: ${err instanceof Error ? err.message : String(err)}`,
+        `無効なバックアップファイルです: ${err instanceof Error ? err.message : String(err)}`
+      );
       setPendingRestore(null);
       setBackupMessage({ type: 'error', text: msg });
       if (showToast) showToast(msg, 'error');
@@ -243,12 +263,20 @@ service cloud.firestore {
       if (onRestoreComplete) {
         onRestoreComplete(res);
       }
-      const msg = `Restore selesai! ${res.restoredProjects} proyek SPK & ${res.restoredKpiRecords} record KPI di-upsert ke Firestore.`;
+      const msg = tr(
+        `Restore selesai! ${res.restoredProjects} proyek SPK & ${res.restoredKpiRecords} record KPI di-upsert ke Firestore.`,
+        `Restore complete! ${res.restoredProjects} SPK projects & ${res.restoredKpiRecords} KPI records upserted to Firestore.`,
+        `復元完了！SPK案件 ${res.restoredProjects}件・KPIレコード ${res.restoredKpiRecords}件をFirestoreへ反映しました。`
+      );
       setBackupMessage({ type: 'success', text: msg });
       setPendingRestore(null);
       if (showToast) showToast(msg, 'success');
     } catch (err) {
-      const msg = `Gagal restore ke Firestore: ${err instanceof Error ? err.message : String(err)}`;
+      const msg = tr(
+        `Gagal restore ke Firestore: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to restore to Firestore: ${err instanceof Error ? err.message : String(err)}`,
+        `Firestoreへの復元に失敗しました: ${err instanceof Error ? err.message : String(err)}`
+      );
       setBackupMessage({ type: 'error', text: msg });
       if (showToast) showToast(msg, 'error');
     } finally {
@@ -268,7 +296,7 @@ service cloud.firestore {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-sm sm:text-base font-bold text-white tracking-wide">
-                  Konfigurasi Google Firebase Console
+                  {tr('Konfigurasi Google Firebase Console', 'Google Firebase Console Configuration', 'Google Firebase コンソール設定')}
                 </h2>
                 <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -276,7 +304,7 @@ service cloud.firestore {
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Proyek Firebase: <strong className="text-amber-300 font-mono">{firebaseConfig.projectId}</strong>
+                {tr('Proyek Firebase:', 'Firebase Project:', 'Firebase プロジェクト:')} <strong className="text-amber-300 font-mono">{firebaseConfig.projectId}</strong>
               </p>
             </div>
           </div>
@@ -301,19 +329,19 @@ service cloud.firestore {
             </div>
 
             <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Database Firestore</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tr('Database Firestore', 'Firestore Database', 'Firestore データベース')}</span>
               <p className="text-xs sm:text-sm font-bold text-emerald-400 font-mono mt-1 truncate" title={firebaseConfig.firestoreDatabaseId || '(default)'}>
                 {firebaseConfig.firestoreDatabaseId || '(default)'}
               </p>
-              <span className="text-[10px] text-slate-500 mt-0.5 block">Target Firestore DB</span>
+              <span className="text-[10px] text-slate-500 mt-0.5 block">{tr('Target Firestore DB', 'Target Firestore DB', '接続先Firestore DB')}</span>
             </div>
 
             <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Data Tersimpan</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tr('Data Tersimpan', 'Stored Data', '保存済みデータ')}</span>
               <p className="text-xs sm:text-sm font-bold text-blue-400 font-mono mt-1">
-                {projectsCount} Proyek SPK
+                {tr(`${projectsCount} Proyek SPK`, `${projectsCount} SPK Projects`, `SPK ${projectsCount}件`)}
               </p>
-              <span className="text-[10px] text-slate-500 mt-0.5 block">Real-time Cloud Sync</span>
+              <span className="text-[10px] text-slate-500 mt-0.5 block">{tr('Real-time Cloud Sync', 'Real-time Cloud Sync', 'リアルタイム同期中')}</span>
             </div>
           </div>
 
@@ -322,7 +350,7 @@ service cloud.firestore {
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <KeyRound className="w-4 h-4 text-amber-400" />
-                <h3 className="font-bold text-slate-200 text-xs">Kredensial Firebase Aktif</h3>
+                <h3 className="font-bold text-slate-200 text-xs">{tr('Kredensial Firebase Aktif', 'Active Firebase Credentials', '有効なFirebase認証情報')}</h3>
               </div>
               <div className="flex items-center space-x-2">
                 <button
@@ -331,7 +359,7 @@ service cloud.firestore {
                   className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition flex items-center space-x-1 text-[11px]"
                 >
                   <Edit3 className="w-3 h-3 text-amber-400" />
-                  <span>{isEditing ? 'Tutup Edit' : 'Edit / Ubah Key'}</span>
+                  <span>{isEditing ? tr('Tutup Edit', 'Close Edit', '編集を閉じる') : tr('Edit / Ubah Key', 'Edit / Change Key', 'キーを編集/変更')}</span>
                 </button>
               </div>
             </div>
@@ -350,7 +378,7 @@ service cloud.firestore {
                       type="button"
                       onClick={() => setShowApiKey(!showApiKey)}
                       className="text-slate-400 hover:text-white ml-1"
-                      title={showApiKey ? 'Sembunyikan' : 'Tampilkan'}
+                      title={showApiKey ? tr('Sembunyikan', 'Hide', '非表示') : tr('Tampilkan', 'Show', '表示')}
                     >
                       {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
@@ -428,13 +456,15 @@ service cloud.firestore {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 font-semibold block mb-1">Firestore Database ID (opsional)</label>
+                    <label className="text-[10px] text-slate-400 font-semibold block mb-1">
+                      {tr('Firestore Database ID (opsional)', 'Firestore Database ID (optional)', 'Firestore データベースID（任意）')}
+                    </label>
                     <input
                       type="text"
                       value={formData.firestoreDatabaseId}
                       onChange={(e) => setFormData({ ...formData, firestoreDatabaseId: e.target.value })}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-amber-500 focus:outline-none"
-                      placeholder="kosongkan jika menggunakan (default)"
+                      placeholder={tr('kosongkan jika menggunakan (default)', 'leave blank for (default)', '(default)の場合は空欄')}
                     />
                   </div>
                 </div>
@@ -446,7 +476,7 @@ service cloud.firestore {
                     className="px-2.5 py-1 text-slate-400 hover:text-rose-400 flex items-center space-x-1 text-[11px]"
                   >
                     <RotateCcw className="w-3 h-3" />
-                    <span>Reset ke Bawaan File</span>
+                    <span>{tr('Reset ke Bawaan File', 'Reset to Default File', '初期設定ファイルに戻す')}</span>
                   </button>
                   <div className="flex items-center space-x-2">
                     <button
@@ -454,14 +484,14 @@ service cloud.firestore {
                       onClick={() => setIsEditing(false)}
                       className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs"
                     >
-                      Batal
+                      {tr('Batal', 'Cancel', 'キャンセル')}
                     </button>
                     <button
                       type="submit"
                       className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs flex items-center space-x-1 shadow"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      <span>Simpan & Terapkan</span>
+                      <span>{tr('Simpan & Terapkan', 'Save & Apply', '保存して適用')}</span>
                     </button>
                   </div>
                 </div>
@@ -476,10 +506,14 @@ service cloud.firestore {
                 <FileJson className="w-4 h-4 text-cyan-400" />
                 <div>
                   <h3 className="font-bold text-slate-100 text-xs">
-                    Cloud Backup & Restore Database (JSON)
+                    {tr('Cloud Backup & Restore Database (JSON)', 'Cloud Backup & Database Restore (JSON)', 'クラウドバックアップ＆JSON復元')}
                   </h3>
                   <p className="text-[10px] text-slate-400">
-                    Unduh seluruh data proyek SPK & KPI Firestore ke file JSON atau bulk-upsert file backup ke cloud
+                    {tr(
+                      'Unduh seluruh data proyek SPK & KPI Firestore ke file JSON atau bulk-upsert file backup ke cloud',
+                      'Download all Firestore SPK project & KPI data to JSON, or bulk-upsert a backup file to the cloud',
+                      'Firestoreの全SPK案件・KPIデータをJSONで出力、またはバックアップから一括復元'
+                    )}
                   </p>
                 </div>
               </div>
@@ -500,7 +534,7 @@ service cloud.firestore {
                 ) : (
                   <DownloadCloud className="w-4 h-4" />
                 )}
-                <span>{isBackingUp ? 'Mengambil Snapshot...' : 'Cloud Backup'}</span>
+                <span>{isBackingUp ? tr('Mengambil Snapshot...', 'Creating Snapshot...', 'スナップショット取得中...') : tr('Cloud Backup', 'Cloud Backup', 'クラウドバックアップ')}</span>
               </button>
 
               <input
@@ -517,7 +551,7 @@ service cloud.firestore {
                 className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-cyan-200 font-bold rounded-xl border border-cyan-400/35 transition flex items-center space-x-1.5 text-xs"
               >
                 <UploadCloud className="w-4 h-4 text-cyan-400" />
-                <span>Import & Restore JSON</span>
+                <span>{tr('Import & Restore JSON', 'Import & Restore JSON', 'JSONインポート＆復元')}</span>
               </button>
             </div>
 
@@ -526,16 +560,22 @@ service cloud.firestore {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-amber-300 truncate">
-                      Siap Restore: {pendingRestore.fileName}
+                      {tr('Siap Restore:', 'Ready to Restore:', '復元準備完了:')} {pendingRestore.fileName}
                     </p>
                     <p className="text-[11px] text-slate-300 mt-0.5">
-                      Isi backup: <strong className="text-white">{pendingRestore.projectsCount} Proyek SPK</strong> &bull;{' '}
-                      <strong className="text-white">{pendingRestore.kpiRecordsCount} Record KPI</strong>
+                      {tr('Isi backup:', 'Backup contents:', 'バックアップ内容:')}{' '}
+                      <strong className="text-white">
+                        {tr(`${pendingRestore.projectsCount} Proyek SPK`, `${pendingRestore.projectsCount} SPK Projects`, `SPK ${pendingRestore.projectsCount}件`)}
+                      </strong>{' '}
+                      &bull;{' '}
+                      <strong className="text-white">
+                        {tr(`${pendingRestore.kpiRecordsCount} Record KPI`, `${pendingRestore.kpiRecordsCount} KPI Records`, `KPIレコード ${pendingRestore.kpiRecordsCount}件`)}
+                      </strong>
                     </p>
                     <p className="text-[10px] text-slate-400 mt-0.5">
-                      Sumber: <span className="font-mono">{pendingRestore.sourceProjectId}</span> &bull; Export:{' '}
+                      {tr('Sumber:', 'Source:', 'ソース:')} <span className="font-mono">{pendingRestore.sourceProjectId}</span> &bull; Export:{' '}
                       {pendingRestore.exportedAt !== '-'
-                        ? new Date(pendingRestore.exportedAt).toLocaleString('id-ID')
+                        ? new Date(pendingRestore.exportedAt).toLocaleString(lang === 'en' ? 'en-US' : lang === 'ja' ? 'ja-JP' : 'id-ID')
                         : '-'}
                     </p>
                   </div>
@@ -556,7 +596,7 @@ service cloud.firestore {
                     disabled={isRestoring}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold"
                   >
-                    Batal
+                    {tr('Batal', 'Cancel', 'キャンセル')}
                   </button>
                   <button
                     type="button"
@@ -569,7 +609,11 @@ service cloud.firestore {
                     ) : (
                       <UploadCloud className="w-3.5 h-3.5" />
                     )}
-                    <span>{isRestoring ? 'Mengirim ke Firestore...' : 'Konfirmasi Bulk Upsert ke Firestore'}</span>
+                    <span>
+                      {isRestoring
+                        ? tr('Mengirim ke Firestore...', 'Uploading to Firestore...', 'Firestoreへ送信中...')
+                        : tr('Konfirmasi Bulk Upsert ke Firestore', 'Confirm Bulk Upsert to Firestore', 'Firestoreへの一括復元を確定')}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -598,10 +642,12 @@ service cloud.firestore {
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Database className="w-4 h-4 text-amber-400" />
-                <h3 className="font-bold text-slate-200">Struktur Dokumen & Koleksi Cloud Firestore</h3>
+                <h3 className="font-bold text-slate-200">
+                  {tr('Struktur Dokumen & Koleksi Cloud Firestore', 'Cloud Firestore Document & Collection Structure', 'Cloud Firestore ドキュメント・コレクション構造')}
+                </h3>
               </div>
               <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full">
-                4 Collections
+                {tr('4 Koleksi', '4 Collections', '4 コレクション')}
               </span>
             </div>
             
@@ -610,28 +656,36 @@ service cloud.firestore {
                 <Layers className="w-3.5 h-3.5 text-blue-400 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold text-slate-200 font-mono">engineering_projects</p>
-                  <p className="text-[10px] text-slate-400">Data SPK, customer, tanggal, target delivery & 12 checklist</p>
+                  <p className="text-[10px] text-slate-400">
+                    {tr('Data SPK, customer, tanggal, target delivery & 12 checklist', 'SPK data, customer, dates, delivery targets & 12 checklists', 'SPKデータ・顧客・日付・納期目標・12チェックリスト')}
+                  </p>
                 </div>
               </div>
               <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800/80 flex items-start space-x-2">
                 <Layers className="w-3.5 h-3.5 text-emerald-400 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold text-slate-200 font-mono">kpi_records</p>
-                  <p className="text-[10px] text-slate-400">Capaian KPI bulanan Jan-Des per tahun (2026-2030)</p>
+                  <p className="text-[10px] text-slate-400">
+                    {tr('Capaian KPI bulanan Jan-Des per tahun (2026-2030)', 'Monthly Jan-Dec KPI records per year (2026-2030)', '年次月別（1〜12月）KPI実績データ (2026-2030)')}
+                  </p>
                 </div>
               </div>
               <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800/80 flex items-start space-x-2">
                 <Layers className="w-3.5 h-3.5 text-amber-400 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold text-slate-200 font-mono">review_cost_records</p>
-                  <p className="text-[10px] text-slate-400">Anggaran, pengeluaran design, lembur & efisiensi biaya</p>
+                  <p className="text-[10px] text-slate-400">
+                    {tr('Anggaran, pengeluaran design, lembur & efisiensi biaya', 'Budget, design expenses, overtime & cost efficiency', '予算・設計経費・残業費・コスト効率データ')}
+                  </p>
                 </div>
               </div>
               <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800/80 flex items-start space-x-2">
                 <Layers className="w-3.5 h-3.5 text-rose-400 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold text-slate-200 font-mono">review_error_records</p>
-                  <p className="text-[10px] text-slate-400">Pencatatan drawing revisi, part error & error rate (%)</p>
+                  <p className="text-[10px] text-slate-400">
+                    {tr('Pencatatan drawing revisi, part error & error rate (%)', 'Drawing revisions, part errors & error rate (%) logs', '図面修正・部品エラー・エラー率(%)記録')}
+                  </p>
                 </div>
               </div>
             </div>
@@ -642,9 +696,17 @@ service cloud.firestore {
             <div className="flex items-start space-x-2">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-amber-300">Tips Izin Akses Firestore di Firebase Console Anda:</p>
+                <p className="font-bold text-amber-300">
+                  {tr('Tips Izin Akses Firestore di Firebase Console Anda:', 'Firestore Access Rules Tip in Firebase Console:', 'FirebaseコンソールでのFirestoreルール設定ヒント:')}
+                </p>
                 <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                  Pastikan tab <strong>Firestore Database &gt; Rules</strong> di Firebase Console Anda mengizinkan read/write, atau salin template rules berikut:
+                  {lang === 'en' ? (
+                    <>Ensure the <strong>Firestore Database &gt; Rules</strong> tab in your Firebase Console allows read/write, or copy the template rules below:</>
+                  ) : lang === 'ja' ? (
+                    <>Firebaseコンソールの <strong>Firestore Database &gt; ルール</strong> で読み書きが許可されているか確認してください:</>
+                  ) : (
+                    <>Pastikan tab <strong>Firestore Database &gt; Rules</strong> di Firebase Console Anda mengizinkan read/write, atau salin template rules berikut:</>
+                  )}
                 </p>
               </div>
             </div>
@@ -656,7 +718,7 @@ service cloud.firestore {
                 className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-semibold flex items-center space-x-1 transition"
               >
                 {rulesCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                <span>{rulesCopied ? 'Rules Tersalin!' : 'Salin Contoh Rules'}</span>
+                <span>{rulesCopied ? tr('Rules Tersalin!', 'Rules Copied!', 'ルールをコピー完了！') : tr('Salin Contoh Rules', 'Copy Sample Rules', 'サンプルルールをコピー')}</span>
               </button>
             </div>
           </div>
@@ -671,7 +733,7 @@ service cloud.firestore {
                 className="text-[11px] px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition flex items-center space-x-1"
               >
                 {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                <span>{copied ? 'Tersalin!' : 'Salin JSON'}</span>
+                <span>{copied ? tr('Tersalin!', 'Copied!', 'コピー完了！') : tr('Salin JSON', 'Copy JSON', 'JSONをコピー')}</span>
               </button>
             </div>
             <pre className="p-3 bg-slate-950 text-slate-300 rounded-xl border border-slate-800 font-mono text-[10px] overflow-x-auto max-h-32">
@@ -690,12 +752,12 @@ service cloud.firestore {
               className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl border border-slate-700 transition flex items-center space-x-1.5 disabled:opacity-50 text-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-amber-400' : ''}`} />
-              <span>{refreshing ? 'Menyinkronkan...' : 'Tes Ping & Sinkron'}</span>
+              <span>{refreshing ? tr('Menyinkronkan...', 'Syncing...', '同期中...') : tr('Tes Ping & Sinkron', 'Test Ping & Sync', '接続テスト＆同期')}</span>
             </button>
             {connectionStatus === 'success' && (
               <span className="text-emerald-400 text-[11px] flex items-center space-x-1 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Terhubung!</span>
+                <span>{tr('Terhubung!', 'Connected!', '接続完了！')}</span>
               </span>
             )}
           </div>
@@ -708,14 +770,14 @@ service cloud.firestore {
               className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-bold rounded-xl shadow-lg shadow-orange-500/20 transition flex items-center space-x-1.5 text-xs"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Buka Firebase Console</span>
+              <span>{tr('Buka Firebase Console', 'Open Firebase Console', 'Firebaseコンソールを開く')}</span>
             </a>
             <button
               type="button"
               onClick={onClose}
               className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl border border-slate-700 transition text-xs"
             >
-              Tutup
+              {tr('Tutup', 'Close', '閉じる')}
             </button>
           </div>
         </div>

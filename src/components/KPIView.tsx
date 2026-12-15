@@ -62,6 +62,7 @@ import * as XLSX from 'xlsx';
 import { chartValueLabelsPlugin } from '../utils/chartPlugin';
 import { AIInsightsSection } from './AIInsightsSection';
 import { ThreeDChart } from './ThreeDChart';
+import { useI18n } from '../utils/i18n';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, BarController, LineController, Title, Tooltip, Legend);
 
@@ -116,6 +117,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
   onEditingActivityChange,
   rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
+  const { tr, formatMonth, lang } = useI18n();
   const [activeTab, setActiveTab] = useState<'dashboard' | 'trends' | 'matrix' | 'monitoring' | 'designInput' | 'reviewCost' | 'reviewError' | 'quarterly' | 'approvals' | 'audit'>('dashboard');
   const [selectedChartKpi, setSelectedChartKpi] = useState<string>('all');
   const [activeGlobalMonth, setActiveGlobalMonth] = useState<string>(() => getCurrentKpiMonthAbbr());
@@ -229,8 +231,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
   // Email Modal state
   const [showEmailModal, setShowEmailModal] = useState<boolean>(false);
   const [emailTo, setEmailTo] = useState<string>('gm.plant@cdr.co.id, coo.cdr@cdr.co.id');
-  const [emailSubject, setEmailSubject] = useState<string>('Laporan Rekapitulasi KPI Engineering Departemen CDR');
-  const [emailBody, setEmailBody] = useState<string>('Berikut dilampirkan rekapitulasi pencapaian KPI Engineering Department Plant CDR & BTG.');
+  const [emailSubject, setEmailSubject] = useState<string>(() =>
+    tr(
+      'Laporan Rekapitulasi KPI Engineering Departemen CDR',
+      'Engineering Department CDR KPI Recap Report',
+      'CDR技術部 KPI集計レポート'
+    )
+  );
+  const [emailBody, setEmailBody] = useState<string>(() =>
+    tr(
+      'Berikut dilampirkan rekapitulasi pencapaian KPI Engineering Department Plant CDR & BTG.',
+      'Please find attached the Engineering Department KPI achievement recap for Plant CDR & BTG.',
+      'Plant CDR & BTG 技術部門のKPI達成集計レポートをお送りいたします。'
+    )
+  );
 
   // Export Modal state
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
@@ -430,13 +444,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
     }
 
     return {
-      labels: targetMonths.map((m) => MONTH_FULL_NAMES[m] || m),
+      labels: targetMonths.map((m) => formatMonth(MONTH_FULL_NAMES[m] || m)),
       series: [
-        { name: 'Target KPI', data: targetVals, color: '#64748b' },
-        { name: 'Aktual Tercapai', data: actualVals, color: '#10b981' }
+        { name: tr('Target KPI', 'KPI Target', 'KPI目標'), data: targetVals, color: '#64748b' },
+        { name: tr('Aktual Tercapai', 'Actual Achieved', '実績達成'), data: actualVals, color: '#10b981' }
       ]
     };
-  }, [syncedKpiList, selectedChartKpi, kpiPeriodFilter]);
+  }, [syncedKpiList, selectedChartKpi, kpiPeriodFilter, lang]);
 
   const isManager = userRole === 'Manager';
   const isSupervisor = userRole === 'Supervisor';
@@ -468,18 +482,18 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
   // Evaluate single KPI status
   const evaluateKPI = (item: KPIItem, val: number | null | undefined) => {
-    if (val === null || val === undefined || isNaN(val)) return { achieved: false, label: 'Belum Diisi', color: 'bg-slate-100 text-slate-600' };
+    if (val === null || val === undefined || isNaN(val)) return { achieved: false, label: tr('Belum Diisi', 'Not Filled', '未入力'), color: 'bg-slate-100 text-slate-600' };
     switch (item.ruleType) {
       case 'gte':
-        return val >= item.targetVal ? { achieved: true, label: 'Tercapai', color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: 'Perhatian', color: 'bg-amber-100 text-amber-800' };
+        return val >= item.targetVal ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-amber-100 text-amber-800' };
       case 'lte':
-        return val <= item.targetVal ? { achieved: true, label: 'Tercapai', color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: 'Perhatian', color: 'bg-rose-100 text-rose-800' };
+        return val <= item.targetVal ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-rose-100 text-rose-800' };
       case 'eq_100_percent':
-        return val >= 100 ? { achieved: true, label: 'Tercapai', color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: 'Perhatian', color: 'bg-amber-100 text-amber-800' };
+        return val >= 100 ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-amber-100 text-amber-800' };
       case 'eq_zero_accident':
-        return val === 0 ? { achieved: true, label: 'Tercapai', color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: 'Perhatian', color: 'bg-rose-100 text-rose-800' };
+        return val === 0 ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-rose-100 text-rose-800' };
       default:
-        return val >= item.targetVal ? { achieved: true, label: 'Tercapai', color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: 'Perhatian', color: 'bg-amber-100 text-amber-800' };
+        return val >= item.targetVal ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-amber-100 text-amber-800' };
     }
   };
 
@@ -509,9 +523,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
     const averageScore = countWithData > 0 ? Math.round(weightedScore) : 0;
     return {
       averageScore,
-      health: averageScore >= 90 ? 'Optimal & Prima' : averageScore >= 75 ? 'Dalam Pemantauan' : 'Perlu Intervensi'
+      health: averageScore >= 90 ? tr('Optimal & Prima', 'Optimal & Prime', '最適・優良') : averageScore >= 75 ? tr('Dalam Pemantauan', 'Under Monitoring', '監視中') : tr('Perlu Intervensi', 'Needs Intervention', '要改善')
     };
-  }, [syncedKpiList]);
+  }, [syncedKpiList, lang]);
 
   // Main Performance Chart setup (Synchronized with kpiPeriodFilter)
   useEffect(() => {
@@ -557,11 +571,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
     chartInstanceRef.current = new ChartJS(perfChartRef.current, {
       type: 'bar',
       data: {
-        labels: targetMonths.map((m) => `${MONTH_FULL_NAMES[m] || m}`),
+        labels: targetMonths.map((m) => `${formatMonth(MONTH_FULL_NAMES[m] || m)}`),
         datasets: [
           {
             type: 'bar',
-            label: 'Target KPI',
+            label: tr('Target KPI', 'KPI Target', 'KPI目標'),
             data: targetVals,
             backgroundColor: 'rgba(99, 102, 241, 0.25)',
             borderColor: 'rgba(99, 102, 241, 0.7)',
@@ -571,7 +585,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
           },
           {
             type: 'bar',
-            label: 'Aktual Tercapai (Bar)',
+            label: tr('Aktual Tercapai (Bar)', 'Actual Achieved (Bar)', '実績達成（棒）'),
             data: actualVals,
             backgroundColor: 'rgba(16, 185, 129, 0.88)',
             borderRadius: 8,
@@ -579,7 +593,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
           },
           {
             type: 'line',
-            label: 'Tren Aktual (Line)',
+            label: tr('Tren Aktual (Line)', 'Actual Trend (Line)', '実績推移（線）'),
             data: actualVals,
             borderColor: '#06b6d4',
             backgroundColor: '#06b6d4',
@@ -603,7 +617,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
     return () => {
       if (chartInstanceRef.current) chartInstanceRef.current.destroy();
     };
-  }, [activeTab, selectedChartKpi, kpiPeriodFilter, syncedKpiList]);
+  }, [activeTab, selectedChartKpi, kpiPeriodFilter, syncedKpiList, lang]);
 
   // Quarterly Chart setup
   useEffect(() => {
@@ -634,9 +648,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
     qChartInstanceRef.current = new ChartJS(quarterlyChartRef.current, {
       type: 'bar',
       data: {
-        labels: ['Q1 (Jan-Mar)', 'Q2 (Apr-Jun)', 'Q3 (Jul-Sep)', 'Q4 (Okt-Des)'],
+        labels: [
+          tr('Q1 (Jan-Mar)', 'Q1 (Jan-Mar)', 'Q1 (1-3月)'),
+          tr('Q2 (Apr-Jun)', 'Q2 (Apr-Jun)', 'Q2 (4-6月)'),
+          tr('Q3 (Jul-Sep)', 'Q3 (Jul-Sep)', 'Q3 (7-9月)'),
+          tr('Q4 (Okt-Des)', 'Q4 (Oct-Dec)', 'Q4 (10-12月)')
+        ],
         datasets: [{
-          label: 'Pencapaian Kuartal',
+          label: tr('Pencapaian Kuartal', 'Quarterly Achievement', '四半期達成率'),
           data: [q1, q2, q3, q4],
           backgroundColor: ['#06b6d4', '#10b981', '#f59e0b', '#8b5cf6'],
           borderRadius: 10,
@@ -656,7 +675,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
     return () => {
       if (qChartInstanceRef.current) qChartInstanceRef.current.destroy();
     };
-  }, [activeTab, syncedKpiList]);
+  }, [activeTab, syncedKpiList, lang]);
 
   // Filter projects relevant to active category & month for recap (excluding Batal)
   const recapProjects = useMemo(() => {
@@ -701,8 +720,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
       const evalResult = evaluateKPI(activeTrendKpi, numVal);
 
       return {
-        month: m,
-        monthFull: MONTH_FULL_NAMES[m],
+        month: formatMonth(m),
+        monthKey: m,
+        monthFull: formatMonth(MONTH_FULL_NAMES[m] || m),
         actual: numVal,
         target: targetVal,
         variance,
@@ -711,7 +731,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
         unit: activeTrendKpi.unit
       };
     });
-  }, [activeTrendKpi, kpiPeriodFilter]);
+  }, [activeTrendKpi, kpiPeriodFilter, lang]);
 
   // KPI Executive summary data for Manager AI Insights
   const kpiSummary = useMemo(() => {
@@ -735,13 +755,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
     return {
       activeYear,
-      period: kpiPeriodFilter === 'ALL' ? 'Setahun Penuh (Jan - Des)' : kpiPeriodFilter,
+      period: kpiPeriodFilter === 'ALL' ? tr('Setahun Penuh (Jan - Des)', 'Full Year (Jan - Dec)', '通年（1月〜12月）') : kpiPeriodFilter,
       healthStatus: kpiStats.health,
-      targetAchievedCount: `${achievedCount} dari ${syncedKpiList.length} parameter KPI`,
+      targetAchievedCount: tr(`${achievedCount} dari ${syncedKpiList.length} parameter KPI`, `${achievedCount} of ${syncedKpiList.length} KPI parameters`, `${syncedKpiList.length}項目中 ${achievedCount}件達成`),
       totalWeightScore: `${kpiStats.averageScore}%`,
       kpiDetails: kpiStatusList
     };
-  }, [syncedKpiList, kpiPeriodFilter, activeYear, kpiStats]);
+  }, [syncedKpiList, kpiPeriodFilter, activeYear, kpiStats, lang]);
 
   // Statistical summary of monthly fluctuations
   const trendStats = useMemo(() => {
@@ -798,6 +818,8 @@ export const KPIView: React.FC<KPIViewProps> = ({
   // Export Matrix to PDF (Sesuai Tampilan Matriks Resmi)
   const handleExportMatrixPDF = () => {
     try {
+      const isEnPdf = lang !== 'id';
+      const enMonthAbbr: Record<string, string> = { Mei: 'May', Agu: 'Aug', Agt: 'Aug', Okt: 'Oct', Nop: 'Nov', Des: 'Dec' };
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       const pageWidth = 297;
       const pageHeight = 210;
@@ -825,13 +847,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.setTextColor(15, 23, 42);
-      doc.text(`KPI - ENGINEERING DEPARTMENT (Matriks Resmi ${activeYear})`, marginX, 13.5);
+      doc.text(
+        isEnPdf
+          ? `KPI - ENGINEERING DEPARTMENT (Official Matrix ${activeYear})`
+          : `KPI - ENGINEERING DEPARTMENT (Matriks Resmi ${activeYear})`,
+        marginX,
+        13.5
+      );
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(71, 85, 105);
       doc.text(
-        `PT. Kurnia Mustika Indah Lestari • Plant CDR & BTG • Dicetak: ${new Date().toLocaleDateString('id-ID')}`,
+        isEnPdf
+          ? `PT. Kurnia Mustika Indah Lestari - Plant CDR & BTG - Printed: ${new Date().toLocaleDateString('en-US')}`
+          : `PT. Kurnia Mustika Indah Lestari • Plant CDR & BTG • Dicetak: ${new Date().toLocaleDateString('id-ID')}`,
         marginX,
         17.8
       );
@@ -844,9 +874,12 @@ export const KPIView: React.FC<KPIViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6.5);
       doc.setTextColor(29, 78, 216);
-      doc.text('Auto-Sync % Input Rekapitulasi (KPI 1-5)', pageWidth - marginX - 29, 13.8, {
-        align: 'center'
-      });
+      doc.text(
+        isEnPdf ? 'Auto-Sync % Recap Input (KPI 1-5)' : 'Auto-Sync % Input Rekapitulasi (KPI 1-5)',
+        pageWidth - marginX - 29,
+        13.8,
+        { align: 'center' }
+      );
 
       // Track which colSpan=5 row belongs to KPI 1-5 for drawing the "Auto % Input Rekapitulasi" badge
       const autoBadgeRows = new Set<number>();
@@ -876,7 +909,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', textColor: [51, 65, 85] }
           },
           {
-            content: item.id === 7 ? 'Angka' : item.unit,
+            content: item.id === 7 ? (isEnPdf ? 'Count' : 'Angka') : item.unit,
             styles: { halign: 'center', valign: 'middle', textColor: [51, 65, 85] }
           },
           {
@@ -912,7 +945,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
         bodyRows.push([
           {
-            content: 'Pencapaian Aktual Departemen',
+            content: isEnPdf ? 'Actual Department Achievement' : 'Pencapaian Aktual Departemen',
             colSpan: 5,
             styles: {
               halign: 'left',
@@ -976,15 +1009,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
             { content: 'No', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
             { content: 'Quality Objective', rowSpan: 2, styles: { halign: 'left', valign: 'middle' } },
             { content: 'KPI', rowSpan: 2, styles: { halign: 'left', valign: 'middle' } },
-            { content: 'Bobot', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
+            { content: isEnPdf ? 'Weight' : 'Bobot', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
             { content: 'Unit', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
             { content: 'Target', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
             { content: 'T/A', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
             { content: String(activeYear), colSpan: 12, styles: { halign: 'center', valign: 'middle' } },
-            { content: 'Keterangan', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } }
+            { content: isEnPdf ? 'Notes' : 'Keterangan', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } }
           ],
           MONTH_NAMES.map((m) => ({
-            content: m,
+            content: isEnPdf ? (enMonthAbbr[m] || m) : m,
             styles: { halign: 'center', valign: 'middle', fillColor: [6, 95, 70] }
           }))
         ],
@@ -1052,9 +1085,12 @@ export const KPIView: React.FC<KPIViewProps> = ({
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(5.1);
             doc.setTextColor(29, 78, 216);
-            doc.text('Auto % Input Rekapitulasi', badgeX + badgeW / 2, badgeY + 2.75, {
-              align: 'center'
-            });
+            doc.text(
+              isEnPdf ? 'Auto % Recap Input' : 'Auto % Input Rekapitulasi',
+              badgeX + badgeW / 2,
+              badgeY + 2.75,
+              { align: 'center' }
+            );
           }
         },
         didDrawPage: () => {
@@ -1062,7 +1098,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
           doc.setFontSize(6.5);
           doc.setTextColor(100, 116, 139);
           doc.text(
-            `Dokumen Matriks Resmi KPI Engineering • PT. Kurnia Mustika Indah Lestari • Tahun ${activeYear}`,
+            isEnPdf
+              ? `Official Engineering KPI Matrix Document - PT. Kurnia Mustika Indah Lestari - Year ${activeYear}`
+              : `Dokumen Matriks Resmi KPI Engineering • PT. Kurnia Mustika Indah Lestari • Tahun ${activeYear}`,
             marginX,
             pageHeight - 4.5
           );
@@ -1075,7 +1113,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
         }
       });
 
-      doc.save(`Matriks_Resmi_KPI_Engineering_${activeYear}.pdf`);
+      doc.save(
+        isEnPdf
+          ? `Official_KPI_Engineering_Matrix_${activeYear}.pdf`
+          : `Matriks_Resmi_KPI_Engineering_${activeYear}.pdf`
+      );
       setShowExportModal(false);
     } catch (err) {
       console.error(err);
@@ -1118,16 +1160,33 @@ export const KPIView: React.FC<KPIViewProps> = ({
   // Export Design Recap PDF
   const handleExportDesignRecapPDF = () => {
     try {
+      const isEnPdf = lang !== 'id';
+      const enFullMonth: Record<string, string> = {
+        Januari: 'January', Februari: 'February', Maret: 'March', April: 'April',
+        Mei: 'May', Juni: 'June', Juli: 'July', Agustus: 'August',
+        September: 'September', Oktober: 'October', November: 'November', Desember: 'December'
+      };
+      const pdfMonth = isEnPdf ? (enFullMonth[designMonth] || designMonth) : designMonth;
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
-      doc.text(`LAPORAN REKAPITULASI KPI DESIGN - ${designCategory.toUpperCase()} (${designMonth} ${activeYear})`, 14, 12);
+      doc.text(
+        isEnPdf
+          ? `DESIGN KPI RECAP REPORT - ${designCategory.toUpperCase()} (${pdfMonth} ${activeYear})`
+          : `LAPORAN REKAPITULASI KPI DESIGN - ${designCategory.toUpperCase()} (${pdfMonth} ${activeYear})`,
+        14,
+        12
+      );
 
       let head: string[][] = [];
       let body: (string | number)[][] = [];
 
       if (designCategory === 'designQuality') {
-        head = [['No', 'Customer', 'Nama Project', 'FeedBack dr Team Produksi', 'FeedBack dr Team Kastamer', 'Approve']];
+        head = [
+          isEnPdf
+            ? ['No', 'Customer', 'Project Name', 'Production Team Feedback', 'Customer Team Feedback', 'Approve']
+            : ['No', 'Customer', 'Nama Project', 'FeedBack dr Team Produksi', 'FeedBack dr Team Kastamer', 'Approve']
+        ];
         body = recapProjects.map((p, i) => {
           const fb = feedbackList.find((f) => f.customer === p.Customer && f.projectName === p['Nama Project'] && f.month === designMonth);
           const hasFb = fb && ((fb.fbProduksi && fb.fbProduksi.trim() !== '') || (fb.fbKastamer && fb.fbKastamer.trim() !== ''));
@@ -1137,11 +1196,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
             p['Nama Project'],
             fb?.fbProduksi || '-',
             fb?.fbKastamer || '-',
-            !hasFb ? 'Approve ✓' : 'Revisi'
+            !hasFb ? (isEnPdf ? 'Approved' : 'Approve') : (isEnPdf ? 'Revision' : 'Revisi')
           ];
         });
       } else if (designCategory === 'onTimeDesign') {
-        head = [['No', 'Customer', 'Nama Project', 'Target Drawing/Design', 'Tanggal Penyelesaian', 'On Time', 'Delay']];
+        head = [
+          isEnPdf
+            ? ['No', 'Customer', 'Project Name', 'Target Drawing/Design', 'Completion Date', 'On Time', 'Delay']
+            : ['No', 'Customer', 'Nama Project', 'Target Drawing/Design', 'Tanggal Penyelesaian', 'On Time', 'Delay']
+        ];
         body = recapProjects.map((p, i) => {
           const target = p['Target Design'] || '-';
           const actual = p['Tanggal Penyelesaian'] || p['Aktual Engineering'] || '-';
@@ -1158,7 +1221,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
           ];
         });
       } else if (designCategory === 'distribusiDrawing') {
-        head = [['No', 'Customer', 'Nama Project', 'Target Drawing/Design', 'Tanggal Penyelesaian 2D', 'On Time', 'Delay']];
+        head = [
+          isEnPdf
+            ? ['No', 'Customer', 'Project Name', 'Target Drawing/Design', '2D Completion Date', 'On Time', 'Delay']
+            : ['No', 'Customer', 'Nama Project', 'Target Drawing/Design', 'Tanggal Penyelesaian 2D', 'On Time', 'Delay']
+        ];
         body = recapProjects.map((p, i) => {
           const target = p['Target Design'] || '-';
           const date2D = p['2D'] || '-';
@@ -1175,7 +1242,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
           ];
         });
       } else if (designCategory === 'costEfficiency') {
-        head = [['No', 'Customer', 'Nama Project', 'Anggaran Design', 'Pengeluaran Design', 'Efisiensi (%)']];
+        head = [
+          isEnPdf
+            ? ['No', 'Customer', 'Project Name', 'Design Budget', 'Design Expense', 'Efficiency (%)']
+            : ['No', 'Customer', 'Nama Project', 'Anggaran Design', 'Pengeluaran Design', 'Efisiensi (%)']
+        ];
         body = recapProjects.map((p, i) => {
           const item = reviewCostList.find((c) => c.customer === p.Customer && c.projectName === p['Nama Project'] && c.month === designMonth);
           const anggaran = item?.anggaran || 0;
@@ -1191,7 +1262,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
           ];
         });
       } else if (designCategory === 'designErrorRate') {
-        head = [['No', 'Customer', 'Nama Project', 'Total Drawing', 'Revisi Drawing/Design', 'Efisiensi (%)']];
+        head = [
+          isEnPdf
+            ? ['No', 'Customer', 'Project Name', 'Total Drawings', 'Drawing/Design Revisions', 'Error Rate (%)']
+            : ['No', 'Customer', 'Nama Project', 'Total Drawing', 'Revisi Drawing/Design', 'Efisiensi (%)']
+        ];
         body = recapProjects.map((p, i) => {
           const item = reviewErrorList.find((e) => e.customer === p.Customer && e.projectName === p['Nama Project'] && e.month === designMonth);
           const totalDrawing = Number(p['Qty Drawing'] || 0);
@@ -1207,7 +1282,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
           ];
         });
       } else {
-        head = [['No', 'Customer', 'Nama Project', 'Qty', 'Target Design', 'Selesai', 'Status']];
+        head = [
+          isEnPdf
+            ? ['No', 'Customer', 'Project Name', 'Qty', 'Target Design', 'Finish', 'Status']
+            : ['No', 'Customer', 'Nama Project', 'Qty', 'Target Design', 'Selesai', 'Status']
+        ];
         body = recapProjects.map((p, i) => [
           i + 1,
           p.Customer,
@@ -1229,7 +1308,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
         margin: { left: 14, right: 14 }
       });
 
-      doc.save(`Rekap_${designCategory}_${designMonth}_${activeYear}.pdf`);
+      doc.save(
+        isEnPdf
+          ? `Design_KPI_Recap_${designCategory}_${pdfMonth}_${activeYear}.pdf`
+          : `Rekap_${designCategory}_${designMonth}_${activeYear}.pdf`
+      );
     } catch (err) {
       console.error(err);
     }
@@ -1252,25 +1335,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   : 'bg-slate-800 text-slate-400'
               }`}
             >
-              {data.actual !== null ? (data.achieved ? '✓ Tercapai' : '⚠ Perhatian') : 'Belum Ada Data'}
+              {data.actual !== null ? (data.achieved ? `✓ ${tr('Tercapai', 'Achieved', '達成')}` : `⚠ ${tr('Perhatian', 'Attention', '要注意')}`) : tr('Belum Ada Data', 'No Data Yet', 'データなし')}
             </span>
           </div>
           <div className="space-y-1.5">
             <div className="flex justify-between items-center gap-4">
-              <span className="text-slate-400">Aktual:</span>
+              <span className="text-slate-400">{tr('Aktual:', 'Actual:', '実績:')}</span>
               <span className="font-mono font-bold text-emerald-400 text-sm">
                 {data.actual !== null ? `${data.actual} ${data.unit}` : '-'}
               </span>
             </div>
             <div className="flex justify-between items-center gap-4">
-              <span className="text-slate-400">Target Acuan:</span>
+              <span className="text-slate-400">{tr('Target Acuan:', 'Benchmark Target:', '基準目標:')}</span>
               <span className="font-mono font-semibold text-amber-300">
                 {data.target} {data.unit}
               </span>
             </div>
             {data.variance !== null && (
               <div className="flex justify-between items-center gap-4 pt-1 border-t border-slate-800">
-                <span className="text-slate-400">Deviasi vs Target:</span>
+                <span className="text-slate-400">{tr('Deviasi vs Target:', 'Variance vs Target:', '目標差異:')}</span>
                 <span className={`font-mono font-bold ${data.variance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {data.variance > 0 ? `+${data.variance}` : data.variance} {data.unit}
                 </span>
@@ -1278,7 +1361,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             )}
             {data.momChange !== null && (
               <div className="flex justify-between items-center gap-4">
-                <span className="text-slate-400">Fluktuasi MoM:</span>
+                <span className="text-slate-400">{tr('Fluktuasi MoM:', 'MoM Change:', '前月比:')}</span>
                 <span className={`font-mono font-bold ${data.momChange >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {data.momChange > 0 ? `+${data.momChange}` : data.momChange} {data.unit}
                 </span>
@@ -1305,30 +1388,30 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <TrendingUp className="w-5 h-5" />
               </span>
               <h3 className="text-base font-bold text-slate-800">
-                Analisis Tren & Fluktuasi Bulanan KPI {activeYear} (Recharts)
+                {tr(`Analisis Tren & Fluktuasi Bulanan KPI ${activeYear} (Recharts)`, `Monthly KPI Trend & Fluctuation Analysis ${activeYear}`, `${activeYear}年 KPI月次推移・変動分析`)}
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Visualisasi fluktuasi capaian aktual per bulan sepanjang tahun {activeYear} dengan kurva tren dan deviasi target
+              {tr(`Visualisasi fluktuasi capaian aktual per bulan sepanjang tahun ${activeYear} dengan kurva tren dan deviasi target`, `Visualization of monthly actual performance throughout ${activeYear} with trend curves and target variance`, `${activeYear}年通年の月別実績推移および目標差異を可視化します`)}
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
             {/* Filter Periode */}
             <div className="flex items-center justify-between sm:justify-start space-x-1.5">
-              <span className="text-xs font-semibold text-slate-500 shrink-0">Periode:</span>
+              <span className="text-xs font-semibold text-slate-500 shrink-0">{tr('Periode:', 'Period:', '期間:')}</span>
               <select
                 value={kpiPeriodFilter}
                 onChange={(e) => setKpiPeriodFilter(e.target.value)}
                 className="flex-1 sm:flex-none bg-slate-50 border border-slate-300 text-slate-800 text-base sm:text-xs font-semibold rounded-xl px-2.5 py-2 min-h-[40px] sm:min-h-0 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               >
-                <option value="ALL">Semua Bulan (Jan - Des)</option>
-                <option value="Q1">Kuartal 1 (Jan - Mar)</option>
-                <option value="Q2">Kuartal 2 (Apr - Jun)</option>
-                <option value="Q3">Kuartal 3 (Jul - Sep)</option>
-                <option value="Q4">Kuartal 4 (Okt - Des)</option>
-                <option value="H1">Semester 1 (Jan - Jun)</option>
-                <option value="H2">Semester 2 (Jul - Des)</option>
+                <option value="ALL">{tr('Semua Bulan (Jan - Des)', 'All Months (Jan - Dec)', '全月 (1月〜12月)')}</option>
+                <option value="Q1">{tr('Kuartal 1 (Jan - Mar)', 'Quarter 1 (Jan - Mar)', '第1四半期 (1月〜3月)')}</option>
+                <option value="Q2">{tr('Kuartal 2 (Apr - Jun)', 'Quarter 2 (Apr - Jun)', '第2四半期 (4月〜6月)')}</option>
+                <option value="Q3">{tr('Kuartal 3 (Jul - Sep)', 'Quarter 3 (Jul - Sep)', '第3四半期 (7月〜9月)')}</option>
+                <option value="Q4">{tr('Kuartal 4 (Okt - Des)', 'Quarter 4 (Oct - Dec)', '第4四半期 (10月〜12月)')}</option>
+                <option value="H1">{tr('Semester 1 (Jan - Jun)', 'Half 1 (Jan - Jun)', '上半期 (1月〜6月)')}</option>
+                <option value="H2">{tr('Semester 2 (Jul - Des)', 'Half 2 (Jul - Dec)', '下半期 (7月〜12月)')}</option>
               </select>
             </div>
 
@@ -1342,7 +1425,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               >
                 {syncedKpiList.map((k) => (
                   <option key={k.id} value={k.id}>
-                    {k.no}. {k.objective} (Target: {k.target})
+                    {k.no}. {k.objective} ({tr('Target', 'Target', '目標')}: {k.target})
                   </option>
                 ))}
               </select>
@@ -1359,7 +1442,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Area Fluktuasi
+                {tr('Area Fluktuasi', 'Fluctuation Area', '変動エリア')}
               </button>
               <button
                 type="button"
@@ -1370,7 +1453,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Garis Tren
+                {tr('Garis Tren', 'Trend Line', 'トレンド線')}
               </button>
               <button
                 type="button"
@@ -1381,7 +1464,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Deviasi Target
+                {tr('Deviasi Target', 'Target Variance', '目標差異')}
               </button>
             </div>
           </div>
@@ -1397,25 +1480,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <h4 className="font-bold text-slate-800 text-sm">{activeTrendKpi.objective}</h4>
             </div>
             <p className="text-xs text-slate-600 font-medium">
-              <span className="text-slate-400">Parameter: </span>
+              <span className="text-slate-400">{tr('Parameter:', 'Parameter:', '評価指標:')} </span>
               {activeTrendKpi.kpi}
             </p>
             <p className="text-[11px] text-slate-500">
-              <span className="font-semibold text-slate-600">Basis Ukur: </span>{activeTrendKpi.measurementBasis} • <span className="font-semibold text-slate-600">Aturan: </span>{activeTrendKpi.ruleDesc}
+              <span className="font-semibold text-slate-600">{tr('Basis Ukur:', 'Measurement Basis:', '測定基準:')} </span>{activeTrendKpi.measurementBasis} • <span className="font-semibold text-slate-600">{tr('Aturan:', 'Rule:', '判定ルール:')} </span>{activeTrendKpi.ruleDesc}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <div className="bg-white/90 border border-emerald-200 px-3 py-1.5 rounded-lg text-center shadow-xs">
-              <span className="block text-[10px] text-slate-400 font-semibold uppercase">Bobot</span>
+              <span className="block text-[10px] text-slate-400 font-semibold uppercase">{tr('Bobot', 'Weight', 'ウェイト')}</span>
               <span className="font-bold text-slate-800 text-xs font-mono">{activeTrendKpi.bobot * 100}%</span>
             </div>
             <div className="bg-white/90 border border-emerald-200 px-3 py-1.5 rounded-lg text-center shadow-xs">
-              <span className="block text-[10px] text-slate-400 font-semibold uppercase">Target Resmi</span>
+              <span className="block text-[10px] text-slate-400 font-semibold uppercase">{tr('Target Resmi', 'Official Target', '公式目標')}</span>
               <span className="font-bold text-amber-700 text-xs font-mono">{activeTrendKpi.target}</span>
             </div>
             <div className="bg-white/90 border border-emerald-200 px-3 py-1.5 rounded-lg text-center shadow-xs">
-              <span className="block text-[10px] text-slate-400 font-semibold uppercase">Satuan</span>
+              <span className="block text-[10px] text-slate-400 font-semibold uppercase">{tr('Satuan', 'Unit', '単位')}</span>
               <span className="font-bold text-emerald-800 text-xs">{activeTrendKpi.unit}</span>
             </div>
           </div>
@@ -1424,49 +1507,49 @@ export const KPIView: React.FC<KPIViewProps> = ({
         {/* 6 Key Statistics Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Target Acuan</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tr('Target Acuan', 'Target Benchmark', '基準目標')}</span>
             <div className="text-base font-bold text-amber-700 mt-1 font-mono">
               {activeTrendKpi.target}
             </div>
-            <span className="text-[10px] text-slate-500 font-medium">Nilai standar resmi</span>
+            <span className="text-[10px] text-slate-500 font-medium">{tr('Nilai standar resmi', 'Official standard value', '公式基準値')}</span>
           </div>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Rata-Rata Aktual</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tr('Rata-Rata Aktual', 'Actual Average', '実績平均')}</span>
             <div className="text-base font-bold text-emerald-700 mt-1 font-mono">
               {trendStats.avg} <span className="text-xs font-normal">{activeTrendKpi.unit}</span>
             </div>
             <span className="text-[10px] text-emerald-600 font-semibold">
-              {evaluateKPI(activeTrendKpi, trendStats.avg).achieved ? '✓ Tercapai' : '⚠ Perhatian'}
+              {evaluateKPI(activeTrendKpi, trendStats.avg).achieved ? `✓ ${tr('Tercapai', 'Achieved', '達成')}` : `⚠ ${tr('Perhatian', 'Attention', '要注意')}`}
             </span>
           </div>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Puncak Tertinggi</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tr('Puncak Tertinggi', 'Peak High', '最高値')}</span>
             <div className="text-base font-bold text-slate-800 mt-1 font-mono">
               {trendStats.max} <span className="text-xs font-normal">{activeTrendKpi.unit}</span>
             </div>
-            <span className="text-[10px] text-slate-500">Bulan {trendStats.maxMonth}</span>
+            <span className="text-[10px] text-slate-500">{tr('Bulan', 'Month', '月:')} {trendStats.maxMonth}</span>
           </div>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Titik Terendah</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tr('Titik Terendah', 'Lowest Point', '最低値')}</span>
             <div className="text-base font-bold text-slate-800 mt-1 font-mono">
               {trendStats.min} <span className="text-xs font-normal">{activeTrendKpi.unit}</span>
             </div>
-            <span className="text-[10px] text-slate-500">Bulan {trendStats.minMonth}</span>
+            <span className="text-[10px] text-slate-500">{tr('Bulan', 'Month', '月:')} {trendStats.minMonth}</span>
           </div>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Rentang Fluktuasi</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tr('Rentang Fluktuasi', 'Fluctuation Range', '変動幅')}</span>
             <div className="text-base font-bold text-indigo-700 mt-1 font-mono">
               ± {trendStats.spread} <span className="text-xs font-normal">{activeTrendKpi.unit}</span>
             </div>
-            <span className="text-[10px] text-slate-500">Rentang Max - Min</span>
+            <span className="text-[10px] text-slate-500">{tr('Rentang Max - Min', 'Max - Min Spread', '最大−最小差')}</span>
           </div>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Fluktuasi Terkini</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tr('Fluktuasi Terkini', 'Latest Change', '直近変動')}</span>
             <div className="text-base font-bold flex items-center space-x-1 mt-1 font-mono text-slate-800">
               {trendStats.latestMoM >= 0 ? (
                 <TrendingUp className="w-4 h-4 text-emerald-600 inline" />
@@ -1477,7 +1560,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 {trendStats.latestMoM > 0 ? `+${trendStats.latestMoM}` : trendStats.latestMoM}
               </span>
             </div>
-            <span className="text-[10px] text-slate-500">MoM vs bulan lalu</span>
+            <span className="text-[10px] text-slate-500">{tr('MoM vs bulan lalu', 'MoM vs prior month', '前月比')}</span>
           </div>
         </div>
 
@@ -1486,16 +1569,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3 px-1 sm:px-2">
             <span className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
               <Activity className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="truncate">Grafik Fluktuasi Bulanan: {activeTrendKpi.objective} ({activeYear})</span>
+              <span className="truncate">{tr(`Grafik Fluktuasi Bulanan: ${activeTrendKpi.objective} (${activeYear})`, `Monthly Fluctuation Chart: ${activeTrendKpi.objective} (${activeYear})`, `月次変動チャート：${activeTrendKpi.objective} (${activeYear})`)}</span>
             </span>
             <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
               <span className="flex items-center space-x-1.5">
                 <span className="w-3 h-3 bg-emerald-500 rounded-full inline-block"></span>
-                <span>Aktual Bulanan</span>
+                <span>{tr('Aktual Bulanan', 'Monthly Actual', '月次実績')}</span>
               </span>
               <span className="flex items-center space-x-1.5">
                 <span className="w-3 h-0.5 bg-amber-500 border-t border-dashed border-amber-600 inline-block"></span>
-                <span>Target ({activeTrendKpi.targetVal} {activeTrendKpi.unit})</span>
+                <span>{tr('Target', 'Target', '目標')} ({activeTrendKpi.targetVal} {activeTrendKpi.unit})</span>
               </span>
             </div>
           </div>
@@ -1520,7 +1603,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     strokeDasharray="4 4"
                     strokeWidth={2}
                     label={{
-                      value: `Target: ${activeTrendKpi.target}`,
+                      value: `${tr('Target', 'Target', '目標')}: ${activeTrendKpi.target}`,
                       position: 'insideTopRight',
                       fill: '#b45309',
                       fontSize: 11,
@@ -1530,7 +1613,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <Area
                     type="monotone"
                     dataKey="actual"
-                    name={`Aktual (${activeTrendKpi.unit})`}
+                    name={`${tr('Aktual', 'Actual', '実績')} (${activeTrendKpi.unit})`}
                     stroke="#10b981"
                     strokeWidth={3}
                     fillOpacity={1}
@@ -1550,7 +1633,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     strokeDasharray="4 4"
                     strokeWidth={2}
                     label={{
-                      value: `Target: ${activeTrendKpi.target}`,
+                      value: `${tr('Target', 'Target', '目標')}: ${activeTrendKpi.target}`,
                       position: 'insideTopRight',
                       fill: '#b45309',
                       fontSize: 11,
@@ -1560,7 +1643,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <Line
                     type="monotone"
                     dataKey="actual"
-                    name={`Aktual (${activeTrendKpi.unit})`}
+                    name={`${tr('Aktual', 'Actual', '実績')} (${activeTrendKpi.unit})`}
                     stroke="#059669"
                     strokeWidth={3}
                     dot={{ r: 5, fill: '#059669', stroke: '#ffffff', strokeWidth: 2 }}
@@ -1569,7 +1652,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <Line
                     type="monotone"
                     dataKey="target"
-                    name={`Target (${activeTrendKpi.unit})`}
+                    name={`${tr('Target', 'Target', '目標')} (${activeTrendKpi.unit})`}
                     stroke="#f59e0b"
                     strokeWidth={2}
                     strokeDasharray="5 5"
@@ -1583,7 +1666,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={{ stroke: '#cbd5e1' }} />
                   <RechartsTooltip content={<TrendCustomTooltip />} />
                   <ReferenceLine y={0} stroke="#64748b" strokeWidth={1.5} />
-                  <RechartsBar dataKey="variance" name={`Deviasi vs Target (${activeTrendKpi.unit})`} radius={[4, 4, 0, 0]}>
+                  <RechartsBar dataKey="variance" name={`${tr('Deviasi vs Target', 'Variance vs Target', '目標差異')} (${activeTrendKpi.unit})`} radius={[4, 4, 0, 0]}>
                     {trendData.map((entry, index) => {
                       const isGood = activeTrendKpi.ruleType === 'lte' ? (entry.variance !== null && entry.variance <= 0) : (entry.variance !== null && entry.variance >= 0);
                       return <Cell key={`cell-${index}`} fill={isGood ? '#10b981' : '#f43f5e'} />;
@@ -1598,13 +1681,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
         {/* Monthly Fluctuation Cards Strip */}
         <div>
           <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center justify-between">
-            <span>Rincian Fluktuasi Bulanan ({activeYear})</span>
-            <span className="text-[11px] text-slate-400 font-normal">Evaluasi capaian bulanan dan perubahan MoM</span>
+            <span>{tr(`Rincian Fluktuasi Bulanan (${activeYear})`, `Monthly Fluctuation Breakdown (${activeYear})`, `${activeYear}年 月次変動詳細`)}</span>
+            <span className="text-[11px] text-slate-400 font-normal">{tr('Evaluasi capaian bulanan dan perubahan MoM', 'Monthly performance & MoM change evaluation', '月別達成状況と前月比推移')}</span>
           </h4>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-2">
             {trendData.map((d) => (
               <div
-                key={d.month}
+                key={d.monthKey}
                 className={`p-2.5 rounded-xl border text-center transition flex flex-col justify-between ${
                   d.actual === null
                     ? 'bg-slate-50 border-slate-200 opacity-60'
@@ -1628,7 +1711,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                           d.achieved ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
                         }`}
                       >
-                        {d.achieved ? 'Tercapai' : 'Perhatian'}
+                        {d.achieved ? tr('Tercapai', 'Achieved', '達成') : tr('Perhatian', 'Attention', '要注意')}
                       </span>
                       {d.momChange !== null && (
                         <span className={`block font-mono text-[9px] mt-0.5 ${d.momChange >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
@@ -1637,7 +1720,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       )}
                     </>
                   ) : (
-                    <span className="text-slate-400 italic text-[9px]">Kosong</span>
+                    <span className="text-slate-400 italic text-[9px]">{tr('Kosong', 'Empty', '未入力')}</span>
                   )}
                 </div>
               </div>
@@ -1661,14 +1744,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 className="theme-header-bg text-white px-3 py-2 min-h-[40px] rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shrink-0 hover:brightness-110"
               >
                 <ArrowLeft className="w-4 h-4 text-white" />
-                <span className="hidden sm:inline">Kembali ke Monitoring Drawing</span>
-                <span className="sm:hidden">Kembali</span>
+                <span className="hidden sm:inline">{tr('Kembali ke Monitoring Drawing', 'Back to Drawing Monitor', '図面モニタリングへ戻る')}</span>
+                <span className="sm:hidden">{tr('Kembali', 'Back', '戻る')}</span>
               </button>
               <div className="min-w-0">
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight truncate">
-                  KPI Engineering Department CDR
+                  {tr('KPI Engineering Department CDR', 'KPI Engineering Department CDR', 'エンジニアリング部 KPI (CDR)')}
                 </h2>
-                <p className="text-[11px] text-slate-500 font-medium truncate">Plant CDR & BTG • Target vs Aktual Terukur</p>
+                <p className="text-[11px] text-slate-500 font-medium truncate">
+                  {tr('Plant CDR & BTG • Target vs Aktual Terukur', 'Plant CDR & BTG • Measured Target vs Actual', 'CDR & BTG 工場 • 目標 vs 実績測定')}
+                </p>
               </div>
             </div>
 
@@ -1684,7 +1769,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 .sort((a, b) => a.localeCompare(b))
                 .map((yr) => (
                   <option key={yr} value={yr} className="bg-slate-900 text-white">
-                    Tahun {yr}
+                    {tr(`Tahun ${yr}`, `Year ${yr}`, `${yr}年`)}
                   </option>
                 ))}
             </select>
@@ -1702,7 +1787,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              <span>Dashboard</span>
+              <span>{tr('Dashboard', 'Dashboard', 'ダッシュボード')}</span>
             </button>
 
             <button
@@ -1714,7 +1799,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               }`}
             >
               <TrendingUp className={`w-3.5 h-3.5 ${activeTab === 'trends' ? 'text-white' : 'text-cyan-600'}`} />
-              <span>Trends</span>
+              <span>{tr('Trends', 'Trends', '推移・トレンド')}</span>
             </button>
 
             <button
@@ -1726,7 +1811,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               }`}
             >
               <Table className={`w-3.5 h-3.5 ${activeTab === 'matrix' ? 'text-white' : 'text-teal-600'}`} />
-              <span>Matriks Resmi</span>
+              <span>{tr('Matriks Resmi', 'Official Matrix', '公式マトリクス')}</span>
             </button>
 
             <button
@@ -1738,7 +1823,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               }`}
             >
               <PenTool className={`w-3.5 h-3.5 ${activeTab === 'monitoring' ? 'text-white' : 'text-blue-600'}`} />
-              <span>Tabel & Input</span>
+              <span>{tr('Tabel & Input', 'Table & Input', '一覧・入力')}</span>
             </button>
 
             {canAccessFullKpiCdr && (
@@ -1752,7 +1837,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   }`}
                 >
                   <Sparkles className={`w-3.5 h-3.5 ${activeTab === 'designInput' ? 'text-amber-200' : 'text-violet-600'}`} />
-                  <span>Input Rekapitulasi</span>
+                  <span>{tr('Input Rekapitulasi', 'Recap Input', '集計入力')}</span>
                 </button>
 
                 {rolePermissions.reviewCost && (
@@ -1765,7 +1850,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     }`}
                   >
                     <DollarSign className={`w-3.5 h-3.5 ${activeTab === 'reviewCost' ? 'text-white' : 'text-amber-600'}`} />
-                    <span>Review Cost</span>
+                    <span>{tr('Review Cost', 'Cost Review', 'コスト評価')}</span>
                   </button>
                 )}
 
@@ -1778,7 +1863,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   }`}
                 >
                   <AlertCircle className={`w-3.5 h-3.5 ${activeTab === 'reviewError' ? 'text-white' : 'text-rose-600'}`} />
-                  <span>Review Error</span>
+                  <span>{tr('Review Error', 'Error Review', 'エラー評価')}</span>
                 </button>
               </>
             )}
@@ -1804,7 +1889,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Persetujuan Manager</span>
+              <span>{tr('Persetujuan Manager', 'Manager Approval', 'マネージャー承認')}</span>
               {pendingCount > 0 && (
                 <span className={`px-1.5 py-0.5 rounded-lg text-[10px] font-bold tabular-nums ${
                   activeTab === 'approvals' ? 'bg-white text-amber-700' : 'bg-rose-600 text-white'
@@ -1824,7 +1909,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 }`}
               >
                 <History className="w-3.5 h-3.5" />
-                <span>Audit</span>
+                <span>{tr('Audit', 'Audit', '監査')}</span>
               </button>
             )}
 
@@ -1833,7 +1918,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               className="whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white transition shadow-md shadow-cyan-500/20 flex items-center space-x-1.5"
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>Email</span>
+              <span>{tr('Email', 'Email', 'メール')}</span>
             </button>
 
             {rolePermissions.exportData && (
@@ -1842,7 +1927,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 className="whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 px-3.5 py-2 text-xs font-bold rounded-xl theme-btn-primary transition flex items-center space-x-1.5"
               >
                 <FileDown className="w-3.5 h-3.5" />
-                <span>Ekspor PDF/Excel</span>
+                <span>{tr('Ekspor PDF/Excel', 'Export PDF/Excel', 'PDF/Excel出力')}</span>
               </button>
             )}
           </div>
@@ -1870,8 +1955,12 @@ export const KPIView: React.FC<KPIViewProps> = ({
           <div className="flex items-start sm:items-center space-x-2.5 text-xs text-amber-950">
             <Clock className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5 sm:mt-0" />
             <div>
-              <span className="font-bold">Akses Supervisor Engineering (Persetujuan Manager Aktif):</span>{' '}
-              Anda dapat mengakses & menginput seluruh menu di Dashboard KPI CDR. Setiap pengajuan perubahan akan masuk ke antrean <strong>Persetujuan Manager</strong> sebelum diterapkan ke data resmi, dan tombol <strong>Hapus</strong> dinonaktifkan.
+              <span className="font-bold">{tr('Akses Supervisor Engineering (Persetujuan Manager Aktif):', 'Engineering Supervisor Access (Manager Approval Active):', 'スーパーバイザー権限（マネージャー承認制）：')}</span>{' '}
+              {tr(
+                'Anda dapat mengakses & menginput seluruh menu di Dashboard KPI CDR. Setiap pengajuan perubahan akan masuk ke antrean Persetujuan Manager sebelum diterapkan ke data resmi, dan tombol Hapus dinonaktifkan.',
+                'You can access & enter data across KPI CDR menus. All submitted changes go to the Manager Approval queue before updating official data, and Delete is disabled.',
+                'KPI CDRの全メニューにアクセス・入力可能です。変更申請はすべてマネージャー承認キューに入り、承認後に公式データへ反映されます（削除ボタンは無効）。'
+              )}
             </div>
           </div>
           {pendingCount > 0 && (
@@ -1879,7 +1968,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               onClick={() => setActiveTab('approvals')}
               className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-xl text-[11px] font-bold whitespace-nowrap shadow-sm transition"
             >
-              Lihat {pendingCount} Pengajuan Pending
+              {tr(`Lihat ${pendingCount} Pengajuan Pending`, `View ${pendingCount} Pending Requests`, `保留中 ${pendingCount}件を確認`)}
             </button>
           )}
         </div>
@@ -1890,14 +1979,18 @@ export const KPIView: React.FC<KPIViewProps> = ({
           <div className="flex items-center space-x-2.5 text-xs text-blue-950">
             <ShieldCheck className="w-4 h-4 text-blue-600 flex-shrink-0" />
             <span>
-              Terdapat <strong>{pendingCount} pengajuan input data</strong> dari Supervisor yang menunggu persetujuan Manager.
+              {tr(
+                `Terdapat ${pendingCount} pengajuan input data dari Supervisor yang menunggu persetujuan Manager.`,
+                `There are ${pendingCount} data submissions from Supervisor awaiting Manager approval.`,
+                `スーパーバイザーからのデータ申請が ${pendingCount}件 承認待ちです。`
+              )}
             </span>
           </div>
           <button
             onClick={() => setActiveTab('approvals')}
             className="px-3.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-[11px] font-bold whitespace-nowrap shadow-sm transition"
           >
-            Tinjau & Setujui Sekarang →
+            {tr('Tinjau & Setujui Sekarang →', 'Review & Approve Now →', '今すぐ確認・承認 →')}
           </button>
         </div>
       )}
@@ -1911,9 +2004,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="h-1.5 w-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600" />
               <div className="p-5 flex items-center justify-between">
                 <div>
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total KPI Departemen</p>
-                  <h3 className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">9 KPI Resmi</h3>
-                  <p className="text-xs text-blue-600 font-semibold mt-1.5">Aktif Tahun {activeYear}</p>
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Total KPI Departemen', 'Total Department KPIs', '部門KPI総数')}</p>
+                  <h3 className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{tr('9 KPI Resmi', '9 Official KPIs', '公式KPI 9項目')}</h3>
+                  <p className="text-xs text-blue-600 font-semibold mt-1.5">{tr(`Aktif Tahun ${activeYear}`, `Active Year ${activeYear}`, `${activeYear}年度 稼働中`)}</p>
                 </div>
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20">
                   <Table className="w-6 h-6" />
@@ -1925,9 +2018,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" />
               <div className="p-5 flex items-center justify-between">
                 <div>
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Bobot Keseluruhan</p>
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Bobot Keseluruhan', 'Total Weight', '全体ウエイト')}</p>
                   <h3 className="text-2xl font-extrabold text-indigo-700 mt-1 tabular-nums">100%</h3>
-                  <p className="text-xs text-violet-600 font-semibold mt-1.5">Terdistribusi Sempurna</p>
+                  <p className="text-xs text-violet-600 font-semibold mt-1.5">{tr('Terdistribusi Sempurna', 'Fully Distributed', '完全配分済み')}</p>
                 </div>
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
                   <ShieldAlert className="w-6 h-6" />
@@ -1939,9 +2032,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="h-1.5 w-full bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500" />
               <div className="p-5 flex items-center justify-between">
                 <div>
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Rata-Rata Pencapaian</p>
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Rata-Rata Pencapaian', 'Average Achievement', '平均達成率')}</p>
                   <h3 className="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">{kpiStats.averageScore}%</h3>
-                  <p className="text-xs text-emerald-700 font-semibold mt-1.5">Terbobot Berjalan</p>
+                  <p className="text-xs text-emerald-700 font-semibold mt-1.5">{tr('Terbobot Berjalan', 'Weighted Running Score', '加重累計スコア')}</p>
                 </div>
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
                   <CheckCircle2 className="w-6 h-6" />
@@ -1953,9 +2046,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="h-1.5 w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />
               <div className="p-5 flex items-center justify-between">
                 <div>
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status Kesehatan KPI</p>
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Status Kesehatan KPI', 'KPI Health Status', 'KPI健全性ステータス')}</p>
                   <h3 className="text-xl font-extrabold text-amber-600 mt-1">{kpiStats.health}</h3>
-                  <p className="text-xs text-orange-600 font-semibold mt-1.5">Target vs Aktual</p>
+                  <p className="text-xs text-orange-600 font-semibold mt-1.5">{tr('Target vs Aktual', 'Target vs Actual', '目標 vs 実績')}</p>
                 </div>
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-md shadow-amber-500/20">
                   <Sparkles className="w-6 h-6" />
@@ -1969,7 +2062,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <AIInsightsSection
               userRole={userRole}
               contextType="kpi"
-              period={`${kpiPeriodFilter === 'ALL' ? 'Setahun Penuh (Jan - Des)' : kpiPeriodFilter} ${activeYear}`}
+              period={`${kpiPeriodFilter === 'ALL' ? tr('Setahun Penuh (Jan - Des)', 'Full Year (Jan - Dec)', '通年 (1月〜12月)') : formatMonth(kpiPeriodFilter)} ${activeYear}`}
               dataSummary={kpiSummary}
               hasPermission={rolePermissions.aiInsights}
             />
@@ -1981,38 +2074,38 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 sm:mb-6 gap-3">
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-slate-800 flex flex-wrap items-center gap-2">
-                    <span>Perbandingan Target vs Aktual KPI {activeYear}</span>
+                    <span>{tr(`Perbandingan Target vs Aktual KPI ${activeYear}`, `KPI Target vs Actual Comparison (${activeYear})`, `${activeYear}年 KPI 目標 vs 実績比較`)}</span>
                     <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                      {kpiPeriodFilter === 'ALL' ? 'Semua Bulan (Jan - Des)' : kpiPeriodFilter}
+                      {kpiPeriodFilter === 'ALL' ? tr('Semua Bulan (Jan - Des)', 'All Months (Jan - Dec)', '全月 (1月〜12月)') : formatMonth(kpiPeriodFilter)}
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Grafik komparasi modern Target vs Aktual (Bar & Line Combo)
+                    {tr('Grafik komparasi modern Target vs Aktual (Bar & Line Combo)', 'Modern Target vs Actual comparison chart (Bar & Line Combo)', '目標と実績の比較チャート（棒グラフ＆折れ線）')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <div className="flex items-center space-x-1.5 flex-1 sm:flex-none">
-                    <span className="text-xs font-semibold text-slate-500 hidden sm:inline">Filter Periode:</span>
+                    <span className="text-xs font-semibold text-slate-500 hidden sm:inline">{tr('Filter Periode:', 'Period Filter:', '期間:')}</span>
                     <select
                       value={kpiPeriodFilter}
                       onChange={(e) => setKpiPeriodFilter(e.target.value)}
                       className="w-full sm:w-auto bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-base sm:text-xs rounded-xl px-2.5 py-1.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     >
-                      <option value="ALL">Semua Bulan (Jan - Des)</option>
-                      <optgroup label="Kuartal">
-                        <option value="Q1">Kuartal 1 (Jan - Mar)</option>
-                        <option value="Q2">Kuartal 2 (Apr - Jun)</option>
-                        <option value="Q3">Kuartal 3 (Jul - Sep)</option>
-                        <option value="Q4">Kuartal 4 (Okt - Des)</option>
+                      <option value="ALL">{tr('Semua Bulan (Jan - Des)', 'All Months (Jan - Dec)', '全月 (1月〜12月)')}</option>
+                      <optgroup label={tr('Kuartal', 'Quarter', '四半期')}>
+                        <option value="Q1">{tr('Kuartal 1 (Jan - Mar)', 'Quarter 1 (Jan - Mar)', '第1四半期 (1〜3月)')}</option>
+                        <option value="Q2">{tr('Kuartal 2 (Apr - Jun)', 'Quarter 2 (Apr - Jun)', '第2四半期 (4〜6月)')}</option>
+                        <option value="Q3">{tr('Kuartal 3 (Jul - Sep)', 'Quarter 3 (Jul - Sep)', '第3四半期 (7〜9月)')}</option>
+                        <option value="Q4">{tr('Kuartal 4 (Okt - Des)', 'Quarter 4 (Oct - Dec)', '第4四半期 (10〜12月)')}</option>
                       </optgroup>
-                      <optgroup label="Semester">
-                        <option value="H1">Semester 1 (Jan - Jun)</option>
-                        <option value="H2">Semester 2 (Jul - Des)</option>
+                      <optgroup label={tr('Semester', 'Half-Year', '半期')}>
+                        <option value="H1">{tr('Semester 1 (Jan - Jun)', 'Half 1 (Jan - Jun)', '上半期 (1〜6月)')}</option>
+                        <option value="H2">{tr('Semester 2 (Jul - Des)', 'Half 2 (Jul - Dec)', '下半期 (7〜12月)')}</option>
                       </optgroup>
-                      <optgroup label="Bulan">
+                      <optgroup label={tr('Bulan', 'Month', '月別')}>
                         {MONTH_NAMES.map((m) => (
                           <option key={m} value={m}>
-                            {MONTH_FULL_NAMES[m]} ({m})
+                            {formatMonth(MONTH_FULL_NAMES[m])} ({formatMonth(m)})
                           </option>
                         ))}
                       </optgroup>
@@ -2020,13 +2113,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   </div>
 
                   <div className="flex items-center space-x-1.5 flex-1 sm:flex-none">
-                    <span className="text-xs font-semibold text-slate-500 hidden sm:inline">Pilih KPI:</span>
+                    <span className="text-xs font-semibold text-slate-500 hidden sm:inline">{tr('Pilih KPI:', 'Select KPI:', 'KPI選択:')}</span>
                     <select
                       value={selectedChartKpi}
                       onChange={(e) => setSelectedChartKpi(e.target.value)}
                       className="w-full sm:w-auto max-w-full sm:max-w-[180px] bg-slate-50 border border-slate-300 text-slate-700 text-base sm:text-xs rounded-xl px-3 py-1.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     >
-                      <option value="all">Rata-Rata Seluruh KPI</option>
+                      <option value="all">{tr('Rata-Rata Seluruh KPI', 'Average of All KPIs', '全KPI平均')}</option>
                       {syncedKpiList.map((item) => (
                         <option key={item.id} value={String(item.id)}>
                           {item.no}. {item.objective}
@@ -2066,7 +2159,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               {kpiPerfDim === '3D' && (
                 <div className="w-full animate-in fade-in duration-200">
                   <ThreeDChart
-                    title={`Pencapaian KPI vs Target (3D WebGL Multi-Series) - ${selectedChartKpi === 'all' ? 'Rata-Rata Seluruh KPI' : syncedKpiList.find(k => String(k.id) === selectedChartKpi)?.objective || ''}`}
+                    title={`${tr('Pencapaian KPI vs Target (3D WebGL Multi-Series)', 'KPI Achievement vs Target (3D WebGL Multi-Series)', 'KPI 達成 vs 目標 (3D WebGL マルチシリーズ)')} - ${selectedChartKpi === 'all' ? tr('Rata-Rata Seluruh KPI', 'Average of All KPIs', '全KPI平均') : syncedKpiList.find(k => String(k.id) === selectedChartKpi)?.objective || ''}`}
                     labels={kpiPerf3DData.labels}
                     series={kpiPerf3DData.series}
                     unit="%"
@@ -2078,8 +2171,8 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-800 mb-1">Informasi Departemen</h3>
-                <p className="text-xs text-slate-500 mb-4">Engineering Department CDR</p>
+                <h3 className="text-base font-bold text-slate-800 mb-1">{tr('Informasi Departemen', 'Department Information', '部門情報')}</h3>
+                <p className="text-xs text-slate-500 mb-4">{tr('Engineering Department CDR', 'Engineering Department CDR', 'CDR エンジニアリング部')}</p>
 
                 <div className="space-y-4 text-xs">
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-start space-x-3">
@@ -2087,7 +2180,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <UserCheck className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-slate-400">Engineering Manager</p>
+                      <p className="text-slate-400">{tr('Engineering Manager', 'Engineering Manager', 'エンジニアリング部長')}</p>
                       <p className="font-bold text-slate-800 text-sm">Andry Setyawan</p>
                     </div>
                   </div>
@@ -2097,7 +2190,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <Building2 className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-slate-400">Plant / Lokasi</p>
+                      <p className="text-slate-400">{tr('Plant / Lokasi', 'Plant / Location', '工場 / 拠点')}</p>
                       <p className="font-bold text-slate-800 text-sm">Plant CDR & BTG</p>
                     </div>
                   </div>
@@ -2107,7 +2200,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <CheckCircle2 className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-slate-400">Sistem Mutu & Audit</p>
+                      <p className="text-slate-400">{tr('Sistem Mutu & Audit', 'Quality System & Audit', '品質マネジメント・監査')}</p>
                       <p className="font-bold text-slate-800 text-sm">ISO 9001:2015 & 5R Compliance</p>
                     </div>
                   </div>
@@ -2115,7 +2208,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               </div>
 
               <div className="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center text-xs">
-                <span className="text-slate-400">Zona Waktu</span>
+                <span className="text-slate-400">{tr('Zona Waktu', 'Time Zone', 'タイムゾーン')}</span>
                 <span className="text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1 rounded-full">
                   WIB (UTC+7)
                 </span>
@@ -2144,15 +2237,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-slate-800">
-                  KPI - ENGINEERING DEPARTMENT (Matriks Resmi {activeYear})
+                  {tr(`KPI - ENGINEERING DEPARTMENT (Matriks Resmi ${activeYear})`, `KPI - ENGINEERING DEPARTMENT (Official Matrix ${activeYear})`, `KPI - エンジニアリング部 (公式マトリクス ${activeYear}年)`)}
                 </h3>
                 <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                   <CheckCircle2 className="w-3 h-3 text-blue-600" />
-                  <span>Auto-Sync % Input Rekapitulasi (KPI 1–5)</span>
+                  <span>{tr('Auto-Sync % Input Rekapitulasi (KPI 1–5)', 'Auto-Sync % Recap Input (KPI 1–5)', '自動同期 % 集計入力 (KPI 1–5)')}</span>
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Rekapitulasi target dan pencapaian aktual bulanan resmi • KPI 1–5 terisi otomatis dari Input Rekapitulasi
+                {tr('Rekapitulasi target dan pencapaian aktual bulanan resmi • KPI 1–5 terisi otomatis dari Input Rekapitulasi', 'Official monthly target & actual summary • KPI 1–5 auto-populated from Recap Input', '月次公式目標・実績集計 • KPI 1–5は集計入力から自動反映')}
               </p>
             </div>
             {rolePermissions.exportData && (
@@ -2162,14 +2255,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center justify-center space-x-1.5 transition"
                 >
                   <FileDown className="w-4 h-4 shrink-0" />
-                  <span>Cetak PDF Resmi</span>
+                  <span>{tr('Cetak PDF Resmi', 'Print Official PDF', '公式PDF印刷')}</span>
                 </button>
                 <button
                   onClick={handleExportMatrixExcel}
                   className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center justify-center space-x-1.5 transition"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  <span>Excel Matriks</span>
+                  <span>{tr('Excel Matriks', 'Excel Matrix', 'Excelマトリクス')}</span>
                 </button>
               </div>
             )}
@@ -2178,14 +2271,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
           {/* Mobile Mode Switcher for Matrix */}
           <div className="md:hidden flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
             <div className="flex items-center space-x-1.5">
-              <span className="text-[11px] font-bold text-slate-600">Bulan:</span>
+              <span className="text-[11px] font-bold text-slate-600">{tr('Bulan:', 'Month:', '月:')}</span>
               <select
                 value={activeGlobalMonth}
                 onChange={(e) => setActiveGlobalMonth(e.target.value)}
                 className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-base sm:text-xs font-bold text-emerald-800"
               >
                 {MONTH_NAMES.map((m) => (
-                  <option key={m} value={m}>{MONTH_FULL_NAMES[m]}</option>
+                  <option key={m} value={m}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                 ))}
               </select>
             </div>
@@ -2198,7 +2291,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Kartu</span>
+                <span>{tr('Kartu', 'Cards', 'カード')}</span>
               </button>
               <button
                 type="button"
@@ -2208,7 +2301,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 }`}
               >
                 <Table2 className="w-3.5 h-3.5" />
-                <span>Matriks</span>
+                <span>{tr('Matriks', 'Matrix', 'マトリクス')}</span>
               </button>
             </div>
           </div>
@@ -2220,7 +2313,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 const currentVal = item.months[activeGlobalMonth];
                 const evalRes = evaluateKPI(item, currentVal);
                 const isExpanded = expandedMatrixKpi === item.id;
-                const unitLabel = item.id === 7 ? 'Angka' : item.unit;
+                const unitLabel = item.id === 7 ? tr('Angka', 'Points', '数値') : item.unit;
                 return (
                   <div key={item.id} className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
                     <div
@@ -2233,7 +2326,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             KPI #{item.no}
                           </span>
                           <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
-                            Bobot {item.bobot * 100}%
+                            {tr('Bobot', 'Weight', '配点')} {item.bobot * 100}%
                           </span>
                           {item.id >= 1 && item.id <= 5 && (
                             <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
@@ -2246,7 +2339,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       </div>
                       <div className="text-right shrink-0 flex flex-col items-end space-y-1">
                         <span className="text-[10px] font-semibold text-slate-400">
-                          {activeGlobalMonth} {activeYear}
+                          {formatMonth(activeGlobalMonth)} {activeYear}
                         </span>
                         <span className="text-sm font-black font-mono text-slate-900">
                           {currentVal !== null && currentVal !== undefined
@@ -2261,14 +2354,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
                     <div className="px-3 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px]">
                       <span>
-                        Target: <strong className="text-emerald-700">{item.target}</strong> ({unitLabel})
+                        {tr('Target:', 'Target:', '目標:')} <strong className="text-emerald-700">{item.target}</strong> ({unitLabel})
                       </span>
                       <button
                         type="button"
                         onClick={() => setExpandedMatrixKpi(isExpanded ? null : item.id)}
                         className="font-bold text-indigo-700 flex items-center space-x-1"
                       >
-                        <span>{isExpanded ? 'Tutup 12 Bulan' : 'Lihat Jan–Des'}</span>
+                        <span>{isExpanded ? tr('Tutup 12 Bulan', 'Hide 12 Months', '12ヶ月を閉じる') : tr('Lihat Jan–Des', 'View Jan–Dec', '1〜12月を見る')}</span>
                         {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
                     </div>
@@ -2292,7 +2385,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     : 'bg-rose-50 border-rose-200 text-rose-700'
                                 }`}
                               >
-                                <span className="block text-[10px] font-bold text-slate-500">{m}</span>
+                                <span className="block text-[10px] font-bold text-slate-500">{formatMonth(m)}</span>
                                 <span className="block font-mono font-extrabold text-xs mt-0.5">{disp}</span>
                               </div>
                             );
@@ -2300,7 +2393,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                         </div>
                         {item.keterangan && (
                           <p className="text-[11px] text-slate-600 bg-white p-2 rounded-lg border border-slate-200">
-                            <strong className="text-slate-700">Keterangan:</strong> {item.keterangan}
+                            <strong className="text-slate-700">{tr('Keterangan:', 'Notes:', '備考:')}</strong> {item.keterangan}
                           </p>
                         )}
                       </div>
@@ -2315,19 +2408,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <table className="w-full text-left border-collapse text-[11px]">
               <thead>
                 <tr className="bg-emerald-700 text-white text-center font-bold">
-                  <th className="p-2 border border-emerald-800 w-10" rowSpan={2}>No</th>
-                  <th className="p-2 border border-emerald-800 text-left min-w-[200px]" rowSpan={2}>Quality Objective</th>
+                  <th className="p-2 border border-emerald-800 w-10" rowSpan={2}>{tr('No', 'No', 'No')}</th>
+                  <th className="p-2 border border-emerald-800 text-left min-w-[200px]" rowSpan={2}>{tr('Quality Objective', 'Quality Objective', '品質目標')}</th>
                   <th className="p-2 border border-emerald-800 text-left min-w-[240px]" rowSpan={2}>KPI</th>
-                  <th className="p-2 border border-emerald-800 w-16" rowSpan={2}>Bobot</th>
-                  <th className="p-2 border border-emerald-800 w-16" rowSpan={2}>Unit</th>
-                  <th className="p-2 border border-emerald-800 w-24" rowSpan={2}>Target</th>
+                  <th className="p-2 border border-emerald-800 w-16" rowSpan={2}>{tr('Bobot', 'Weight', '配点')}</th>
+                  <th className="p-2 border border-emerald-800 w-16" rowSpan={2}>{tr('Unit', 'Unit', '単位')}</th>
+                  <th className="p-2 border border-emerald-800 w-24" rowSpan={2}>{tr('Target', 'Target', '目標')}</th>
                   <th className="p-2 border border-emerald-800 w-12" rowSpan={2}>T/A</th>
                   <th className="p-2 border border-emerald-800" colSpan={12}>{activeYear}</th>
-                  <th className="p-2 border border-emerald-800 min-w-[160px]" rowSpan={2}>Keterangan</th>
+                  <th className="p-2 border border-emerald-800 min-w-[160px]" rowSpan={2}>{tr('Keterangan', 'Remarks', '備考')}</th>
                 </tr>
                 <tr className="bg-emerald-800 text-white text-center font-bold">
                   {MONTH_NAMES.map((m) => (
-                    <th key={m} className="p-1 border border-emerald-900 w-12">{m}</th>
+                    <th key={m} className="p-1 border border-emerald-900 w-12">{formatMonth(m)}</th>
                   ))}
                 </tr>
               </thead>
@@ -2340,7 +2433,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <td className="p-2 border border-slate-300 font-bold text-left">{item.objective}</td>
                       <td className="p-2 border border-slate-300 text-left text-slate-600">{item.kpi}</td>
                       <td className="p-2 border border-slate-300 font-medium">{item.bobot * 100}%</td>
-                      <td className="p-2 border border-slate-300">{item.id === 7 ? 'Angka' : item.unit}</td>
+                      <td className="p-2 border border-slate-300">{item.id === 7 ? tr('Angka', 'Points', '数値') : item.unit}</td>
                       <td className="p-2 border border-slate-300 font-semibold">{item.target}</td>
                       <td className="p-2 border border-slate-300 font-bold bg-emerald-50 text-emerald-800">T</td>
                       {MONTH_NAMES.map((m) => (
@@ -2356,10 +2449,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     <tr className="border-b border-slate-300 text-center bg-white hover:bg-slate-50">
                       <td className="p-2 border border-slate-300 text-left" colSpan={5}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] text-slate-400 italic">Pencapaian Aktual Departemen</span>
+                          <span className="text-[10px] text-slate-400 italic">{tr('Pencapaian Aktual Departemen', 'Department Actual Achievement', '部門実績値')}</span>
                           {item.id >= 1 && item.id <= 5 && (
                             <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                              Auto % Input Rekapitulasi
+                              {tr('Auto % Input Rekapitulasi', 'Auto % Recap Input', '自動 % 集計反映')}
                             </span>
                           )}
                         </div>
@@ -2376,7 +2469,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             key={m}
                             title={
                               isAuto
-                                ? `Terisi otomatis dari hasil % Input Rekapitulasi (${MONTH_FULL_NAMES[m]}): ${displayVal}`
+                                ? tr(
+                                    `Terisi otomatis dari hasil % Input Rekapitulasi (${MONTH_FULL_NAMES[m]}): ${displayVal}`,
+                                    `Auto-filled from % Recap Input (${formatMonth(MONTH_FULL_NAMES[m])}): ${displayVal}`,
+                                    `集計入力の % から自動反映 (${formatMonth(MONTH_FULL_NAMES[m])}): ${displayVal}`
+                                  )
                                 : undefined
                             }
                             className={`p-1 border border-slate-300 font-bold ${
@@ -2407,19 +2504,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
         <div className="bg-white p-3.5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 sm:gap-4">
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-800">Tabel Monitoring KPI & Pengukuran Aktual</h3>
-              <p className="text-xs text-slate-500">Kelola dan perbarui nilai aktual bulanan beserta keterangan</p>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr('Tabel Monitoring KPI & Pengukuran Aktual', 'KPI Monitoring & Actual Measurement Table', 'KPIモニタリング・実績計測テーブル')}</h3>
+              <p className="text-xs text-slate-500">{tr('Kelola dan perbarui nilai aktual bulanan beserta keterangan', 'Manage and update monthly actual values and remarks', '月次実績値と備考の管理・更新')}</p>
             </div>
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 w-full md:w-auto">
               <div className="flex items-center justify-between sm:justify-start space-x-2">
-                <span className="text-xs font-semibold text-slate-500 shrink-0">Bulan Aktif:</span>
+                <span className="text-xs font-semibold text-slate-500 shrink-0">{tr('Bulan Aktif:', 'Active Month:', '対象月:')}</span>
                 <select
                   value={activeGlobalMonth}
                   onChange={(e) => setActiveGlobalMonth(e.target.value)}
                   className="flex-1 sm:flex-none bg-slate-50 border border-slate-300 text-slate-700 text-base sm:text-xs rounded-xl px-3 py-2 min-h-[42px] sm:min-h-0 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold"
                 >
                   {MONTH_NAMES.map((m) => (
-                    <option key={m} value={m}>{MONTH_FULL_NAMES[m]}</option>
+                    <option key={m} value={m}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                   ))}
                 </select>
               </div>
@@ -2428,7 +2525,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 type="text"
                 value={searchKpi}
                 onChange={(e) => setSearchKpi(e.target.value)}
-                placeholder="Cari KPI..."
+                placeholder={tr('Cari KPI...', 'Search KPI...', 'KPIを検索...')}
                 className="px-3.5 py-2 bg-slate-50 border border-slate-300 text-base sm:text-xs rounded-xl min-h-[42px] sm:min-h-0 focus:ring-2 focus:ring-emerald-500 focus:outline-none w-full sm:w-48"
               />
             </div>
@@ -2442,7 +2539,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 const val = item.months[activeGlobalMonth];
                 const isAuto = autoSyncedCells.has(`${item.id}_${activeGlobalMonth}`);
                 const status = evaluateKPI(item, val);
-                const unitStr = item.id === 7 ? 'Angka' : item.unit;
+                const unitStr = item.id === 7 ? tr('Angka', 'Points', '数値') : item.unit;
 
                 return (
                   <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2.5">
@@ -2453,11 +2550,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             #{item.no}
                           </span>
                           <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 text-[10px] font-semibold">
-                            Bobot {item.bobot * 100}%
+                            {tr('Bobot', 'Weight', '配点')} {item.bobot * 100}%
                           </span>
                           {isAuto && (
                             <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
-                              Auto Rekapitulasi
+                              {tr('Auto Rekapitulasi', 'Auto Recap', '自動集計')}
                             </span>
                           )}
                         </div>
@@ -2471,22 +2568,22 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
                     <div className="grid grid-cols-2 gap-2 text-xs bg-white p-2.5 rounded-xl border border-slate-200">
                       <div>
-                        <span className="text-[10px] text-slate-400 font-semibold block">Target ({unitStr})</span>
+                        <span className="text-[10px] text-slate-400 font-semibold block">{tr('Target', 'Target', '目標')} ({unitStr})</span>
                         <span className="font-bold text-slate-800">{item.target}</span>
                       </div>
                       <div>
                         <span className="text-[10px] text-slate-400 font-semibold block">
-                          Aktual ({MONTH_FULL_NAMES[activeGlobalMonth]})
+                          {tr('Aktual', 'Actual', '実績')} ({formatMonth(MONTH_FULL_NAMES[activeGlobalMonth])})
                         </span>
                         <span className="font-extrabold font-mono text-emerald-700">
-                          {val !== null && val !== undefined ? `${val} ${unitStr}` : 'Belum diisi'}
+                          {val !== null && val !== undefined ? `${val} ${unitStr}` : tr('Belum diisi', 'Not filled', '未入力')}
                         </span>
                       </div>
                     </div>
 
                     {item.keterangan && (
                       <p className="text-[11px] text-slate-600 bg-white px-2.5 py-1.5 rounded-lg border border-slate-100">
-                        <strong className="text-slate-700">Ket:</strong> {item.keterangan}
+                        <strong className="text-slate-700">{tr('Ket:', 'Note:', '備考:')}</strong> {item.keterangan}
                       </p>
                     )}
 
@@ -2504,11 +2601,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                         }`}
                       >
                         <PenTool className="w-3.5 h-3.5" />
-                        <span>{isSupervisor ? 'Ajukan Edit Nilai' : 'Input Nilai Aktual'}</span>
+                        <span>{isSupervisor ? tr('Ajukan Edit Nilai', 'Request Value Edit', '数値変更を申請') : tr('Input Nilai Aktual', 'Input Actual Value', '実績値を入力')}</span>
                       </button>
                     ) : (
                       <div className="text-center text-[11px] text-slate-400 font-semibold py-1">
-                        Mode Read-Only
+                        {tr('Mode Read-Only', 'Read-Only Mode', '閲覧専用モード')}
                       </div>
                     )}
                   </div>
@@ -2520,15 +2617,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-900 text-white uppercase text-[11px] tracking-wider">
-                  <th className="p-3 text-center w-12">No</th>
-                  <th className="p-3 min-w-[240px]">Quality Objective & Dasar Pengukuran</th>
-                  <th className="p-3 text-center w-16">Bobot</th>
-                  <th className="p-3 text-center w-16">Unit</th>
-                  <th className="p-3 text-center w-24">Target</th>
-                  <th className="p-3 text-center w-32">Aktual ({MONTH_FULL_NAMES[activeGlobalMonth]})</th>
-                  <th className="p-3 text-center w-24">Status</th>
-                  <th className="p-3 min-w-[180px]">Keterangan</th>
-                  <th className="p-3 text-center w-24">Aksi</th>
+                  <th className="p-3 text-center w-12">{tr('No', 'No', 'No')}</th>
+                  <th className="p-3 min-w-[240px]">{tr('Quality Objective & Dasar Pengukuran', 'Quality Objective & Measurement Basis', '品質目標・計測基準')}</th>
+                  <th className="p-3 text-center w-16">{tr('Bobot', 'Weight', '配点')}</th>
+                  <th className="p-3 text-center w-16">{tr('Unit', 'Unit', '単位')}</th>
+                  <th className="p-3 text-center w-24">{tr('Target', 'Target', '目標')}</th>
+                  <th className="p-3 text-center w-32">{tr('Aktual', 'Actual', '実績')} ({formatMonth(MONTH_FULL_NAMES[activeGlobalMonth])})</th>
+                  <th className="p-3 text-center w-24">{tr('Status', 'Status', '状態')}</th>
+                  <th className="p-3 min-w-[180px]">{tr('Keterangan', 'Remarks', '備考')}</th>
+                  <th className="p-3 text-center w-24">{tr('Aksi', 'Action', '操作')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-slate-700">
@@ -2538,7 +2635,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     const val = item.months[activeGlobalMonth];
                     const isAuto = autoSyncedCells.has(`${item.id}_${activeGlobalMonth}`);
                     const status = evaluateKPI(item, val);
-                    const unitStr = item.id === 7 ? 'Angka' : item.unit;
+                    const unitStr = item.id === 7 ? tr('Angka', 'Points', '数値') : item.unit;
 
                     return (
                       <tr key={item.id} className="hover:bg-slate-50 transition border-b border-slate-100">
@@ -2556,12 +2653,12 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               <span>{`${val} ${unitStr}`}</span>
                               {isAuto && (
                                 <span className="text-[9px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 mt-0.5">
-                                  Auto Rekapitulasi
+                                  {tr('Auto Rekapitulasi', 'Auto Recap', '自動集計')}
                                 </span>
                               )}
                             </div>
                           ) : (
-                            <span className="text-slate-400 italic">Belum diisi</span>
+                            <span className="text-slate-400 italic">{tr('Belum diisi', 'Not filled', '未入力')}</span>
                           )}
                         </td>
                         <td className="p-3 text-center">
@@ -2583,10 +2680,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 isSupervisor ? 'bg-amber-600 hover:bg-amber-500' : 'bg-slate-900 hover:bg-slate-800'
                               }`}
                             >
-                              {isSupervisor ? 'Ajukan Edit' : 'Input Nilai'}
+                              {isSupervisor ? tr('Ajukan Edit', 'Request Edit', '変更申請') : tr('Input Nilai', 'Input Value', '値入力')}
                             </button>
                           ) : (
-                            <span className="text-[11px] text-slate-400">Read-Only</span>
+                            <span className="text-[11px] text-slate-400">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                           )}
                         </td>
                       </tr>
@@ -2605,10 +2702,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                 <PenTool className="w-5 h-5 text-emerald-600 shrink-0" />
-                <span>Input Tabel Rekapitulasi Kategori KPI Design</span>
+                <span>{tr('Input Tabel Rekapitulasi Kategori KPI Design', 'Design KPI Category Recap Input Table', '設計KPIカテゴリ集計入力テーブル')}</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Kelola parameter KPI Design lengkap dengan perhitungan formula otomatis sesuai standar CDR
+                {tr('Kelola parameter KPI Design lengkap dengan perhitungan formula otomatis sesuai standar CDR', 'Manage Design KPI parameters with automatic CDR formula calculation', 'CDR基準に準拠した自動数式計算で設計KPIパラメータを管理')}
               </p>
             </div>
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
@@ -2617,13 +2714,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 onChange={(e) => setDesignCategory(e.target.value as any)}
                 className="w-full sm:w-auto text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 min-h-[42px] sm:min-h-0 font-semibold text-emerald-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               >
-                <option value="designQuality">1. Design Quality (≥ 90%)</option>
-                <option value="onTimeDesign">2. On-Time Design (≥ 95%)</option>
-                <option value="distribusiDrawing">3. Distribusi Drawing (≤ 10%)</option>
+                <option value="designQuality">{tr('1. Design Quality (≥ 90%)', '1. Design Quality (≥ 90%)', '1. 設計品質 (≥ 90%)')}</option>
+                <option value="onTimeDesign">{tr('2. On-Time Design (≥ 95%)', '2. On-Time Design (≥ 95%)', '2. 納期遵守設計 (≥ 95%)')}</option>
+                <option value="distribusiDrawing">{tr('3. Distribusi Drawing (≤ 10%)', '3. Drawing Distribution (≤ 10%)', '3. 図面配布遅延 (≤ 10%)')}</option>
                 {rolePermissions.reviewCost && (
-                  <option value="costEfficiency">4. Cost Efficiency (≤ 95%)</option>
+                  <option value="costEfficiency">{tr('4. Cost Efficiency (≤ 95%)', '4. Cost Efficiency (≤ 95%)', '4. コスト効率 (≤ 95%)')}</option>
                 )}
-                <option value="designErrorRate">5. Design Error Rate (≤ 2%)</option>
+                <option value="designErrorRate">{tr('5. Design Error Rate (≤ 2%)', '5. Design Error Rate (≤ 2%)', '5. 設計エラー率 (≤ 2%)')}</option>
               </select>
 
               <div className="grid grid-cols-2 sm:flex items-center gap-2">
@@ -2633,7 +2730,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   className="w-full sm:w-auto text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 min-h-[42px] sm:min-h-0 font-semibold text-emerald-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 >
                   {MONTH_NAMES.map((m) => (
-                    <option key={m} value={MONTH_FULL_NAMES[m]}>{MONTH_FULL_NAMES[m]}</option>
+                    <option key={m} value={MONTH_FULL_NAMES[m]}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                   ))}
                 </select>
 
@@ -2643,7 +2740,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     className="w-full sm:w-auto min-h-[42px] sm:min-h-0 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow transition flex items-center justify-center space-x-1.5"
                   >
                     <FileDown className="w-4 h-4 shrink-0" />
-                    <span>Cetak PDF Rekap</span>
+                    <span>{tr('Cetak PDF Rekap', 'Print Recap PDF', '集計PDF印刷')}</span>
                   </button>
                 )}
               </div>
@@ -2653,8 +2750,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
           {cancelledDesignProjectsCount > 0 && (
             <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-xs text-slate-700 flex items-center justify-between gap-2">
               <span>
-                Terdapat <strong className="tabular-nums text-slate-900">{cancelledDesignProjectsCount}</strong> proyek berstatus{' '}
-                <strong className="text-slate-900">Batal</strong> pada bulan {designMonth} {activeYear} dan otomatis dikecualikan dari seluruh perhitungan KPI.
+                {tr(
+                  `Terdapat ${cancelledDesignProjectsCount} proyek berstatus Batal pada bulan ${formatMonth(designMonth)} ${activeYear} dan otomatis dikecualikan dari seluruh perhitungan KPI.`,
+                  `${cancelledDesignProjectsCount} Cancelled project(s) in ${formatMonth(designMonth)} ${activeYear} are automatically excluded from all KPI calculations.`,
+                  `${activeYear}年${formatMonth(designMonth)}の中止案件 ${cancelledDesignProjectsCount}件 はすべてのKPI計算から自動除外されています。`
+                )}
               </span>
             </div>
           )}
@@ -2666,14 +2766,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div>
                 {/* Yellow Title Bar */}
                 <div className="bg-[#ffff00] bg-yellow-300 text-black border-b border-black py-2 px-4 text-center font-bold text-sm tracking-wide">
-                  Design Quality
+                  {tr('Design Quality', 'Design Quality', '設計品質 (Design Quality)')}
                 </div>
 
                 {/* Mobile Cards: Design Quality */}
                 <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
                   {recapProjects.length === 0 ? (
                     <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                      Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                      {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                     </div>
                   ) : (
                     recapProjects.map((p, i) => {
@@ -2689,16 +2789,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                               !hasFeedback ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
                             }`}>
-                              {!hasFeedback ? 'Approve ✓' : 'Revisi'}
+                              {!hasFeedback ? tr('Approve ✓', 'Approved ✓', '承認済 ✓') : tr('Revisi', 'Revision', '修正')}
                             </span>
                           </div>
                           <div className="grid grid-cols-1 gap-1.5 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-200">
                             <div>
-                              <span className="font-bold text-slate-500">Feedback Produksi: </span>
+                              <span className="font-bold text-slate-500">{tr('Feedback Produksi:', 'Production Feedback:', '製造フィードバック:')} </span>
                               <span className="text-slate-800">{fb?.fbProduksi?.trim() || '-'}</span>
                             </div>
                             <div>
-                              <span className="font-bold text-slate-500">Feedback Kastamer: </span>
+                              <span className="font-bold text-slate-500">{tr('Feedback Kastamer:', 'Customer Feedback:', '顧客フィードバック:')} </span>
                               <span className="text-slate-800">{fb?.fbKastamer?.trim() || '-'}</span>
                             </div>
                           </div>
@@ -2712,7 +2812,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 }}
                                 className="flex-1 min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold"
                               >
-                                Edit Feedback
+                                {tr('Edit Feedback', 'Edit Feedback', 'フィードバック編集')}
                               </button>
                               {canDelete && (
                                 <button
@@ -2724,7 +2824,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                   }}
                                   className="min-h-[42px] px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
                                 >
-                                  Hapus
+                                  {tr('Hapus', 'Delete', '削除')}
                                 </button>
                               )}
                             </div>
@@ -2739,23 +2839,23 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <table className="w-full text-left border-collapse text-xs bg-white">
                   <thead>
                     <tr className="bg-white text-black text-center font-bold">
-                      <th className="p-2 border border-black w-12" rowSpan={2}>No</th>
-                      <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>Customer</th>
-                      <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>Nama Project</th>
-                      <th className="p-2 border border-black" colSpan={3}>Review Design</th>
-                      <th className="p-2 border border-black w-36" rowSpan={2}>Aksi</th>
+                      <th className="p-2 border border-black w-12" rowSpan={2}>{tr('No', 'No', 'No')}</th>
+                      <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>{tr('Customer', 'Customer', '顧客')}</th>
+                      <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>{tr('Nama Project', 'Project Name', '案件名')}</th>
+                      <th className="p-2 border border-black" colSpan={3}>{tr('Review Design', 'Design Review', '設計レビュー')}</th>
+                      <th className="p-2 border border-black w-36" rowSpan={2}>{tr('Aksi', 'Action', '操作')}</th>
                     </tr>
                     <tr className="bg-white text-black text-center font-bold">
-                      <th className="p-2 border border-black min-w-[180px]">FeedBack dr Team Produksi</th>
-                      <th className="p-2 border border-black min-w-[180px]">FeedBack dr Team Kastamer</th>
-                      <th className="p-2 border border-black w-28">Approve</th>
+                      <th className="p-2 border border-black min-w-[180px]">{tr('FeedBack dr Team Produksi', 'Production Team Feedback', '製造チームからのフィードバック')}</th>
+                      <th className="p-2 border border-black min-w-[180px]">{tr('FeedBack dr Team Kastamer', 'Customer Team Feedback', '顧客からのフィードバック')}</th>
+                      <th className="p-2 border border-black w-28">{tr('Approve', 'Approve', '承認')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black text-black">
                     {recapProjects.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="p-4 text-center italic text-slate-500 border border-black">
-                          Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                          {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                         </td>
                       </tr>
                     ) : (
@@ -2786,14 +2886,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             </td>
                             <td className="p-2 border border-black text-center">
                               {!hasFeedback ? (
-                                <span className="text-emerald-600 font-bold">Approve ✓</span>
+                                <span className="text-emerald-600 font-bold">{tr('Approve ✓', 'Approved ✓', '承認済 ✓')}</span>
                               ) : (
-                                <span className="text-amber-600 font-semibold">Revisi</span>
+                                <span className="text-amber-600 font-semibold">{tr('Revisi', 'Revision', '修正')}</span>
                               )}
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isReadOnly ? (
-                                <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                               ) : (
                                 <div className="flex items-center justify-center space-x-1.5">
                                   <button
@@ -2804,7 +2904,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     }}
                                     className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-semibold transition shadow-sm"
                                   >
-                                    Edit
+                                    {tr('Edit', 'Edit', '編集')}
                                   </button>
                                   {canDelete && (
                                     <button
@@ -2816,7 +2916,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold transition shadow-sm"
                                     >
-                                      Hapus
+                                      {tr('Hapus', 'Delete', '削除')}
                                     </button>
                                   )}
                                 </div>
@@ -2834,25 +2934,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <div className="border-t-2 border-black bg-white p-3 space-y-3 text-xs text-black">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex items-center space-x-2 font-serif text-[13px]">
-                      <span className="font-bold">Formula</span>
+                      <span className="font-bold">{tr('Formula', 'Formula', '計算式')}</span>
                       <span className="font-bold">=</span>
                       <div className="inline-flex flex-col items-center text-center">
                         <span className="border-b border-black px-2 pb-0.5 font-medium">
-                          Jumlah nama project yang tidak ada feedbacknya
+                          {tr('Jumlah nama project yang tidak ada feedbacknya', 'Projects without revision feedback', 'フィードバック(指摘)なしの案件数')}
                         </span>
                         <span className="pt-0.5 font-medium">
-                          total Semua nama project
+                          {tr('total Semua nama project', 'Total projects', '全案件数')}
                         </span>
                       </div>
                       <span className="font-bold">x100</span>
                     </div>
                     <div className="font-bold text-sm bg-slate-50 px-3 py-1.5 rounded border border-black">
-                      Target = ≥ 90%
+                      {tr('Target = ≥ 90%', 'Target = ≥ 90%', '目標 = ≥ 90%')}
                     </div>
                   </div>
 
                   <div className="p-2 bg-[#ffff00] bg-yellow-300 text-black font-bold text-center text-sm border border-black tracking-wide">
-                    Design Quality = {calculatedCategoryScore}%
+                    {tr('Design Quality', 'Design Quality', '設計品質')} = {calculatedCategoryScore}%
                   </div>
                 </div>
               </div>
@@ -2863,14 +2963,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div>
                 {/* Green Title Bar */}
                 <div className="bg-[#4ade80] bg-green-500 text-black border-b border-black py-2 px-4 text-center font-bold text-sm tracking-wide">
-                  On-Time Design
+                  {tr('On-Time Design', 'On-Time Design', '納期遵守設計 (On-Time Design)')}
                 </div>
 
                 {/* Mobile Cards: On-Time Design */}
                 <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
                   {recapProjects.length === 0 ? (
                     <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                      Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                      {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                     </div>
                   ) : (
                     recapProjects.map((p, i) => {
@@ -2894,16 +2994,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                               isOnTime ? 'bg-emerald-100 text-emerald-700' : isDelay ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'
                             }`}>
-                              {isOnTime ? '✓ On Time' : isDelay ? 'Delay' : 'Proses'}
+                              {isOnTime ? tr('✓ On Time', '✓ On Time', '✓ 期限内') : isDelay ? tr('Delay', 'Delayed', '遅延') : tr('Proses', 'In Progress', '進行中')}
                             </span>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-200 font-mono">
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Target Design</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Target Design', 'Design Target', '設計予定日')}</span>
                               <strong className="text-slate-800">{targetStr || '-'}</strong>
                             </div>
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Tgl Penyelesaian</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Tgl Penyelesaian', 'Completion Date', '完了日')}</span>
                               <strong className="text-slate-800">{finishStr || '-'}</strong>
                             </div>
                           </div>
@@ -2918,7 +3018,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 }}
                                 className="flex-1 min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold"
                               >
-                                Edit Tanggal
+                                {tr('Edit Tanggal', 'Edit Dates', '日付編集')}
                               </button>
                               {canDelete && (
                                 <button
@@ -2929,7 +3029,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                   }}
                                   className="min-h-[42px] px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
                                 >
-                                  Hapus
+                                  {tr('Hapus', 'Delete', '削除')}
                                 </button>
                               )}
                             </div>
@@ -2944,24 +3044,24 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <table className="w-full text-left border-collapse text-xs bg-white">
                   <thead>
                     <tr className="bg-white text-black text-center font-bold">
-                      <th className="p-2 border border-black w-12" rowSpan={2}>No</th>
-                      <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>Customer</th>
-                      <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>Nama Project</th>
-                      <th className="p-2 border border-black" colSpan={4}>Review Design</th>
-                      <th className="p-2 border border-black w-36" rowSpan={2}>Aksi</th>
+                      <th className="p-2 border border-black w-12" rowSpan={2}>{tr('No', 'No', 'No')}</th>
+                      <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>{tr('Customer', 'Customer', '顧客')}</th>
+                      <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>{tr('Nama Project', 'Project Name', '案件名')}</th>
+                      <th className="p-2 border border-black" colSpan={4}>{tr('Review Design', 'Design Review', '設計レビュー')}</th>
+                      <th className="p-2 border border-black w-36" rowSpan={2}>{tr('Aksi', 'Action', '操作')}</th>
                     </tr>
                     <tr className="bg-white text-black text-center font-bold">
-                      <th className="p-2 border border-black min-w-[160px]">Target Drawing/Design</th>
-                      <th className="p-2 border border-black min-w-[160px]">Tanggal Penyelesaian</th>
-                      <th className="p-2 border border-black w-24 text-emerald-600">On Time</th>
-                      <th className="p-2 border border-black w-24 text-rose-600">Delay</th>
+                      <th className="p-2 border border-black min-w-[160px]">{tr('Target Drawing/Design', 'Drawing/Design Target', '設計/図面予定日')}</th>
+                      <th className="p-2 border border-black min-w-[160px]">{tr('Tanggal Penyelesaian', 'Completion Date', '完了日')}</th>
+                      <th className="p-2 border border-black w-24 text-emerald-600">{tr('On Time', 'On Time', '期限内')}</th>
+                      <th className="p-2 border border-black w-24 text-rose-600">{tr('Delay', 'Delayed', '遅延')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black text-black">
                     {recapProjects.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="p-4 text-center italic text-slate-500 border border-black">
-                          Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                          {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                         </td>
                       </tr>
                     ) : (
@@ -2986,21 +3086,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             <td className="p-2 border border-black text-center font-mono">{finishStr || '-'}</td>
                             <td className="p-2 border border-black text-center">
                               {isOnTime ? (
-                                <span className="text-emerald-600 font-bold">✓ On Time</span>
+                                <span className="text-emerald-600 font-bold">{tr('✓ On Time', '✓ On Time', '✓ 期限内')}</span>
                               ) : (
                                 <span className="text-slate-300">-</span>
                               )}
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isDelay ? (
-                                <span className="text-rose-600 font-bold">Delay</span>
+                                <span className="text-rose-600 font-bold">{tr('Delay', 'Delayed', '遅延')}</span>
                               ) : (
                                 <span className="text-slate-300">-</span>
                               )}
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isReadOnly ? (
-                                <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                               ) : (
                                 <div className="flex items-center justify-center space-x-1.5">
                                   <button
@@ -3012,7 +3112,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     }}
                                     className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-semibold transition shadow-sm"
                                   >
-                                    Edit
+                                    {tr('Edit', 'Edit', '編集')}
                                   </button>
                                   {canDelete && (
                                     <button
@@ -3023,7 +3123,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold transition shadow-sm"
                                     >
-                                      Hapus
+                                      {tr('Hapus', 'Delete', '削除')}
                                     </button>
                                   )}
                                 </div>
@@ -3041,25 +3141,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <div className="border-t-2 border-black bg-white p-3 space-y-3 text-xs text-black">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex items-center space-x-2 font-serif text-[13px]">
-                      <span className="font-bold">Formula</span>
+                      <span className="font-bold">{tr('Formula', 'Formula', '計算式')}</span>
                       <span className="font-bold">=</span>
                       <div className="inline-flex flex-col items-center text-center">
                         <span className="border-b border-black px-2 pb-0.5 font-medium">
-                          Jumlah Design yang On Time
+                          {tr('Jumlah Design yang On Time', 'On-Time Designs Count', '納期遵守設計数')}
                         </span>
                         <span className="pt-0.5 font-medium">
-                          total Permintaan Drawing/Design
+                          {tr('total Permintaan Drawing/Design', 'Total Drawing/Design Requests', '総図面/設計依頼数')}
                         </span>
                       </div>
                       <span className="font-bold">x100</span>
                     </div>
                     <div className="font-bold text-sm bg-slate-50 px-3 py-1.5 rounded border border-black">
-                      Target = ≥ 95%
+                      {tr('Target = ≥ 95%', 'Target = ≥ 95%', '目標 = ≥ 95%')}
                     </div>
                   </div>
 
                   <div className="p-2 bg-[#4ade80] bg-green-500 text-black font-bold text-center text-sm border border-black tracking-wide">
-                    On-Time Design = {calculatedCategoryScore}%
+                    {tr('On-Time Design', 'On-Time Design', '納期遵守設計')} = {calculatedCategoryScore}%
                   </div>
                 </div>
               </div>
@@ -3070,14 +3170,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div>
                 {/* Grey Title Bar */}
                 <div className="bg-[#94a3b8] bg-slate-400 text-black border-b border-black py-2 px-4 text-center font-bold text-sm tracking-wide">
-                  Distribusi Drawing
+                  {tr('Distribusi Drawing', 'Drawing Distribution', '図面配布 (Drawing Distribution)')}
                 </div>
 
                 {/* Mobile Cards: Distribusi Drawing */}
                 <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
                   {recapProjects.length === 0 ? (
                     <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                      Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                      {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                     </div>
                   ) : (
                     recapProjects.map((p, i) => {
@@ -3098,16 +3198,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                               isOnTime ? 'bg-emerald-100 text-emerald-700' : isDelay ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'
                             }`}>
-                              {isOnTime ? '✓ On Time' : isDelay ? 'Delay' : 'Proses'}
+                              {isOnTime ? tr('✓ On Time', '✓ On Time', '✓ 期限内') : isDelay ? tr('Delay', 'Delayed', '遅延') : tr('Proses', 'In Progress', '進行中')}
                             </span>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-200 font-mono">
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Target Design</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Target Design', 'Design Target', '設計予定日')}</span>
                               <strong className="text-slate-800">{targetStr || '-'}</strong>
                             </div>
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Tgl Selesai 2D</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Tgl Selesai 2D', '2D Completion Date', '2D完了日')}</span>
                               <strong className="text-slate-800">{date2DStr || '-'}</strong>
                             </div>
                           </div>
@@ -3122,7 +3222,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 }}
                                 className="flex-1 min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold"
                               >
-                                Edit Tanggal 2D
+                                {tr('Edit Tanggal 2D', 'Edit 2D Dates', '2D日付編集')}
                               </button>
                               {canDelete && (
                                 <button
@@ -3133,7 +3233,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                   }}
                                   className="min-h-[42px] px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
                                 >
-                                  Hapus
+                                  {tr('Hapus', 'Delete', '削除')}
                                 </button>
                               )}
                             </div>
@@ -3148,24 +3248,24 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <table className="w-full text-left border-collapse text-xs bg-white">
                   <thead>
                     <tr className="bg-white text-black text-center font-bold">
-                      <th className="p-2 border border-black w-12" rowSpan={2}>No</th>
-                      <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>Customer</th>
-                      <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>Nama Project</th>
-                      <th className="p-2 border border-black" colSpan={4}>Review Design</th>
-                      <th className="p-2 border border-black w-36" rowSpan={2}>Aksi</th>
+                      <th className="p-2 border border-black w-12" rowSpan={2}>{tr('No', 'No', 'No')}</th>
+                      <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>{tr('Customer', 'Customer', '顧客')}</th>
+                      <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>{tr('Nama Project', 'Project Name', '案件名')}</th>
+                      <th className="p-2 border border-black" colSpan={4}>{tr('Review Design', 'Design Review', '設計レビュー')}</th>
+                      <th className="p-2 border border-black w-36" rowSpan={2}>{tr('Aksi', 'Action', '操作')}</th>
                     </tr>
                     <tr className="bg-white text-black text-center font-bold">
-                      <th className="p-2 border border-black min-w-[160px]">Target Drawing/Design</th>
-                      <th className="p-2 border border-black min-w-[160px]">Tanggal Penyelesaian 2D</th>
-                      <th className="p-2 border border-black w-24 text-emerald-600">On Time</th>
-                      <th className="p-2 border border-black w-24 text-rose-600">Delay</th>
+                      <th className="p-2 border border-black min-w-[160px]">{tr('Target Drawing/Design', 'Drawing/Design Target', '設計/図面予定日')}</th>
+                      <th className="p-2 border border-black min-w-[160px]">{tr('Tanggal Penyelesaian 2D', '2D Completion Date', '2D完了日')}</th>
+                      <th className="p-2 border border-black w-24 text-emerald-600">{tr('On Time', 'On Time', '期限内')}</th>
+                      <th className="p-2 border border-black w-24 text-rose-600">{tr('Delay', 'Delayed', '遅延')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black text-black">
                     {recapProjects.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="p-4 text-center italic text-slate-500 border border-black">
-                          Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                          {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                         </td>
                       </tr>
                     ) : (
@@ -3187,21 +3287,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             <td className="p-2 border border-black text-center font-mono">{date2DStr || '-'}</td>
                             <td className="p-2 border border-black text-center">
                               {isOnTime ? (
-                                <span className="text-emerald-600 font-bold">✓ On Time</span>
+                                <span className="text-emerald-600 font-bold">{tr('✓ On Time', '✓ On Time', '✓ 期限内')}</span>
                               ) : (
                                 <span className="text-slate-300">-</span>
                               )}
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isDelay ? (
-                                <span className="text-rose-600 font-bold">Delay</span>
+                                <span className="text-rose-600 font-bold">{tr('Delay', 'Delayed', '遅延')}</span>
                               ) : (
                                 <span className="text-slate-300">-</span>
                               )}
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isReadOnly ? (
-                                <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                               ) : (
                                 <div className="flex items-center justify-center space-x-1.5">
                                   <button
@@ -3213,7 +3313,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     }}
                                     className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-semibold transition shadow-sm"
                                   >
-                                    Edit
+                                    {tr('Edit', 'Edit', '編集')}
                                   </button>
                                   {canDelete && (
                                     <button
@@ -3224,7 +3324,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold transition shadow-sm"
                                     >
-                                      Hapus
+                                      {tr('Hapus', 'Delete', '削除')}
                                     </button>
                                   )}
                                 </div>
@@ -3242,25 +3342,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <div className="border-t-2 border-black bg-white p-3 space-y-3 text-xs text-black">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex items-center space-x-2 font-serif text-[13px]">
-                      <span className="font-bold">Formula</span>
+                      <span className="font-bold">{tr('Formula', 'Formula', '計算式')}</span>
                       <span className="font-bold">=</span>
                       <div className="inline-flex flex-col items-center text-center">
                         <span className="border-b border-black px-2 pb-0.5 font-medium">
-                          Jumlah Drawing yang Delay
+                          {tr('Jumlah Drawing yang Delay', 'Delayed Drawings Count', '遅延図面数')}
                         </span>
                         <span className="pt-0.5 font-medium">
-                          total Permintaan Drawing/Design
+                          {tr('total Permintaan Drawing/Design', 'Total Drawing/Design Requests', '総図面/設計依頼数')}
                         </span>
                       </div>
                       <span className="font-bold">x100</span>
                     </div>
                     <div className="font-bold text-sm bg-slate-50 px-3 py-1.5 rounded border border-black">
-                      Target = ≤ 10%
+                      {tr('Target = ≤ 10%', 'Target = ≤ 10%', '目標 = ≤ 10%')}
                     </div>
                   </div>
 
                   <div className="p-2 bg-[#94a3b8] bg-slate-400 text-black font-bold text-center text-sm border border-black tracking-wide">
-                    Distribusi Drawing = {calculatedCategoryScore}%
+                    {tr('Distribusi Drawing', 'Drawing Distribution', '図面配布遅延率')} = {calculatedCategoryScore}%
                   </div>
                 </div>
               </div>
@@ -3271,14 +3371,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="border-2 border-black rounded-xl overflow-hidden bg-white shadow-sm">
                 {/* Yellow Title Bar */}
                 <div className="bg-[#facc15] bg-amber-400 text-black py-2.5 px-4 text-center font-bold text-sm tracking-wide border-b border-black">
-                  Design Cost Efficiency (Efisiensi Biaya Design)
+                  {tr('Design Cost Efficiency (Efisiensi Biaya Design)', 'Design Cost Efficiency', '設計コスト効率 (Design Cost Efficiency)')}
                 </div>
 
                 {/* Mobile Cards: Cost Efficiency */}
                 <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
                   {recapProjects.length === 0 ? (
                     <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                      Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                      {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                     </div>
                   ) : (
                     recapProjects.map((p, i) => {
@@ -3300,11 +3400,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-[11px] bg-amber-50/40 p-2 rounded-lg border border-amber-200/70 font-mono">
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Anggaran</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Anggaran', 'Budget', '予算')}</span>
                               <strong className="text-slate-900">{anggaran > 0 ? `Rp ${anggaran.toLocaleString('id-ID')}` : '-'}</strong>
                             </div>
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Pengeluaran</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Pengeluaran', 'Expense', '支出')}</span>
                               <strong className="text-slate-900">{totalExp > 0 ? `Rp ${totalExp.toLocaleString('id-ID')}` : '-'}</strong>
                             </div>
                           </div>
@@ -3319,7 +3419,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 }}
                                 className="flex-1 min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold"
                               >
-                                Kelola Biaya & Anggaran
+                                {tr('Kelola Biaya & Anggaran', 'Manage Cost & Budget', '予算・費用管理')}
                               </button>
                               {canDelete && (
                                 confirmDeleteKey === delKey ? (
@@ -3332,13 +3432,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="min-h-[42px] px-3 bg-rose-600 text-white rounded-xl text-xs font-bold"
                                     >
-                                      Ya
+                                      {tr('Ya', 'Yes', 'はい')}
                                     </button>
                                     <button
                                       onClick={() => setConfirmDeleteKey(null)}
                                       className="min-h-[42px] px-3 bg-slate-200 text-slate-700 rounded-xl text-xs font-bold"
                                     >
-                                      Batal
+                                      {tr('Batal', 'Cancel', 'キャンセル')}
                                     </button>
                                   </div>
                                 ) : (
@@ -3346,7 +3446,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     onClick={() => setConfirmDeleteKey(delKey)}
                                     className="min-h-[42px] px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
                                   >
-                                    Hapus
+                                    {tr('Hapus', 'Delete', '削除')}
                                   </button>
                                 )
                               )}
@@ -3362,23 +3462,23 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <table className="w-full text-left border-collapse text-xs bg-white">
                     <thead>
                       <tr className="bg-white text-black text-center font-bold">
-                        <th className="p-2 border border-black w-12" rowSpan={2}>No</th>
-                        <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>Customer</th>
-                        <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>Nama Project</th>
-                        <th className="p-2 border border-black" colSpan={2}>Efficiency Design</th>
-                        <th className="p-2 border border-black w-32" rowSpan={2}>Efisiensi (%)</th>
-                        <th className="p-2 border border-black w-36" rowSpan={2}>Aksi</th>
+                        <th className="p-2 border border-black w-12" rowSpan={2}>{tr('No', 'No', 'No')}</th>
+                        <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>{tr('Customer', 'Customer', '顧客')}</th>
+                        <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>{tr('Nama Project', 'Project Name', '案件名')}</th>
+                        <th className="p-2 border border-black" colSpan={2}>{tr('Efficiency Design', 'Design Efficiency', '設計コスト効率')}</th>
+                        <th className="p-2 border border-black w-32" rowSpan={2}>{tr('Efisiensi (%)', 'Efficiency (%)', '効率 (%)')}</th>
+                        <th className="p-2 border border-black w-36" rowSpan={2}>{tr('Aksi', 'Action', '操作')}</th>
                       </tr>
                       <tr className="bg-white text-black text-center font-bold">
-                        <th className="p-2 border border-black min-w-[160px]">Anggaran Design</th>
-                        <th className="p-2 border border-black min-w-[180px]">Pengeluaran Design</th>
+                        <th className="p-2 border border-black min-w-[160px]">{tr('Anggaran Design', 'Design Budget', '設計予算')}</th>
+                        <th className="p-2 border border-black min-w-[180px]">{tr('Pengeluaran Design', 'Design Expense', '設計支出')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black text-black">
                       {recapProjects.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="p-4 text-center italic text-slate-500 border border-black">
-                            Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                            {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                           </td>
                         </tr>
                       ) : (
@@ -3404,7 +3504,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               </td>
                               <td className="p-2 border border-black text-center">
                                 {isReadOnly ? (
-                                  <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                  <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                                 ) : (
                                   <div className="flex items-center justify-center space-x-1.5">
                                     <button
@@ -3416,7 +3516,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-semibold shadow-sm transition"
                                     >
-                                      Edit
+                                      {tr('Edit', 'Edit', '編集')}
                                     </button>
                                     {canDelete && (
                                       confirmDeleteKey === `cost_table_${p.SPK || i}` ? (
@@ -3429,13 +3529,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                             }}
                                             className="px-2 py-1 bg-rose-600 text-white rounded text-[10px] font-bold"
                                           >
-                                            Ya
+                                            {tr('Ya', 'Yes', 'はい')}
                                           </button>
                                           <button
                                             onClick={() => setConfirmDeleteKey(null)}
                                             className="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-semibold"
                                           >
-                                            Batal
+                                            {tr('Batal', 'Cancel', 'キャンセル')}
                                           </button>
                                         </div>
                                       ) : (
@@ -3443,7 +3543,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                           onClick={() => setConfirmDeleteKey(`cost_table_${p.SPK || i}`)}
                                           className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold shadow-sm transition"
                                         >
-                                          Hapus
+                                          {tr('Hapus', 'Delete', '削除')}
                                         </button>
                                       )
                                     )}
@@ -3474,20 +3574,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <div className="border-t-2 border-black bg-white p-3 space-y-3 text-xs text-black">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex items-center space-x-2 font-serif text-[13px]">
-                      <span className="font-bold">Formula</span>
+                      <span className="font-bold">{tr('Formula', 'Formula', '計算式')}</span>
                       <span className="font-bold">=</span>
                       <div className="inline-flex flex-col items-center text-center">
-                        <span className="border-b border-black px-2 pb-0.5 font-medium">Total Realisasi Biaya Design</span>
-                        <span className="pt-0.5 font-medium">total Anggaran Design</span>
+                        <span className="border-b border-black px-2 pb-0.5 font-medium">{tr('Total Realisasi Biaya Design', 'Total Actual Design Cost', '設計費用実績合計')}</span>
+                        <span className="pt-0.5 font-medium">{tr('total Anggaran Design', 'Total Design Budget', '総設計予算')}</span>
                       </div>
                       <span className="font-bold">x100%</span>
                     </div>
                     <div className="font-bold text-sm bg-slate-50 px-3 py-1.5 rounded border border-black">
-                      Target = ≤ 95%
+                      {tr('Target = ≤ 95%', 'Target = ≤ 95%', '目標 = ≤ 95%')}
                     </div>
                   </div>
                   <div className="p-2.5 bg-[#facc15] bg-amber-400 text-black font-bold text-center text-sm border border-black tracking-wide">
-                    Design Cost Efisiensi = {calculatedCategoryScore}%
+                    {tr('Design Cost Efisiensi', 'Design Cost Efficiency', '設計コスト効率')} = {calculatedCategoryScore}%
                   </div>
                 </div>
               </div>
@@ -3498,14 +3598,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div className="border-2 border-black rounded-xl overflow-hidden bg-white shadow-sm">
                 {/* Red Title Bar */}
                 <div className="bg-[#dc2626] bg-red-600 text-white py-2.5 px-4 text-center font-bold text-sm tracking-wide border-b border-black">
-                  Drawing/Design Error Rate (Tingkat Kesalahan Design)
+                  {tr('Drawing/Design Error Rate (Tingkat Kesalahan Design)', 'Drawing/Design Error Rate', '図面/設計エラー率')}
                 </div>
 
                 {/* Mobile Cards: Design Error Rate */}
                 <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
                   {recapProjects.length === 0 ? (
                     <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                      Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                      {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                     </div>
                   ) : (
                     recapProjects.map((p, i) => {
@@ -3527,13 +3627,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-[11px] bg-rose-50/40 p-2 rounded-lg border border-rose-200/70 font-mono">
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Total Drawing</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Total Drawing', 'Total Drawings', '総図面数')}</span>
                               <strong className="text-slate-900">{totalDrawing}</strong>
                             </div>
                             <div>
-                              <span className="block text-[10px] font-sans text-slate-500">Revisi / Error</span>
+                              <span className="block text-[10px] font-sans text-slate-500">{tr('Revisi / Error', 'Revision / Error', '修正 / エラー')}</span>
                               <strong className={errorCount > 0 ? 'text-rose-600' : 'text-slate-700'}>
-                                {errorCount > 0 ? `${errorCount} revisi` : '0'}
+                                {errorCount > 0 ? `${errorCount} ${tr('revisi', 'revisions', '件修正')}` : '0'}
                               </strong>
                             </div>
                           </div>
@@ -3547,7 +3647,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 }}
                                 className="flex-1 min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold"
                               >
-                                Kelola Error Drawing
+                                {tr('Kelola Error Drawing', 'Manage Drawing Errors', '図面エラー管理')}
                               </button>
                               {canDelete && (
                                 confirmDeleteKey === delKey ? (
@@ -3560,13 +3660,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="min-h-[42px] px-3 bg-rose-600 text-white rounded-xl text-xs font-bold"
                                     >
-                                      Ya
+                                      {tr('Ya', 'Yes', 'はい')}
                                     </button>
                                     <button
                                       onClick={() => setConfirmDeleteKey(null)}
                                       className="min-h-[42px] px-3 bg-slate-200 text-slate-700 rounded-xl text-xs font-bold"
                                     >
-                                      Batal
+                                      {tr('Batal', 'Cancel', 'キャンセル')}
                                     </button>
                                   </div>
                                 ) : (
@@ -3574,7 +3674,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     onClick={() => setConfirmDeleteKey(delKey)}
                                     className="min-h-[42px] px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
                                   >
-                                    Hapus
+                                    {tr('Hapus', 'Delete', '削除')}
                                   </button>
                                 )
                               )}
@@ -3590,23 +3690,23 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <table className="w-full text-left border-collapse text-xs bg-white">
                     <thead>
                       <tr className="bg-white text-black text-center font-bold">
-                        <th className="p-2 border border-black w-12" rowSpan={2}>No</th>
-                        <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>Customer</th>
-                        <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>Nama Project</th>
-                        <th className="p-2 border border-black" colSpan={2}>Review Design</th>
-                        <th className="p-2 border border-black w-32" rowSpan={2}>Efisiensi (%)</th>
-                        <th className="p-2 border border-black w-36" rowSpan={2}>Aksi</th>
+                        <th className="p-2 border border-black w-12" rowSpan={2}>{tr('No', 'No', 'No')}</th>
+                        <th className="p-2 border border-black min-w-[180px]" rowSpan={2}>{tr('Customer', 'Customer', '顧客')}</th>
+                        <th className="p-2 border border-black min-w-[220px]" rowSpan={2}>{tr('Nama Project', 'Project Name', '案件名')}</th>
+                        <th className="p-2 border border-black" colSpan={2}>{tr('Review Design', 'Design Review', '設計レビュー')}</th>
+                        <th className="p-2 border border-black w-32" rowSpan={2}>{tr('Efisiensi (%)', 'Error Rate (%)', 'エラー率 (%)')}</th>
+                        <th className="p-2 border border-black w-36" rowSpan={2}>{tr('Aksi', 'Action', '操作')}</th>
                       </tr>
                       <tr className="bg-white text-black text-center font-bold">
-                        <th className="p-2 border border-black min-w-[140px]">Total Drawing</th>
-                        <th className="p-2 border border-black min-w-[180px]">Revisi Drawing/Design</th>
+                        <th className="p-2 border border-black min-w-[140px]">{tr('Total Drawing', 'Total Drawings', '総図面数')}</th>
+                        <th className="p-2 border border-black min-w-[180px]">{tr('Revisi Drawing/Design', 'Drawing/Design Revisions', '設計・図面修正')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black text-black">
                       {recapProjects.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="p-4 text-center italic text-slate-500 border border-black">
-                            Tidak ada data proyek di dashboard monitoring pada bulan {designMonth}.
+                            {tr(`Tidak ada data proyek di dashboard monitoring pada bulan ${formatMonth(designMonth)}.`, `No monitoring project data found for ${formatMonth(designMonth)}.`, `${formatMonth(designMonth)}の監視案件データがありません。`)}
                           </td>
                         </tr>
                       ) : (
@@ -3626,7 +3726,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               </td>
                               <td className="p-2 border border-black text-center font-mono font-semibold">
                                 {errorCount > 0 ? (
-                                  <span className="text-rose-600 font-bold">{errorCount} revisi</span>
+                                  <span className="text-rose-600 font-bold">{errorCount} {tr('revisi', 'revisions', '件修正')}</span>
                                 ) : (
                                   <span className="text-slate-400">0</span>
                                 )}
@@ -3636,7 +3736,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               </td>
                               <td className="p-2 border border-black text-center">
                                 {isReadOnly ? (
-                                  <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                  <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                                 ) : (
                                   <div className="flex items-center justify-center space-x-1.5">
                                     <button
@@ -3647,7 +3747,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-semibold shadow-sm transition"
                                     >
-                                      Edit
+                                      {tr('Edit', 'Edit', '編集')}
                                     </button>
                                     {canDelete && (
                                       confirmDeleteKey === `err_table_${p.SPK || i}` ? (
@@ -3660,13 +3760,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                             }}
                                             className="px-2 py-1 bg-rose-600 text-white rounded text-[10px] font-bold"
                                           >
-                                            Ya
+                                            {tr('Ya', 'Yes', 'はい')}
                                           </button>
                                           <button
                                             onClick={() => setConfirmDeleteKey(null)}
                                             className="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-semibold"
                                           >
-                                            Batal
+                                            {tr('Batal', 'Cancel', 'キャンセル')}
                                           </button>
                                         </div>
                                       ) : (
@@ -3674,7 +3774,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                           onClick={() => setConfirmDeleteKey(`err_table_${p.SPK || i}`)}
                                           className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold shadow-sm transition"
                                         >
-                                          Hapus
+                                          {tr('Hapus', 'Delete', '削除')}
                                         </button>
                                       )
                                     )}
@@ -3703,27 +3803,27 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
                 {/* Sub-bar keterangan dari format foto */}
                 <div className="border-t-2 border-b-2 border-black bg-slate-50 py-1.5 px-3 text-center text-xs font-semibold text-slate-700 italic">
-                  (Total semua Drawing Setiap Bulan/total drawing yang turun ke produksi)
+                  {tr('(Total semua Drawing Setiap Bulan/total drawing yang turun ke produksi)', '(Total Drawings per Month / total drawings released to production)', '(月間総図面数 / 製造出図数)')}
                 </div>
 
                 {/* Formula Footer Design Error Rate */}
                 <div className="bg-white p-3 space-y-3 text-xs text-black">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex items-center space-x-2 font-serif text-[13px]">
-                      <span className="font-bold">Formula</span>
+                      <span className="font-bold">{tr('Formula', 'Formula', '計算式')}</span>
                       <span className="font-bold">=</span>
                       <div className="inline-flex flex-col items-center text-center">
-                        <span className="border-b border-black px-2 pb-0.5 font-medium">Total kasus drawing error/revisi yang di temukan di produksi</span>
-                        <span className="pt-0.5 font-medium">total Drawing yang turun ke produksi</span>
+                        <span className="border-b border-black px-2 pb-0.5 font-medium">{tr('Total kasus drawing error/revisi yang di temukan di produksi', 'Total drawing errors/revisions found in production', '製造工程で発見された図面エラー・修正件数')}</span>
+                        <span className="pt-0.5 font-medium">{tr('total Drawing yang turun ke produksi', 'Total drawings released to production', '製造へ出図された総図面数')}</span>
                       </div>
                       <span className="font-bold">x100%</span>
                     </div>
                     <div className="font-bold text-sm bg-slate-50 px-3 py-1.5 rounded border border-black">
-                      Target = ≤ 2%
+                      {tr('Target = ≤ 2%', 'Target = ≤ 2%', '目標 = ≤ 2%')}
                     </div>
                   </div>
                   <div className="p-2.5 bg-[#dc2626] bg-red-600 text-white font-bold text-center text-sm border border-black tracking-wide">
-                    Design Error Rate = {calculatedCategoryScore}%
+                    {tr('Design Error Rate', 'Design Error Rate', '設計エラー率')} = {calculatedCategoryScore}%
                   </div>
                 </div>
               </div>
@@ -3739,21 +3839,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                 <DollarSign className="w-5 h-5 text-amber-500 shrink-0" />
-                <span>Dashboard Review Cost Engineering</span>
+                <span>{tr('Dashboard Review Cost Engineering', 'Engineering Cost Review Dashboard', 'エンジニアリングコスト評価ダッシュボード')}</span>
               </h3>
               <p className="text-xs text-slate-500">
-                Kelola anggaran vs rincian pengeluaran per project (Sumber data Efisiensi Biaya Desain)
+                {tr('Kelola anggaran vs rincian pengeluaran per project (Sumber data Efisiensi Biaya Desain)', 'Manage budget vs itemized expenses per project (Design Cost Efficiency source)', '案件ごとの予算と支出明細を管理（設計コスト効率のデータ元）')}
               </p>
             </div>
             <div className="flex items-center justify-between sm:justify-start space-x-2 w-full md:w-auto">
-              <label className="text-xs font-semibold text-slate-600 shrink-0">Pilih Bulan:</label>
+              <label className="text-xs font-semibold text-slate-600 shrink-0">{tr('Pilih Bulan:', 'Select Month:', '月を選択:')}</label>
               <select
                 value={costMonth}
                 onChange={(e) => setCostMonth(e.target.value)}
                 className="flex-1 sm:flex-none text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 min-h-[42px] sm:min-h-0 font-semibold text-amber-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
               >
                 {MONTH_NAMES.map((m) => (
-                  <option key={m} value={MONTH_FULL_NAMES[m]}>{MONTH_FULL_NAMES[m]}</option>
+                  <option key={m} value={MONTH_FULL_NAMES[m]}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                 ))}
               </select>
             </div>
@@ -3762,14 +3862,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
           <div className="border-2 border-black rounded-xl overflow-hidden bg-white shadow-sm">
             {/* Title Bar matching Review_Cost_Engineering.png */}
             <div className="bg-[#facc15] bg-amber-400 text-black py-2.5 px-4 text-center font-bold text-sm tracking-wide border-b border-black">
-              Dashboard Review Cost Engineering
+              {tr('Dashboard Review Cost Engineering', 'Engineering Cost Review Dashboard', 'エンジニアリングコスト評価ダッシュボード')}
             </div>
 
             {/* Mobile Cards for Review Cost */}
             <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
               {costProjects.length === 0 ? (
                 <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                  Tidak ada data proyek di bulan {costMonth}.
+                  {tr(`Tidak ada data proyek di bulan ${formatMonth(costMonth)}.`, `No project data in ${formatMonth(costMonth)}.`, `${formatMonth(costMonth)}の案件データはありません。`)}
                 </div>
               ) : (
                 costProjects.map((p, pIdx) => {
@@ -3790,7 +3890,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between text-xs bg-amber-50/50 px-2.5 py-2 rounded-lg border border-amber-200/70">
-                        <span className="text-slate-600 font-semibold">Anggaran Design</span>
+                        <span className="text-slate-600 font-semibold">{tr('Anggaran Design', 'Design Budget', '設計予算')}</span>
                         <span className="font-mono font-bold text-slate-900">
                           Rp {anggaran > 0 ? anggaran.toLocaleString('id-ID') : '0'}
                         </span>
@@ -3798,10 +3898,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
                       <div className="space-y-1">
                         <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                          Rincian Pengeluaran ({pengeluaran.length})
+                          {tr(`Rincian Pengeluaran (${pengeluaran.length})`, `Expense Breakdown (${pengeluaran.length})`, `支出明細 (${pengeluaran.length})`)}
                         </span>
                         {pengeluaran.length === 0 ? (
-                          <p className="text-[11px] text-slate-400 italic">Belum ada rincian pengeluaran</p>
+                          <p className="text-[11px] text-slate-400 italic">{tr('Belum ada rincian pengeluaran', 'No expense breakdown yet', '支出明細はまだありません')}</p>
                         ) : (
                           <div className="space-y-1">
                             {pengeluaran.map((exp) => (
@@ -3843,7 +3943,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             }}
                             className="min-h-[42px] bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold"
                           >
-                            + Tambah Biaya
+                            {tr('+ Tambah Biaya', '+ Add Expense', '+ 費用追加')}
                           </button>
                           <button
                             onClick={() => {
@@ -3855,7 +3955,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             }}
                             className="min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold"
                           >
-                            Edit Anggaran
+                            {tr('Edit Anggaran', 'Edit Budget', '予算編集')}
                           </button>
                         </div>
                       )}
@@ -3869,20 +3969,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <table className="w-full text-left border-collapse text-xs bg-white">
                 <thead>
                   <tr className="bg-[#dcfce7] text-black text-center font-bold border-b border-black">
-                    <th className="p-2 border border-black w-12">No</th>
-                    <th className="p-2 border border-black min-w-[180px]">Customer</th>
-                    <th className="p-2 border border-black min-w-[200px]">Nama Project</th>
-                    <th className="p-2 border border-black min-w-[200px]">Anggaran Design</th>
-                    <th className="p-2 border border-black min-w-[300px]">Pengeluaran Design</th>
-                    <th className="p-2 border border-black min-w-[180px]">Total</th>
-                    <th className="p-2 border border-black w-36">Aksi</th>
+                    <th className="p-2 border border-black w-12">{tr('No', 'No', 'No')}</th>
+                    <th className="p-2 border border-black min-w-[180px]">{tr('Customer', 'Customer', '顧客')}</th>
+                    <th className="p-2 border border-black min-w-[200px]">{tr('Nama Project', 'Project Name', '案件名')}</th>
+                    <th className="p-2 border border-black min-w-[200px]">{tr('Anggaran Design', 'Design Budget', '設計予算')}</th>
+                    <th className="p-2 border border-black min-w-[300px]">{tr('Pengeluaran Design', 'Design Expense', '設計支出')}</th>
+                    <th className="p-2 border border-black min-w-[180px]">{tr('Total', 'Total', '合計')}</th>
+                    <th className="p-2 border border-black w-36">{tr('Aksi', 'Action', '操作')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-black text-black">
                   {costProjects.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-4 text-center italic text-slate-500 border border-black">
-                        Tidak ada data proyek di bulan {costMonth}.
+                        {tr(`Tidak ada data proyek di bulan ${formatMonth(costMonth)}.`, `No project data in ${formatMonth(costMonth)}.`, `${formatMonth(costMonth)}の案件データはありません。`)}
                       </td>
                     </tr>
                   ) : (
@@ -3906,7 +4006,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               </div>
                             </td>
                             <td className="p-2 border border-black text-slate-400 italic text-[11px]">
-                              Belum ada rincian pengeluaran
+                              {tr('Belum ada rincian pengeluaran', 'No expense breakdown yet', '支出明細はまだありません')}
                             </td>
                             <td className="p-2 border border-black">
                               <div className="border-2 border-black p-1 text-right font-mono font-bold bg-yellow-50/60">
@@ -3915,7 +4015,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isReadOnly ? (
-                                <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                               ) : (
                                 <div className="flex items-center justify-center space-x-1">
                                   <button
@@ -3927,7 +4027,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     }}
                                     className="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-semibold transition"
                                   >
-                                    + Tambah Biaya
+                                    {tr('+ Tambah Biaya', '+ Add Expense', '+ 費用追加')}
                                   </button>
                                 </div>
                               )}
@@ -3980,7 +4080,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                         onUpdateReviewCost(updated);
                                       }}
                                       className="text-rose-500 hover:text-rose-700 ml-1"
-                                      title="Hapus rincian ini"
+                                      title={tr('Hapus rincian ini', 'Delete this item', 'この明細を削除')}
                                     >
                                       ×
                                     </button>
@@ -4001,7 +4101,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             {isFirst && (
                               <td className="p-2 border border-black text-center align-middle" rowSpan={rowCount}>
                                 {isReadOnly ? (
-                                  <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                  <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                                 ) : (
                                   <div className="flex flex-col items-center justify-center space-y-1">
                                     <button
@@ -4013,7 +4113,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-semibold w-full transition"
                                     >
-                                      + Tambah Biaya
+                                      {tr('+ Tambah Biaya', '+ Add Expense', '+ 費用追加')}
                                     </button>
                                     <button
                                       onClick={() => {
@@ -4025,7 +4125,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2 py-0.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-[10px] font-semibold w-full transition"
                                     >
-                                      Edit Anggaran
+                                      {tr('Edit Anggaran', 'Edit Budget', '予算編集')}
                                     </button>
                                   </div>
                                 )}
@@ -4063,21 +4163,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                 <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-                <span>Dashboard Review Drawing & Design Error</span>
+                <span>{tr('Dashboard Review Drawing & Design Error', 'Drawing & Design Error Review Dashboard', '図面・設計エラー評価ダッシュボード')}</span>
               </h3>
               <p className="text-xs text-slate-500">
-                Pencatatan rincian kesalahan drawing yang ditemukan saat trial atau produksi manufaktur
+                {tr('Pencatatan rincian kesalahan drawing yang ditemukan saat trial atau produksi manufaktur', 'Logging drawing error details found during trial or manufacturing production', '試作・製造工程で発見された図面エラー明細の記録')}
               </p>
             </div>
             <div className="flex items-center justify-between sm:justify-start space-x-2 w-full md:w-auto">
-              <label className="text-xs font-semibold text-slate-600 shrink-0">Pilih Bulan:</label>
+              <label className="text-xs font-semibold text-slate-600 shrink-0">{tr('Pilih Bulan:', 'Select Month:', '月を選択:')}</label>
               <select
                 value={errorMonth}
                 onChange={(e) => setErrorMonth(e.target.value)}
                 className="flex-1 sm:flex-none text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 min-h-[42px] sm:min-h-0 font-semibold text-rose-700 focus:ring-2 focus:ring-rose-500 focus:outline-none"
               >
                 {MONTH_NAMES.map((m) => (
-                  <option key={m} value={MONTH_FULL_NAMES[m]}>{MONTH_FULL_NAMES[m]}</option>
+                  <option key={m} value={MONTH_FULL_NAMES[m]}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                 ))}
               </select>
             </div>
@@ -4086,14 +4186,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
           <div className="border-2 border-black rounded-xl overflow-hidden bg-white shadow-sm">
             {/* Title Bar matching Review_Drawing___Design_Error.png */}
             <div className="bg-[#dc2626] bg-red-600 text-white py-2.5 px-4 text-center font-bold text-sm tracking-wide border-b border-black">
-              Review Drawing/Design Error
+              {tr('Review Drawing/Design Error', 'Drawing/Design Error Review', '図面・設計エラー評価')}
             </div>
 
             {/* Mobile Cards for Review Error */}
             <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50">
               {errorProjects.length === 0 ? (
                 <div className="p-4 text-center italic text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
-                  Tidak ada data proyek di bulan {errorMonth}.
+                  {tr(`Tidak ada data proyek di bulan ${formatMonth(errorMonth)}.`, `No project data in ${formatMonth(errorMonth)}.`, `${formatMonth(errorMonth)}の案件データはありません。`)}
                 </div>
               ) : (
                 <>
@@ -4110,19 +4210,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
                           </div>
                           <div className="flex items-center space-x-1.5 shrink-0">
                             <span className="px-2 py-0.5 rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-700">
-                              Qty: {p['Qty Drawing'] || 0}
+                              {tr('Qty:', 'Qty:', '枚数:')} {p['Qty Drawing'] || 0}
                             </span>
                             <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
                               errors.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
                             }`}>
-                              {errors.length} Err
+                              {errors.length} {tr('Err', 'Err', '件')}
                             </span>
                           </div>
                         </div>
 
                         {errors.length === 0 ? (
                           <p className="text-[11px] text-emerald-700 font-semibold italic bg-emerald-50/60 px-2.5 py-1.5 rounded-lg border border-emerald-200">
-                            ✓ Zero Error (Tidak Ada Revisi)
+                            {tr('✓ Zero Error (Tidak Ada Revisi)', '✓ Zero Error (No Revision)', '✓ エラーゼロ（修正なし）')}
                           </p>
                         ) : (
                           <div className="space-y-1.5">
@@ -4163,7 +4263,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               }}
                               className="flex-1 min-h-[42px] bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
                             >
-                              + Tambah Error
+                              {tr('+ Tambah Error', '+ Add Error', '+ エラー追加')}
                             </button>
                             {canDelete && errors.length > 0 && (
                               confirmDeleteKey === delKey ? (
@@ -4176,13 +4276,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     }}
                                     className="min-h-[42px] px-3 bg-rose-600 text-white rounded-xl text-xs font-bold"
                                   >
-                                    Ya
+                                    {tr('Ya', 'Yes', 'はい')}
                                   </button>
                                   <button
                                     onClick={() => setConfirmDeleteKey(null)}
                                     className="min-h-[42px] px-3 bg-slate-200 text-slate-700 rounded-xl text-xs font-bold"
                                   >
-                                    Batal
+                                    {tr('Batal', 'Cancel', 'キャンセル')}
                                   </button>
                                 </div>
                               ) : (
@@ -4190,7 +4290,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                   onClick={() => setConfirmDeleteKey(delKey)}
                                   className="min-h-[42px] px-3 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold"
                                 >
-                                  Hapus Semua
+                                  {tr('Hapus Semua', 'Delete All', 'すべて削除')}
                                 </button>
                               )
                             )}
@@ -4203,13 +4303,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   {/* Mobile Summary Bar */}
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div className="bg-red-600 text-white p-2.5 rounded-xl text-center">
-                      <span className="block text-[10px] font-semibold opacity-90">Total Qty Drawing</span>
+                      <span className="block text-[10px] font-semibold opacity-90">{tr('Total Qty Drawing', 'Total Drawing Qty', '総図面枚数')}</span>
                       <span className="font-mono font-extrabold text-sm">
                         {errorProjects.reduce((s, p) => s + Number(p['Qty Drawing'] || 0), 0)}
                       </span>
                     </div>
                     <div className="bg-red-600 text-white p-2.5 rounded-xl text-center">
-                      <span className="block text-[10px] font-semibold opacity-90">Total Revisi Bulan Ini</span>
+                      <span className="block text-[10px] font-semibold opacity-90">{tr('Total Revisi Bulan Ini', 'Monthly Total Revisions', '今月の総修正件数')}</span>
                       <span className="font-mono font-extrabold text-sm">
                         {errorProjects.reduce((s, p) => {
                           const entry = reviewErrorList.find((e) => e.customer === p.Customer && e.projectName === p['Nama Project'] && e.month === errorMonth);
@@ -4227,30 +4327,30 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <thead>
                   {/* Tier 1 Header */}
                   <tr className="bg-[#fed7aa] text-black text-center font-bold">
-                    <th className="p-2 border border-black w-12" rowSpan={3}>No</th>
-                    <th className="p-2 border border-black min-w-[170px]" rowSpan={3}>Customer</th>
-                    <th className="p-2 border border-black min-w-[190px]" rowSpan={3}>Nama Project</th>
-                    <th className="p-2 border border-black w-24" rowSpan={3}>Qty Drawing</th>
-                    <th className="p-2 border border-black bg-[#bae6fd]" colSpan={4}>Review Design</th>
-                    <th className="p-2 border border-black w-36" rowSpan={3}>Aksi</th>
+                    <th className="p-2 border border-black w-12" rowSpan={3}>{tr('No', 'No', 'No')}</th>
+                    <th className="p-2 border border-black min-w-[170px]" rowSpan={3}>{tr('Customer', 'Customer', '顧客')}</th>
+                    <th className="p-2 border border-black min-w-[190px]" rowSpan={3}>{tr('Nama Project', 'Project Name', '案件名')}</th>
+                    <th className="p-2 border border-black w-24" rowSpan={3}>{tr('Qty Drawing', 'Drawing Qty', '図面枚数')}</th>
+                    <th className="p-2 border border-black bg-[#bae6fd]" colSpan={4}>{tr('Review Design', 'Design Review', '設計レビュー')}</th>
+                    <th className="p-2 border border-black w-36" rowSpan={3}>{tr('Aksi', 'Action', '操作')}</th>
                   </tr>
                   {/* Tier 2 Header */}
                   <tr className="bg-[#e0f2fe] text-black text-center font-bold">
-                    <th className="p-2 border border-black" colSpan={4}>Revisi Drawing/Design</th>
+                    <th className="p-2 border border-black" colSpan={4}>{tr('Revisi Drawing/Design', 'Drawing/Design Revisions', '図面・設計修正')}</th>
                   </tr>
                   {/* Tier 3 Header */}
                   <tr className="bg-[#dcfce7] text-black text-center font-bold">
                     <th className="p-1.5 border border-black w-12">NO</th>
-                    <th className="p-1.5 border border-black min-w-[150px]">Part Name</th>
-                    <th className="p-1.5 border border-black min-w-[220px]">Feedback Drawing/Design</th>
-                    <th className="p-1.5 border border-black min-w-[160px]">Total</th>
+                    <th className="p-1.5 border border-black min-w-[150px]">{tr('Part Name', 'Part Name', '部品名')}</th>
+                    <th className="p-1.5 border border-black min-w-[220px]">{tr('Feedback Drawing/Design', 'Drawing/Design Feedback', '図面・設計フィードバック')}</th>
+                    <th className="p-1.5 border border-black min-w-[160px]">{tr('Total', 'Total', '合計')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-black text-black">
                   {errorProjects.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="p-4 text-center italic text-slate-500 border border-black">
-                        Tidak ada data proyek di bulan {errorMonth}.
+                        {tr(`Tidak ada data proyek di bulan ${formatMonth(errorMonth)}.`, `No project data in ${formatMonth(errorMonth)}.`, `${formatMonth(errorMonth)}の案件データはありません。`)}
                       </td>
                     </tr>
                   ) : (
@@ -4269,7 +4369,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             <td className="p-2 border border-black text-center text-slate-400">-</td>
                             <td className="p-2 border border-black text-slate-400 italic text-[11px]">-</td>
                             <td className="p-2 border border-black text-emerald-700 italic font-semibold text-[11px]">
-                              Zero Error (Tidak Ada Revisi)
+                              {tr('Zero Error (Tidak Ada Revisi)', 'Zero Error (No Revision)', 'エラーゼロ（修正なし）')}
                             </td>
                             <td className="p-2 border border-black">
                               <div className="border-2 border-black p-1 text-center font-mono font-bold bg-[#fef08a] text-black text-[11px]">
@@ -4278,7 +4378,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             </td>
                             <td className="p-2 border border-black text-center">
                               {isReadOnly ? (
-                                <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                               ) : (
                                 <button
                                   onClick={() => {
@@ -4288,7 +4388,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                   }}
                                   className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[10px] font-semibold transition"
                                 >
-                                  + Tambah Error
+                                  {tr('+ Tambah Error', '+ Add Error', '+ エラー追加')}
                                 </button>
                               )}
                             </td>
@@ -4337,7 +4437,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       onUpdateReviewError(updated);
                                     }}
                                     className="text-rose-500 hover:text-rose-700 ml-2"
-                                    title="Hapus error ini"
+                                    title={tr('Hapus error ini', 'Delete this error', 'このエラーを削除')}
                                   >
                                     ×
                                   </button>
@@ -4350,7 +4450,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               {isLast ? (
                                 <div className="border-2 border-black p-1 text-center font-mono font-bold bg-[#fef08a] text-black text-[11px] leading-tight">
                                   <span>{errors.length}</span>
-                                  <span className="block text-[9px] font-normal text-slate-700">(total drawing yang direvisi per kastamer)</span>
+                                  <span className="block text-[9px] font-normal text-slate-700">{tr('(total drawing yang direvisi per kastamer)', '(total revised drawings per customer)', '(顧客別の総修正図面数)')}</span>
                                 </div>
                               ) : null}
                             </td>
@@ -4358,7 +4458,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             {isFirst && (
                               <td className="p-2 border border-black text-center align-middle" rowSpan={rowCount}>
                                 {isReadOnly ? (
-                                  <span className="text-[11px] text-slate-400 font-semibold">Read-Only</span>
+                                  <span className="text-[11px] text-slate-400 font-semibold">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                                 ) : (
                                   <div className="flex flex-col items-center justify-center space-y-1">
                                     <button
@@ -4369,7 +4469,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                       }}
                                       className="px-2 py-0.5 bg-rose-600 hover:bg-rose-500 text-white rounded text-[10px] font-semibold w-full transition"
                                     >
-                                      + Tambah Error
+                                      {tr('+ Tambah Error', '+ Add Error', '+ エラー追加')}
                                     </button>
                                     {canDelete && (
                                       confirmDeleteKey === `rerr_tbl_${p.SPK || pIdx}` ? (
@@ -4382,13 +4482,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                             }}
                                             className="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold"
                                           >
-                                            Ya
+                                            {tr('Ya', 'Yes', 'はい')}
                                           </button>
                                           <button
                                             onClick={() => setConfirmDeleteKey(null)}
                                             className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-semibold"
                                           >
-                                            Batal
+                                            {tr('Batal', 'Cancel', 'キャンセル')}
                                           </button>
                                         </div>
                                       ) : (
@@ -4396,7 +4496,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                           onClick={() => setConfirmDeleteKey(`rerr_tbl_${p.SPK || pIdx}`)}
                                           className="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[10px] font-semibold w-full transition"
                                         >
-                                          Hapus Semua
+                                          {tr('Hapus Semua', 'Delete All', 'すべて削除')}
                                         </button>
                                       )
                                     )}
@@ -4428,7 +4528,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   {/* Bottom Summary Row from Screenshot */}
                   <tr className="bg-slate-50 font-bold border-t-2 border-black">
                     <td colSpan={3} className="p-2 border border-black text-center uppercase tracking-wider text-xs">
-                      Total
+                      {tr('Total', 'Total', '合計')}
                     </td>
                     <td className="p-1 border border-black text-center">
                       <div className="bg-[#dc2626] bg-red-600 text-white font-bold py-1 px-2 font-mono text-center">
@@ -4436,7 +4536,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       </div>
                     </td>
                     <td colSpan={3} className="p-2 border border-black text-right text-xs">
-                      Total Seluruh Drawing Revisi Bulan Ini:
+                      {tr('Total Seluruh Drawing Revisi Bulan Ini:', 'Total Revised Drawings This Month:', '今月の総修正図面数:')}
                     </td>
                     <td className="p-1 border border-black text-center">
                       <div className="bg-[#dc2626] bg-red-600 text-white font-bold py-1 px-2 font-mono text-center">
@@ -4459,15 +4559,15 @@ export const KPIView: React.FC<KPIViewProps> = ({
       {activeTab === 'quarterly' && (
         <div className="bg-white p-3.5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 sm:space-y-6">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-800">Analisis Kuartalan (Q1 – Q4) KPI {activeYear}</h3>
-            <p className="text-xs text-slate-500">Evaluasi pencapaian performa departemen engineering per kuartal</p>
+            <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr(`Analisis Kuartalan (Q1 – Q4) KPI ${activeYear}`, `Quarterly KPI Analysis (Q1 – Q4) ${activeYear}`, `四半期KPI分析 (Q1〜Q4) ${activeYear}年`)}</h3>
+            <p className="text-xs text-slate-500">{tr('Evaluasi pencapaian performa departemen engineering per kuartal', 'Quarterly engineering department performance evaluation', 'エンジニアリング部の四半期別パフォーマンス評価')}</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             <div className="bg-slate-50 p-3.5 sm:p-5 rounded-2xl border border-slate-200 flex flex-col">
               <h4 className="text-xs font-bold text-slate-700 mb-3 sm:mb-4 flex items-center space-x-1.5">
                 <BarChart3 className="w-4 h-4 text-emerald-600" />
-                <span>Grafik Komparasi Kuartalan Q1 - Q4</span>
+                <span>{tr('Grafik Komparasi Kuartalan Q1 - Q4', 'Q1 - Q4 Quarterly Comparison Chart', 'Q1〜Q4 四半期比較グラフ')}</span>
               </h4>
               <div className="relative flex-grow w-full h-56 sm:h-72">
                 <canvas ref={quarterlyChartRef} />
@@ -4477,41 +4577,41 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div className="bg-emerald-50/60 p-3.5 sm:p-5 rounded-2xl border border-emerald-200 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Kuartal 1 (Jan - Mar)</span>
+                  <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 uppercase tracking-wider">{tr('Kuartal 1 (Jan - Mar)', 'Quarter 1 (Jan - Mar)', '第1四半期 (1〜3月)')}</span>
                   <h4 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 sm:mt-2">94%</h4>
                 </div>
                 <span className="text-[11px] sm:text-xs text-emerald-700 font-semibold bg-emerald-100 px-2.5 py-1 rounded-full w-max mt-3 sm:mt-4">
-                  Selesai Evaluasi
+                  {tr('Selesai Evaluasi', 'Evaluation Completed', '評価完了')}
                 </span>
               </div>
 
               <div className="bg-blue-50/60 p-3.5 sm:p-5 rounded-2xl border border-blue-200 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] sm:text-[11px] font-bold text-blue-800 uppercase tracking-wider">Kuartal 2 (Apr - Jun)</span>
+                  <span className="text-[10px] sm:text-[11px] font-bold text-blue-800 uppercase tracking-wider">{tr('Kuartal 2 (Apr - Jun)', 'Quarter 2 (Apr - Jun)', '第2四半期 (4〜6月)')}</span>
                   <h4 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 sm:mt-2">95%</h4>
                 </div>
                 <span className="text-[11px] sm:text-xs text-blue-700 font-semibold bg-blue-100 px-2.5 py-1 rounded-full w-max mt-3 sm:mt-4">
-                  Selesai Evaluasi
+                  {tr('Selesai Evaluasi', 'Evaluation Completed', '評価完了')}
                 </span>
               </div>
 
               <div className="bg-amber-50/60 p-3.5 sm:p-5 rounded-2xl border border-amber-200 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] sm:text-[11px] font-bold text-amber-800 uppercase tracking-wider">Kuartal 3 (Jul - Sep)</span>
+                  <span className="text-[10px] sm:text-[11px] font-bold text-amber-800 uppercase tracking-wider">{tr('Kuartal 3 (Jul - Sep)', 'Quarter 3 (Jul - Sep)', '第3四半期 (7〜9月)')}</span>
                   <h4 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 sm:mt-2">93%</h4>
                 </div>
                 <span className="text-[11px] sm:text-xs text-amber-700 font-semibold bg-amber-100 px-2.5 py-1 rounded-full w-max mt-3 sm:mt-4">
-                  Selesai Evaluasi
+                  {tr('Selesai Evaluasi', 'Evaluation Completed', '評価完了')}
                 </span>
               </div>
 
               <div className="bg-purple-50/60 p-3.5 sm:p-5 rounded-2xl border border-purple-200 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] sm:text-[11px] font-bold text-purple-800 uppercase tracking-wider">Kuartal 4 (Okt - Des)</span>
+                  <span className="text-[10px] sm:text-[11px] font-bold text-purple-800 uppercase tracking-wider">{tr('Kuartal 4 (Okt - Des)', 'Quarter 4 (Oct - Dec)', '第4四半期 (10〜12月)')}</span>
                   <h4 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 sm:mt-2">96%</h4>
                 </div>
                 <span className="text-[11px] sm:text-xs text-purple-700 font-semibold bg-purple-100 px-2.5 py-1 rounded-full w-max mt-3 sm:mt-4">
-                  Sedang Berjalan
+                  {tr('Sedang Berjalan', 'In Progress', '進行中')}
                 </span>
               </div>
             </div>
@@ -4526,20 +4626,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                 <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0" />
-                <span>Antrean Persetujuan Manager (KPI Engineering CDR)</span>
+                <span>{tr('Antrean Persetujuan Manager (KPI Engineering CDR)', 'Manager Approval Queue (KPI Engineering CDR)', 'マネージャー承認キュー（KPI CDR）')}</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Seluruh pengajuan input/perubahan data oleh Supervisor wajib disetujui oleh Manager sebelum masuk ke data resmi KPI.
+                {tr('Seluruh pengajuan input/perubahan data oleh Supervisor wajib disetujui oleh Manager sebelum masuk ke data resmi KPI.', 'All Supervisor data submissions/edits require Manager approval before applying to official KPI data.', 'スーパーバイザーによるすべての入力・変更申請は、マネージャー承認後に公式KPIへ反映されます。')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <span className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold">
-                Menunggu: {pendingCount}
+                {tr(`Menunggu: ${pendingCount}`, `Pending: ${pendingCount}`, `承認待ち: ${pendingCount}`)}
               </span>
               {isManager && reviewedApprovals.length > 0 && onClearReviewedApprovals && (
                 confirmClearApprovals ? (
                   <div className="flex items-center space-x-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-xl">
-                    <span className="text-[11px] font-semibold text-rose-800">Hapus riwayat?</span>
+                    <span className="text-[11px] font-semibold text-rose-800">{tr('Hapus riwayat?', 'Clear history?', '履歴を削除？')}</span>
                     <button
                       onClick={() => {
                         onClearReviewedApprovals();
@@ -4547,13 +4647,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       }}
                       className="min-h-[36px] sm:min-h-0 px-2.5 py-1 sm:py-0.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold"
                     >
-                      Ya
+                      {tr('Ya', 'Yes', 'はい')}
                     </button>
                     <button
                       onClick={() => setConfirmClearApprovals(false)}
                       className="min-h-[36px] sm:min-h-0 px-2.5 py-1 sm:py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[11px] font-semibold"
                     >
-                      Batal
+                      {tr('Batal', 'Cancel', 'キャンセル')}
                     </button>
                   </div>
                 ) : (
@@ -4561,7 +4661,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     onClick={() => setConfirmClearApprovals(true)}
                     className="min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
                   >
-                    Bersihkan Riwayat
+                    {tr('Bersihkan Riwayat', 'Clear History', '履歴を消去')}
                   </button>
                 )
               )}
@@ -4571,11 +4671,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
           {/* Pending Requests Section */}
           <div className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              Menunggu Persetujuan Manager ({pendingCount})
+              {tr(`Menunggu Persetujuan Manager (${pendingCount})`, `Awaiting Manager Approval (${pendingCount})`, `マネージャー承認待ち (${pendingCount})`)}
             </h4>
             {pendingApprovals.length === 0 ? (
               <div className="p-6 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs text-slate-500">
-                Tidak ada pengajuan perubahan yang sedang menunggu persetujuan.
+                {tr('Tidak ada pengajuan perubahan yang sedang menunggu persetujuan.', 'No pending change requests awaiting approval.', '承認待ちの変更申請はありません。')}
               </div>
             ) : (
               <div className="space-y-3">
@@ -4591,21 +4691,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
                         </span>
                         <span className="text-xs font-bold text-slate-900">{req.targetLabel}</span>
                         <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-semibold">
-                          Menunggu Persetujuan
+                          {tr('Menunggu Persetujuan', 'Awaiting Approval', '承認待ち')}
                         </span>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs pt-1">
                         <div className="p-2.5 bg-white rounded-lg border border-slate-200">
-                          <span className="text-[10px] font-semibold text-slate-400 block">Data Resmi Saat Ini:</span>
+                          <span className="text-[10px] font-semibold text-slate-400 block">{tr('Data Resmi Saat Ini:', 'Current Official Data:', '現在の公式データ:')}</span>
                           <span className="text-slate-700 font-medium">{req.summaryOld}</span>
                         </div>
                         <div className="p-2.5 bg-emerald-50/60 rounded-lg border border-emerald-200">
-                          <span className="text-[10px] font-semibold text-emerald-700 block">Usulan Data Baru (Supervisor):</span>
+                          <span className="text-[10px] font-semibold text-emerald-700 block">{tr('Usulan Data Baru (Supervisor):', 'Proposed Data (Supervisor):', '新しい申請データ（スーパーバイザー）:')}</span>
                           <span className="text-emerald-950 font-bold">{req.summaryNew}</span>
                         </div>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        Diajukan oleh <strong className="text-slate-700">{req.requestedBy}</strong> • {req.requestedAt}
+                        {tr('Diajukan oleh', 'Submitted by', '申請者:')} <strong className="text-slate-700">{req.requestedBy}</strong> • {req.requestedAt}
                       </p>
                     </div>
 
@@ -4617,7 +4717,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               type="text"
                               value={rejectReasonInput}
                               onChange={(e) => setRejectReasonInput(e.target.value)}
-                              placeholder="Alasan penolakan (opsional)..."
+                              placeholder={tr('Alasan penolakan (opsional)...', 'Rejection reason (optional)...', '却下理由（任意）...')}
                               className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-base sm:text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500 w-full sm:w-48"
                               autoFocus
                             />
@@ -4625,14 +4725,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               <button
                                 onClick={() => {
                                   if (onRejectRequest) {
-                                    onRejectRequest(req.id, rejectReasonInput.trim() || 'Perlu revisi data');
+                                    onRejectRequest(req.id, rejectReasonInput.trim() || tr('Perlu revisi data', 'Needs data revision', 'データ修正が必要'));
                                   }
                                   setRejectingRequestId(null);
                                   setRejectReasonInput('');
                                 }}
                                 className="flex-1 sm:flex-none min-h-[42px] sm:min-h-0 px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold"
                               >
-                                Konfirmasi Tolak
+                                {tr('Konfirmasi Tolak', 'Confirm Reject', '却下を確定')}
                               </button>
                               <button
                                 onClick={() => {
@@ -4641,7 +4741,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 }}
                                 className="min-h-[42px] sm:min-h-0 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold"
                               >
-                                Batal
+                                {tr('Batal', 'Cancel', 'キャンセル')}
                               </button>
                             </div>
                           </div>
@@ -4652,7 +4752,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5"
                             >
                               <Check className="w-4 h-4" />
-                              <span>Setujui & Terapkan</span>
+                              <span>{tr('Setujui & Terapkan', 'Approve & Apply', '承認して適用')}</span>
                             </button>
                             <button
                               onClick={() => {
@@ -4662,13 +4762,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
                               className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5"
                             >
                               <XCircle className="w-4 h-4" />
-                              <span>Tolak</span>
+                              <span>{tr('Tolak', 'Reject', '却下')}</span>
                             </button>
                           </>
                         )
                       ) : (
                         <span className="px-3 py-2 bg-amber-100 text-amber-800 rounded-xl text-[11px] font-semibold border border-amber-300 text-center">
-                          Menunggu Tinjauan Manager
+                          {tr('Menunggu Tinjauan Manager', 'Awaiting Manager Review', 'マネージャー確認待ち')}
                         </span>
                       )}
                     </div>
@@ -4682,7 +4782,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
           {reviewedApprovals.length > 0 && (
             <div className="space-y-3 pt-4 border-t border-slate-100">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Riwayat Persetujuan ({reviewedApprovals.length})
+                {tr(`Riwayat Persetujuan (${reviewedApprovals.length})`, `Approval History (${reviewedApprovals.length})`, `承認履歴 (${reviewedApprovals.length})`)}
               </h4>
 
               {/* Mobile History Cards */}
@@ -4701,19 +4801,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
                             : 'bg-rose-100 text-rose-800'
                         }`}
                       >
-                        {req.status === 'approved' ? 'Disetujui' : 'Ditolak'}
+                        {req.status === 'approved' ? tr('Disetujui', 'Approved', '承認済') : tr('Ditolak', 'Rejected', '却下')}
                       </span>
                     </div>
                     <p className="text-xs font-medium text-slate-800 bg-white p-2 rounded-lg border border-slate-200">
                       {req.summaryNew}
                     </p>
                     <div className="flex flex-wrap justify-between gap-1 text-[11px] text-slate-500 pt-0.5">
-                      <span>Pengaju: <strong className="text-slate-700">{req.requestedBy}</strong></span>
+                      <span>{tr('Pengaju:', 'Applicant:', '申請者:')} <strong className="text-slate-700">{req.requestedBy}</strong></span>
                       <span>{req.requestedAt}</span>
                     </div>
                     {req.reviewNote && (
                       <p className="text-[11px] text-slate-600 italic">
-                        Catatan: {req.reviewNote} {req.reviewedAt ? `• ${req.reviewedAt}` : ''}
+                        {tr('Catatan:', 'Note:', 'メモ:')} {req.reviewNote} {req.reviewedAt ? `• ${req.reviewedAt}` : ''}
                       </p>
                     )}
                   </div>
@@ -4724,11 +4824,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
-                      <th className="p-2.5">Kategori & Target</th>
-                      <th className="p-2.5">Perubahan Diajukan</th>
-                      <th className="p-2.5">Pengaju</th>
-                      <th className="p-2.5 text-center">Status</th>
-                      <th className="p-2.5">Catatan Manager</th>
+                      <th className="p-2.5">{tr('Kategori & Target', 'Category & Target', 'カテゴリ・対象')}</th>
+                      <th className="p-2.5">{tr('Perubahan Diajukan', 'Proposed Changes', '申請変更内容')}</th>
+                      <th className="p-2.5">{tr('Pengaju', 'Applicant', '申請者')}</th>
+                      <th className="p-2.5 text-center">{tr('Status', 'Status', '状態')}</th>
+                      <th className="p-2.5">{tr('Catatan Manager', 'Manager Note', 'マネージャー備考')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-slate-700">
@@ -4751,7 +4851,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 : 'bg-rose-100 text-rose-800'
                             }`}
                           >
-                            {req.status === 'approved' ? 'Disetujui' : 'Ditolak'}
+                            {req.status === 'approved' ? tr('Disetujui', 'Approved', '承認済') : tr('Ditolak', 'Rejected', '却下')}
                           </span>
                         </td>
                         <td className="p-2.5 text-[11px] text-slate-600">
@@ -4772,9 +4872,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
       {activeTab === 'audit' && (
         <div className="bg-white p-3.5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-800">Audit Trail & Log Perubahan KPI</h3>
+            <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr('Audit Trail & Log Perubahan KPI', 'KPI Audit Trail & Change Log', 'KPI監査証跡・変更ログ')}</h3>
             <p className="text-xs text-slate-500">
-              Riwayat pencatatan aktivitas pembaruan nilai aktual dan otentikasi role
+              {tr('Riwayat pencatatan aktivitas pembaruan nilai aktual dan otentikasi role', 'Log history of actual value updates and role authentication', '実績値更新とロール認証の履歴記録')}
             </p>
           </div>
 
@@ -4782,7 +4882,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
           <div className="md:hidden space-y-2.5">
             {auditLogs.length === 0 ? (
               <div className="p-6 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs italic text-slate-400">
-                Belum ada catatan audit log baru.
+                {tr('Belum ada catatan audit log baru.', 'No new audit log entries yet.', '新しい監査ログはまだありません。')}
               </div>
             ) : (
               auditLogs.map((log) => (
@@ -4793,9 +4893,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   </div>
                   <p className="text-xs text-slate-700">{log.activity}</p>
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 text-[11px]">
-                    <span className="font-semibold text-emerald-700">{log.month} {log.year}</span>
+                    <span className="font-semibold text-emerald-700">{formatMonth(log.month)} {log.year}</span>
                     <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      Nilai: {log.newValue}
+                      {tr('Nilai:', 'Value:', '値:')} {log.newValue}
                     </span>
                   </div>
                 </div>
@@ -4807,19 +4907,19 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-900 text-white uppercase text-[11px] tracking-wider">
-                  <th className="p-3 w-40">Waktu (WIB)</th>
-                  <th className="p-3 w-36">Pengguna & Role</th>
-                  <th className="p-3">Aktivitas / Detail Perubahan</th>
-                  <th className="p-3 w-24 text-center">Tahun</th>
-                  <th className="p-3 w-28 text-center">Bulan</th>
-                  <th className="p-3 w-32 text-center">Nilai Baru</th>
+                  <th className="p-3 w-40">{tr('Waktu (WIB)', 'Time (WIB)', '日時 (WIB)')}</th>
+                  <th className="p-3 w-36">{tr('Pengguna & Role', 'User & Role', 'ユーザー・役割')}</th>
+                  <th className="p-3">{tr('Aktivitas / Detail Perubahan', 'Activity / Change Detail', '操作内容・変更詳細')}</th>
+                  <th className="p-3 w-24 text-center">{tr('Tahun', 'Year', '年')}</th>
+                  <th className="p-3 w-28 text-center">{tr('Bulan', 'Month', '月')}</th>
+                  <th className="p-3 w-32 text-center">{tr('Nilai Baru', 'New Value', '新しい値')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-slate-700">
                 {auditLogs.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="p-4 text-center italic text-slate-400">
-                      Belum ada catatan audit log baru.
+                      {tr('Belum ada catatan audit log baru.', 'No new audit log entries yet.', '新しい監査ログはまだありません。')}
                     </td>
                   </tr>
                 ) : (
@@ -4829,7 +4929,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <td className="p-3 font-semibold text-slate-800">{log.user}</td>
                       <td className="p-3">{log.activity}</td>
                       <td className="p-3 text-center font-mono">{log.year}</td>
-                      <td className="p-3 text-center font-semibold text-emerald-700">{log.month}</td>
+                      <td className="p-3 text-center font-semibold text-emerald-700">{formatMonth(log.month)}</td>
                       <td className="p-3 text-center font-bold text-slate-900">{log.newValue}</td>
                     </tr>
                   ))
@@ -4847,10 +4947,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-800">
-                  Perbarui Nilai KPI: {editModalItem.objective}
+                  {tr('Perbarui Nilai KPI:', 'Update KPI Value:', 'KPI値を更新:')} {editModalItem.objective}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Tahun {activeYear} • Target: <strong className="text-emerald-700">{editModalItem.target}</strong>
+                  {tr(`Tahun ${activeYear}`, `Year ${activeYear}`, `${activeYear}年`)} • {tr('Target:', 'Target:', '目標:')} <strong className="text-emerald-700">{editModalItem.target}</strong>
                 </p>
               </div>
               <button
@@ -4864,7 +4964,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1 text-xs">
               <p className="font-bold text-slate-700 flex items-center space-x-1">
                 <Info className="w-3.5 h-3.5 text-blue-600" />
-                <span>Dasar Pengukuran:</span>
+                <span>{tr('Dasar Pengukuran:', 'Measurement Basis:', '計測基準:')}</span>
               </p>
               <p className="text-slate-600 whitespace-pre-line text-[11px]">
                 {editModalItem.measurementBasis}
@@ -4903,7 +5003,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               className="space-y-3"
             >
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Bulan</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">{tr('Pilih Bulan', 'Select Month', '月を選択')}</label>
                 <select
                   value={editModalMonth}
                   onChange={(e) => {
@@ -4914,14 +5014,14 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-base sm:text-xs text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold"
                 >
                   {MONTH_NAMES.map((m) => (
-                    <option key={m} value={m}>{MONTH_FULL_NAMES[m]}</option>
+                    <option key={m} value={m}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                   ))}
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nilai Aktual ({editModalItem.id === 7 ? 'Angka' : editModalItem.unit})
+                  {tr('Nilai Aktual', 'Actual Value', '実績値')} ({editModalItem.id === 7 ? tr('Angka', 'Points', '数値') : editModalItem.unit})
                 </label>
                 <input
                   type="number"
@@ -4929,18 +5029,18 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   value={editModalValue}
                   onChange={(e) => setEditModalValue(e.target.value)}
                   required
-                  placeholder="Masukkan angka capaian aktual..."
+                  placeholder={tr('Masukkan angka capaian aktual...', 'Enter actual achievement value...', '実績値を入力...')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-base sm:text-xs text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Catatan Manajerial</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">{tr('Keterangan / Catatan Manajerial', 'Remarks / Managerial Notes', '備考 / 管理メモ')}</label>
                 <input
                   type="text"
                   value={editModalKet}
                   onChange={(e) => setEditModalKet(e.target.value)}
-                  placeholder="Cth: Peningkatan efisiensi berkat standardisasi CAD..."
+                  placeholder={tr('Cth: Peningkatan efisiensi berkat standardisasi CAD...', 'e.g., Improved efficiency via CAD standardization...', '例: CAD標準化による効率化...')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-base sm:text-xs text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
               </div>
@@ -4951,7 +5051,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   onClick={() => setEditModalItem(null)}
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
                 >
-                  Batal
+                  {tr('Batal', 'Cancel', 'キャンセル')}
                 </button>
                 <button
                   type="submit"
@@ -4960,7 +5060,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   }`}
                 >
                   <Save className="w-4 h-4" />
-                  <span>{isSupervisor ? 'Ajukan Persetujuan Manager' : 'Simpan Perubahan'}</span>
+                  <span>{isSupervisor ? tr('Ajukan Persetujuan Manager', 'Submit for Manager Approval', 'マネージャー承認を申請') : tr('Simpan Perubahan', 'Save Changes', '変更を保存')}</span>
                 </button>
               </div>
             </form>
@@ -4975,7 +5075,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                 <Mail className="w-5 h-5 text-blue-600" />
-                <span>Kirim Laporan via Email (Gmail)</span>
+                <span>{tr('Kirim Laporan via Email (Gmail)', 'Send Report via Email (Gmail)', 'メールでレポート送信 (Gmail)')}</span>
               </h3>
               <button
                 onClick={() => setShowEmailModal(false)}
@@ -4987,7 +5087,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Penerima (To)</label>
+                <label className="block font-semibold text-slate-700 mb-1">{tr('Penerima (To)', 'Recipient (To)', '宛先 (To)')}</label>
                 <input
                   type="text"
                   value={emailTo}
@@ -4996,7 +5096,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Subjek</label>
+                <label className="block font-semibold text-slate-700 mb-1">{tr('Subjek', 'Subject', '件名')}</label>
                 <input
                   type="text"
                   value={emailSubject}
@@ -5005,7 +5105,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Isi Pesan</label>
+                <label className="block font-semibold text-slate-700 mb-1">{tr('Isi Pesan', 'Message Body', '本文')}</label>
                 <textarea
                   rows={3}
                   value={emailBody}
@@ -5020,17 +5120,17 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 onClick={() => setShowEmailModal(false)}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
               >
-                Batal
+                {tr('Batal', 'Cancel', 'キャンセル')}
               </button>
               <button
                 onClick={() => {
-                  setEmailSentMessage('Laporan KPI telah disiapkan untuk dikirim melalui Google Mail / MailApp API.');
+                  setEmailSentMessage(tr('Laporan KPI telah disiapkan untuk dikirim melalui Google Mail / MailApp API.', 'KPI report is prepared for sending via Google Mail / MailApp API.', 'KPIレポートをGoogle Mail / MailApp API送信用に準備しました。'));
                   setShowEmailModal(false);
                 }}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-md flex items-center justify-center space-x-1.5"
               >
                 <Mail className="w-4 h-4" />
-                <span>Kirim Laporan</span>
+                <span>{tr('Kirim Laporan', 'Send Report', 'レポート送信')}</span>
               </button>
             </div>
           </div>
@@ -5042,7 +5142,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
         <div className="fixed inset-0 bg-slate-950/80 z-[160] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm">
           <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-sm p-4 sm:p-6 border border-slate-200 space-y-4 max-h-[92dvh] overflow-y-auto pb-safe">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-              <h3 className="text-sm sm:text-base font-bold text-slate-800">Ekspor Laporan Resmi KPI</h3>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr('Ekspor Laporan Resmi KPI', 'Export Official KPI Report', '公式KPIレポート出力')}</h3>
               <button
                 onClick={() => setShowExportModal(false)}
                 className="text-slate-400 hover:text-slate-600 min-w-[40px] min-h-[40px] rounded-xl hover:bg-slate-100 flex items-center justify-center"
@@ -5059,8 +5159,8 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg mb-2 shadow">
                   <FileSpreadsheet className="w-5 h-5" />
                 </div>
-                <span className="font-bold text-emerald-900 text-xs">Format Excel</span>
-                <span className="text-[10px] text-emerald-700">.xlsx Spreadsheet</span>
+                <span className="font-bold text-emerald-900 text-xs">{tr('Format Excel', 'Excel Format', 'Excel形式')}</span>
+                <span className="text-[10px] text-emerald-700">{tr('.xlsx Spreadsheet', '.xlsx Spreadsheet', '.xlsx スプレッドシート')}</span>
               </button>
 
               <button
@@ -5070,8 +5170,8 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center text-lg mb-2 shadow">
                   <FileDown className="w-5 h-5" />
                 </div>
-                <span className="font-bold text-rose-900 text-xs">Format PDF</span>
-                <span className="text-[10px] text-rose-700">Matriks Resmi A4</span>
+                <span className="font-bold text-rose-900 text-xs">{tr('Format PDF', 'PDF Format', 'PDF形式')}</span>
+                <span className="text-[10px] text-rose-700">{tr('Matriks Resmi A4', 'Official Matrix A4', '公式マトリクス A4')}</span>
               </button>
             </div>
 
@@ -5080,7 +5180,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 onClick={() => setShowExportModal(false)}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 text-slate-600 rounded-xl text-xs font-semibold"
               >
-                Tutup
+                {tr('Tutup', 'Close', '閉じる')}
               </button>
             </div>
           </div>
@@ -5094,10 +5194,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                  Edit Feedback Design Quality
+                  {tr('Edit Feedback Design Quality', 'Edit Design Quality Feedback', '設計品質フィードバック編集')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {feedbackModalProject.Customer} • {feedbackModalProject['Nama Project']} ({designMonth})
+                  {feedbackModalProject.Customer} • {feedbackModalProject['Nama Project']} ({formatMonth(designMonth)})
                 </p>
               </div>
               <button
@@ -5111,32 +5211,37 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  FeedBack dr Team Produksi
+                  {tr('FeedBack dr Team Produksi', 'Production Team Feedback', '製造チームからのフィードバック')}
                 </label>
                 <textarea
                   rows={2}
                   value={modalFbProduksi}
                   onChange={(e) => setModalFbProduksi(e.target.value)}
-                  placeholder="Ketik feedback dari tim produksi jika ada revisi..."
+                  placeholder={tr('Ketik feedback dari tim produksi jika ada revisi...', 'Enter production team feedback if revision is needed...', '製造チームからのフィードバック（修正がある場合）を入力...')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-base sm:text-xs text-slate-800 focus:ring-2 focus:ring-yellow-500 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  FeedBack dr Team Kastamer
+                  {tr('FeedBack dr Team Kastamer', 'Customer Team Feedback', '顧客チームからのフィードバック')}
                 </label>
                 <textarea
                   rows={2}
                   value={modalFbKastamer}
                   onChange={(e) => setModalFbKastamer(e.target.value)}
-                  placeholder="Ketik feedback dari tim kastamer jika ada revisi..."
+                  placeholder={tr('Ketik feedback dari tim kastamer jika ada revisi...', 'Enter customer feedback if revision is needed...', '顧客からのフィードバック（修正がある場合）を入力...')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-base sm:text-xs text-slate-800 focus:ring-2 focus:ring-yellow-500 focus:outline-none"
                 />
               </div>
 
               <div className="p-3 bg-yellow-50 rounded-xl border border-yellow-200 text-[11px] text-amber-900">
-                💡 <strong>Catatan Formula:</strong> Jika kedua kolom feedback dikosongkan, proyek ini secara otomatis berstatus <strong>Approve ✓</strong> dan dihitung memenuhi target Design Quality (≥ 90%).
+                💡 <strong>{tr('Catatan Formula:', 'Formula Note:', '計算式メモ:')}</strong>{' '}
+                {tr(
+                  'Jika kedua kolom feedback dikosongkan, proyek ini secara otomatis berstatus Approve ✓ dan dihitung memenuhi target Design Quality (≥ 90%).',
+                  'If both feedback fields are left empty, this project is automatically marked Approved ✓ and counts toward the Design Quality target (≥ 90%).',
+                  '両方のフィードバック欄が空欄の場合、この案件は自動的に承認済 ✓ となり、設計品質目標（≥ 90%）達成としてカウントされます。'
+                )}
               </div>
             </div>
 
@@ -5145,7 +5250,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 onClick={() => setFeedbackModalProject(null)}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
               >
-                Batal
+                {tr('Batal', 'Cancel', 'キャンセル')}
               </button>
               <button
                 onClick={() => {
@@ -5212,7 +5317,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     : 'bg-yellow-500 hover:bg-yellow-400 text-slate-900'
                 }`}
               >
-                {isSupervisor ? 'Ajukan Feedback ke Manager' : 'Simpan Feedback'}
+                {isSupervisor ? tr('Ajukan Feedback ke Manager', 'Submit Feedback to Manager', 'マネージャーへ承認申請') : tr('Simpan Feedback', 'Save Feedback', 'フィードバック保存')}
               </button>
             </div>
           </div>
@@ -5226,7 +5331,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                  {dateModalMode === 'onTime' ? 'Edit On-Time Design' : 'Edit Distribusi Drawing'}
+                  {dateModalMode === 'onTime' ? tr('Edit On-Time Design', 'Edit On-Time Design', '納期遵守設計の編集') : tr('Edit Distribusi Drawing', 'Edit Drawing Distribution', '図面配布日の編集')}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {dateModalProject.Customer} • {dateModalProject['Nama Project']}
@@ -5243,7 +5348,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  Target Drawing/Design
+                  {tr('Target Drawing/Design', 'Drawing/Design Target', '設計・図面予定日')}
                 </label>
                 <input
                   type="date"
@@ -5256,7 +5361,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               {dateModalMode === 'onTime' && (
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Tanggal Penyelesaian
+                    {tr('Tanggal Penyelesaian', 'Completion Date', '完了日')}
                   </label>
                   <input
                     type="date"
@@ -5270,7 +5375,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
               {dateModalMode === 'distribusi' && (
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Tanggal Penyelesaian 2D (Kolom 2D)
+                    {tr('Tanggal Penyelesaian 2D (Kolom 2D)', '2D Completion Date (2D Column)', '2D完了日 (2D列)')}
                   </label>
                   <input
                     type="date"
@@ -5287,7 +5392,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 onClick={() => setDateModalProject(null)}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
               >
-                Batal
+                {tr('Batal', 'Cancel', 'キャンセル')}
               </button>
               <button
                 onClick={() => {
@@ -5354,7 +5459,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   isSupervisor ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-600 hover:bg-emerald-500'
                 }`}
               >
-                {isSupervisor ? 'Ajukan Perubahan ke Manager' : 'Simpan Perubahan'}
+                {isSupervisor ? tr('Ajukan Perubahan ke Manager', 'Submit Change to Manager', 'マネージャーへ変更申請') : tr('Simpan Perubahan', 'Save Changes', '変更を保存')}
               </button>
             </div>
           </div>
@@ -5369,10 +5474,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                   <DollarSign className="w-5 h-5 text-amber-500" />
-                  <span>Kelola Cost Engineering</span>
+                  <span>{tr('Kelola Cost Engineering', 'Manage Engineering Cost', 'エンジニアリングコスト管理')}</span>
                 </h3>
                 <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                  {costModalProject.Customer} • {costModalProject['Nama Project']} ({activeTab === 'reviewCost' ? costMonth : designMonth})
+                  {costModalProject.Customer} • {costModalProject['Nama Project']} ({formatMonth(activeTab === 'reviewCost' ? costMonth : designMonth)})
                 </p>
               </div>
               <button
@@ -5387,7 +5492,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
             <div className="space-y-3 text-xs">
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
                 <label className="block font-bold text-slate-800 mb-1">
-                  Anggaran Design (Rp):
+                  {tr('Anggaran Design (Rp):', 'Design Budget (Rp):', '設計予算 (Rp):')}
                 </label>
                 <div className="flex items-center space-x-2">
                   <span className="font-mono font-bold text-slate-600">Rp</span>
@@ -5395,7 +5500,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     type="number"
                     value={modalAnggaranInput}
                     onChange={(e) => setModalAnggaranInput(e.target.value)}
-                    placeholder="Contoh: 10000000"
+                    placeholder={tr('Contoh: 10000000', 'Example: 10000000', '例: 10000000')}
                     className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-base sm:text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                   />
                 </div>
@@ -5403,25 +5508,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
               {/* Form Tambah Rincian Biaya */}
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
-                <h4 className="font-bold text-slate-700">+ Tambah Rincian Pengeluaran</h4>
+                <h4 className="font-bold text-slate-700">{tr('+ Tambah Rincian Pengeluaran', '+ Add Expense Item', '+ 支出明細を追加')}</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Keterangan Biaya:</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">{tr('Keterangan Biaya:', 'Expense Description:', '費用内訳:')}</label>
                     <input
                       type="text"
                       value={modalExpenseDescInput}
                       onChange={(e) => setModalExpenseDescInput(e.target.value)}
-                      placeholder="Cth: kesite, lembur 2hari"
+                      placeholder={tr('Cth: kesite, lembur 2hari', 'e.g., site visit, 2 days OT', '例: 現場訪問、残業2日')}
                       className="w-full bg-white border border-slate-300 rounded-lg p-2 text-base sm:text-xs text-slate-900"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Nominal (Rp):</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">{tr('Nominal (Rp):', 'Amount (Rp):', '金額 (Rp):')}</label>
                     <input
                       type="number"
                       value={modalExpenseAmountInput}
                       onChange={(e) => setModalExpenseAmountInput(e.target.value)}
-                      placeholder="Cth: 500000"
+                      placeholder={tr('Cth: 500000', 'e.g., 500000', '例: 500000')}
                       className="w-full bg-white border border-slate-300 rounded-lg p-2 text-base sm:text-xs font-mono text-slate-900"
                     />
                   </div>
@@ -5456,7 +5561,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       });
                       setModalExpenseDescInput('');
                       setModalExpenseAmountInput('');
-                      setModalSubmitNotice(`Pengajuan rincian pengeluaran "${newExpense.desc}" telah dikirim ke antrean Persetujuan Manager.`);
+                      setModalSubmitNotice(tr(
+                        `Pengajuan rincian pengeluaran "${newExpense.desc}" telah dikirim ke antrean Persetujuan Manager.`,
+                        `Expense submission "${newExpense.desc}" has been sent to Manager Approval queue.`,
+                        `支出明細「${newExpense.desc}」の申請をマネージャー承認キューに送信しました。`
+                      ));
                       return;
                     }
 
@@ -5483,20 +5592,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   }}
                   className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-sm transition"
                 >
-                  {isSupervisor ? '+ Ajukan Rincian Pengeluaran' : '+ Tambah Rincian Pengeluaran'}
+                  {isSupervisor ? tr('+ Ajukan Rincian Pengeluaran', '+ Submit Expense Item', '+ 支出明細を申請') : tr('+ Tambah Rincian Pengeluaran', '+ Add Expense Item', '+ 支出明細を追加')}
                 </button>
               </div>
 
               {/* Daftar Pengeluaran Saat Ini */}
               <div>
-                <h4 className="font-bold text-slate-700 mb-1">Rincian Pengeluaran Tercatat:</h4>
+                <h4 className="font-bold text-slate-700 mb-1">{tr('Rincian Pengeluaran Tercatat:', 'Recorded Expense Breakdown:', '登録済み支出明細:')}</h4>
                 {(() => {
                   const m = activeTab === 'reviewCost' ? costMonth : designMonth;
                   const item = reviewCostList.find((c) => c.customer === costModalProject.Customer && c.projectName === costModalProject['Nama Project'] && c.month === m);
                   const expList = item?.pengeluaran || [];
 
                   if (expList.length === 0) {
-                    return <p className="text-slate-400 italic text-[11px]">Belum ada rincian pengeluaran untuk proyek ini.</p>;
+                    return <p className="text-slate-400 italic text-[11px]">{tr('Belum ada rincian pengeluaran untuk proyek ini.', 'No expense breakdown recorded for this project.', 'この案件の支出明細はまだありません。')}</p>;
                   }
 
                   return (
@@ -5518,7 +5627,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                   onUpdateReviewCost(updated);
                                 }}
                                 className="text-rose-500 hover:text-rose-700 font-bold min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg hover:bg-rose-50"
-                                title="Hapus rincian"
+                                title={tr('Hapus rincian', 'Delete item', '明細を削除')}
                               >
                                 ✕
                               </button>
@@ -5546,7 +5655,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 }}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
               >
-                Tutup
+                {tr('Tutup', 'Close', '閉じる')}
               </button>
               <button
                 onClick={() => {
@@ -5611,7 +5720,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     : 'bg-amber-500 hover:bg-amber-400 text-slate-900'
                 }`}
               >
-                {isSupervisor ? 'Ajukan Anggaran ke Manager' : 'Simpan Anggaran'}
+                {isSupervisor ? tr('Ajukan Anggaran ke Manager', 'Submit Budget to Manager', 'マネージャーへ予算申請') : tr('Simpan Anggaran', 'Save Budget', '予算を保存')}
               </button>
             </div>
           </div>
@@ -5626,10 +5735,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center space-x-2">
                   <AlertCircle className="w-5 h-5 text-rose-600" />
-                  <span>Kelola Drawing & Design Error</span>
+                  <span>{tr('Kelola Drawing & Design Error', 'Manage Drawing & Design Errors', '図面・設計エラー管理')}</span>
                 </h3>
                 <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                  {errorModalProject.Customer} • {errorModalProject['Nama Project']} ({activeTab === 'reviewError' ? errorMonth : designMonth})
+                  {errorModalProject.Customer} • {errorModalProject['Nama Project']} ({formatMonth(activeTab === 'reviewError' ? errorMonth : designMonth)})
                 </p>
               </div>
               <button
@@ -5643,24 +5752,24 @@ export const KPIView: React.FC<KPIViewProps> = ({
             {/* Form Tambah Kasus Error */}
             <div className="space-y-3 text-xs">
               <div className="p-3 bg-rose-50 rounded-xl border border-rose-200 space-y-2.5">
-                <h4 className="font-bold text-rose-900">+ Catat Kasus Drawing Error Baru</h4>
+                <h4 className="font-bold text-rose-900">{tr('+ Catat Kasus Drawing Error Baru', '+ Record New Drawing Error', '+ 新規図面エラーを記録')}</h4>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">Nama Part / Komponen:</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">{tr('Nama Part / Komponen:', 'Part / Component Name:', '部品・コンポーネント名:')}</label>
                   <input
                     type="text"
                     value={modalPartNameInput}
                     onChange={(e) => setModalPartNameInput(e.target.value)}
-                    placeholder="Contoh: shaft well, bracket L, flange A"
+                    placeholder={tr('Contoh: shaft well, bracket L, flange A', 'Example: shaft well, bracket L, flange A', '例: shaft well, bracket L, flange A')}
                     className="w-full bg-white border border-slate-300 rounded-lg p-2 text-base sm:text-xs text-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">Feedback Drawing / Revisi:</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">{tr('Feedback Drawing / Revisi:', 'Drawing / Revision Feedback:', '図面フィードバック / 修正内容:')}</label>
                   <textarea
                     rows={2}
                     value={modalFeedbackErrorInput}
                     onChange={(e) => setModalFeedbackErrorInput(e.target.value)}
-                    placeholder="Contoh: Dimention salah, posisi lubang baut geser 2mm"
+                    placeholder={tr('Contoh: Dimention salah, posisi lubang baut geser 2mm', 'Example: Incorrect dimension, bolt hole shifted 2mm', '例: 寸法誤り、ボルト穴位置が2mmずれ')}
                     className="w-full bg-white border border-slate-300 rounded-lg p-2 text-base sm:text-xs text-slate-900"
                   />
                 </div>
@@ -5692,7 +5801,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       });
                       setModalPartNameInput('');
                       setModalFeedbackErrorInput('');
-                      setModalSubmitNotice(`Pengajuan kasus error "${newErr.partName}" telah dikirim ke antrean Persetujuan Manager.`);
+                      setModalSubmitNotice(tr(
+                        `Pengajuan kasus error "${newErr.partName}" telah dikirim ke antrean Persetujuan Manager.`,
+                        `Error case "${newErr.partName}" has been sent to Manager Approval queue.`,
+                        `エラー案件「${newErr.partName}」をマネージャー承認キューに送信しました。`
+                      ));
                       return;
                     }
 
@@ -5717,20 +5830,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   }}
                   className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-semibold shadow-sm transition"
                 >
-                  {isSupervisor ? '+ Ajukan Kasus Error ke Manager' : '+ Tambah Kasus Error'}
+                  {isSupervisor ? tr('+ Ajukan Kasus Error ke Manager', '+ Submit Error Case to Manager', '+ エラー案件をマネージャーへ申請') : tr('+ Tambah Kasus Error', '+ Add Error Case', '+ エラー案件を追加')}
                 </button>
               </div>
 
               {/* Daftar Error Tercatat */}
               <div>
-                <h4 className="font-bold text-slate-700 mb-1">Daftar Error Drawing Tercatat:</h4>
+                <h4 className="font-bold text-slate-700 mb-1">{tr('Daftar Error Drawing Tercatat:', 'Recorded Drawing Errors:', '登録済み図面エラー一覧:')}</h4>
                 {(() => {
                   const m = activeTab === 'reviewError' ? errorMonth : designMonth;
                   const item = reviewErrorList.find((e) => e.customer === errorModalProject.Customer && e.projectName === errorModalProject['Nama Project'] && e.month === m);
                   const errList = item?.errors || [];
 
                   if (errList.length === 0) {
-                    return <p className="text-emerald-600 italic text-[11px]">✓ Tidak ada kasus error (Zero Error).</p>;
+                    return <p className="text-emerald-600 italic text-[11px]">{tr('✓ Tidak ada kasus error (Zero Error).', '✓ No error cases (Zero Error).', '✓ エラー案件なし（ゼロエラー）')}</p>;
                   }
 
                   return (
@@ -5753,7 +5866,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 onUpdateReviewError(updated);
                               }}
                               className="text-rose-500 hover:text-rose-700 font-bold ml-2 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg hover:bg-rose-50"
-                              title="Hapus error"
+                              title={tr('Hapus error', 'Delete error', 'エラーを削除')}
                             >
                               ✕
                             </button>
@@ -5780,7 +5893,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 }}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs shadow-md"
               >
-                Selesai
+                {tr('Selesai', 'Done', '完了')}
               </button>
             </div>
           </div>

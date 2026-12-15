@@ -140,7 +140,13 @@ import {
   normalizeRoleAccessConfig
 } from './utils/roleAccess';
 import { normalizePendingNotes } from './utils/pendingNotes';
+import { I18nProvider, useI18n } from './utils/i18n';
 import { CheckCircle2, AlertCircle, Info, Sparkles, Flame, MessageCircle, X } from 'lucide-react';
+
+const LocalizedText: React.FC<{ text: string }> = ({ text }) => {
+  const { tx } = useI18n();
+  return <>{tx(text)}</>;
+};
 
 export default function App() {
   // Authentication Gate State
@@ -2888,6 +2894,7 @@ export default function App() {
   };
 
   return (
+    <I18nProvider userRole={userRole}>
     <div className="min-h-screen app-colorful-canvas text-slate-800 font-sans antialiased flex flex-col selection:bg-indigo-600 selection:text-white">
       {/* Auth Gate Modal */}
       <AuthGateModal
@@ -3183,10 +3190,10 @@ export default function App() {
               <div className="flex items-center justify-between gap-1.5">
                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
                   <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping" />
-                  Chat Masuk ({totalUnreadChatCount})
+                  <LocalizedText text={`Chat Masuk (${totalUnreadChatCount})`} />
                 </span>
                 <span className="text-[10px] font-bold text-cyan-300 shrink-0">
-                  {latestUnreadChat.roomId === 'global' ? 'Grup Online' : 'Pesan Pribadi'}
+                  <LocalizedText text={latestUnreadChat.roomId === 'global' ? 'Grup Online' : 'Pesan Pribadi'} />
                 </span>
               </div>
               <p className="text-xs font-extrabold text-white truncate mt-0.5">
@@ -3199,7 +3206,7 @@ export default function App() {
                 {latestUnreadChat.text}
               </p>
               <p className="text-[10px] font-bold text-emerald-300 mt-1">
-                Klik di sini untuk buka & balas →
+                <LocalizedText text="Klik di sini untuk buka & balas →" />
               </p>
             </div>
 
@@ -3243,7 +3250,7 @@ export default function App() {
             ) : (
               <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
             )}
-            <span>{toast.message}</span>
+            <span><LocalizedText text={toast.message} /></span>
           </div>
         </div>
       )}
@@ -3334,5 +3341,6 @@ export default function App() {
       {/* Offline Mode Connectivity Indicator */}
       <OfflineIndicator />
     </div>
+    </I18nProvider>
   );
 }

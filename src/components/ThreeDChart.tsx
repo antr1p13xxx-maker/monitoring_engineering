@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RotateCw, Compass, Eye, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { useI18n } from '../utils/i18n';
 
 export interface ThreeDSeries {
   name: string;
@@ -26,6 +27,7 @@ export const ThreeDChart: React.FC<ThreeDChartProps> = ({
   height = 360,
   enableAutoRotateDefault = false
 }) => {
+  const { tr } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const [autoRotate, setAutoRotate] = useState<boolean>(enableAutoRotateDefault);
   const [hoveredData, setHoveredData] = useState<{
@@ -480,7 +482,7 @@ export const ThreeDChart: React.FC<ThreeDChartProps> = ({
         <div className="pointer-events-auto flex items-center space-x-1.5 sm:space-x-2 bg-slate-900/80 backdrop-blur-md px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-slate-700 text-white shadow-md max-w-full">
           <Compass className="w-3.5 h-3.5 text-blue-400 shrink-0" />
           <span className="text-[11px] sm:text-xs font-bold text-slate-200 truncate">
-            {title || 'Grafik 3D Interaktif'}
+            {title || tr('Grafik 3D Interaktif', 'Interactive 3D Chart', 'インタラクティブ3Dグラフ')}
           </span>
           <span className="hidden sm:inline-block text-[10px] bg-blue-500/30 text-blue-300 font-semibold px-2 py-0.5 rounded-full border border-blue-400/30 shrink-0">
             WebGL 3D
@@ -492,31 +494,31 @@ export const ThreeDChart: React.FC<ThreeDChartProps> = ({
           <button
             type="button"
             onClick={() => handleSetView('iso')}
-            title="Tampak Isometrik"
+            title={tr('Tampak Isometrik', 'Isometric View', 'アイソメ図')}
             className="min-h-[30px] px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition"
           >
-            Iso
+            {tr('Iso', 'Iso', '等角')}
           </button>
           <button
             type="button"
             onClick={() => handleSetView('front')}
-            title="Tampak Depan"
+            title={tr('Tampak Depan', 'Front View', '正面図')}
             className="min-h-[30px] px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition"
           >
-            Depan
+            {tr('Depan', 'Front', '正面')}
           </button>
           <button
             type="button"
             onClick={() => handleSetView('top')}
-            title="Tampak Atas"
+            title={tr('Tampak Atas', 'Top View', '上面図')}
             className="min-h-[30px] px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition"
           >
-            Atas
+            {tr('Atas', 'Top', '上面')}
           </button>
           <button
             type="button"
             onClick={handleResetCamera}
-            title="Reset Sudut Pandang"
+            title={tr('Reset Sudut Pandang', 'Reset Camera Angle', '視点をリセット')}
             className="min-h-[30px] p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition"
           >
             <RotateCw className="w-3.5 h-3.5" />
@@ -548,11 +550,11 @@ export const ThreeDChart: React.FC<ThreeDChartProps> = ({
             }`}
           >
             <RotateCw className={`w-3 h-3 ${autoRotate ? 'animate-spin' : ''}`} />
-            <span>{autoRotate ? 'Putar: ON' : 'Putar: OFF'}</span>
+            <span>{autoRotate ? tr('Putar: ON', 'Rotate: ON', '自動回転: ON') : tr('Putar: OFF', 'Rotate: OFF', '自動回転: OFF')}</span>
           </button>
 
           <span className="hidden sm:inline-block text-[10px] bg-slate-900/80 border border-slate-700 text-slate-400 px-2.5 py-1 rounded-xl">
-            Klik & geser untuk memutar • Scroll zoom
+            {tr('Klik & geser untuk memutar • Scroll zoom', 'Click & drag to rotate • Scroll to zoom', 'ドラッグで回転 • スクロールで拡大縮小')}
           </span>
         </div>
       </div>

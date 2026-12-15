@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Analysis4M1ECase, FourM1ECategory } from '../types/engineering';
 import { FOUR_M_ONE_E_MAP } from '../utils/analysis4m1e';
+import { useI18n } from '../utils/i18n';
 
 interface Fishbone4M1EDiagramProps {
   cases: Analysis4M1ECase[];
@@ -133,8 +134,40 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
   onEditCase,
   problemHeadLabel
 }) => {
+  const { tr } = useI18n();
   const hasFilter = selectedBranch !== 'ALL';
-  const headTitle = problemHeadLabel?.trim() || 'Masalah Proses Kerja, Produksi & K3';
+  const defaultHeadTitle = tr(
+    'Masalah Proses Kerja, Produksi & K3',
+    'Work Process, Production & HSE Issues',
+    '作業工程・製造・安全衛生の課題'
+  );
+  const headTitle =
+    problemHeadLabel?.trim() && problemHeadLabel.trim() !== 'Masalah Proses Kerja, Produksi & K3'
+      ? problemHeadLabel.trim()
+      : defaultHeadTitle;
+
+  const branchLabels: Record<FourM1ECategory, { title: string; sub: string }> = {
+    Man: {
+      title: tr('Man (SDM / PIC)', 'Man (Staff / Skill)', 'Man（人員・スキル）'),
+      sub: tr('Tenaga Kerja & K3', 'Workforce & Safety', '作業者・安全意識')
+    },
+    Machine: {
+      title: tr('Machine (Mesin / Alat)', 'Machine (Equipment / CAD)', 'Machine（設備・CAD）'),
+      sub: tr('Mesin, Peralatan & CAD', 'Machines, Tools & CAD', '機械・治具・ソフト')
+    },
+    Material: {
+      title: tr('Material (Bahan / Part)', 'Material (Parts / Data)', 'Material（材料・部品）'),
+      sub: tr('Bahan Baku & Data', 'Raw Material & Data', '素材・入力データ')
+    },
+    Method: {
+      title: tr('Method (Metode / SOP)', 'Method (SOP / Flow)', 'Method（工法・手順）'),
+      sub: tr('Prosedur & Proses Kerja', 'Procedures & Workflow', '標準手順・作業フロー')
+    },
+    Environment: {
+      title: tr('Environment (Lingkungan)', 'Environment (5S / HSE)', 'Environment（作業環境）'),
+      sub: tr('Area Kerja, 5R & K3', 'Workspace, 5S & HSE', '職場環境・5S・安全')
+    }
+  };
 
   return (
     <div className="w-full overflow-x-auto pb-1">
@@ -143,7 +176,11 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
           viewBox="0 0 1240 540"
           className="w-full h-auto select-none"
           role="img"
-          aria-label="Diagram Fishbone 4M + 1E Analisa Proses Kerja, Produksi dan K3"
+          aria-label={tr(
+            'Diagram Fishbone 4M + 1E Analisa Proses Kerja, Produksi dan K3',
+            '4M + 1E Fishbone Diagram for Work Process, Production and HSE Analysis',
+            '4M + 1E 特性要因図（作業工程・製造・安全衛生分析）'
+          )}
         >
           {/* Tail Fin */}
           <path
@@ -171,13 +208,13 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
           <foreignObject x="994" y="200" width="212" height="140">
             <div className="w-full h-full flex flex-col items-center justify-center text-center px-3 text-white">
               <span className="text-[10px] font-semibold text-amber-300 tracking-wide">
-                Analisa 4M + 1E
+                {tr('Analisa 4M + 1E', '4M + 1E Analysis', '4M + 1E 要因分析')}
               </span>
               <span className="text-[14px] font-extrabold leading-tight mt-0.5 line-clamp-2">
                 {headTitle}
               </span>
               <span className="mt-2 text-xs font-bold tabular-nums text-slate-200 border-t border-white/25 pt-1 px-2">
-                {cases.length} Kasus Tercatat
+                {cases.length} {tr('Kasus Tercatat', 'Recorded Cases', '件の記録済み案件')}
               </span>
             </div>
           </foreignObject>
@@ -285,10 +322,10 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
                         </div>
                         <div className="min-w-0 leading-tight">
                           <div className="text-[12px] font-extrabold truncate">
-                            {geom.shortTitle}
+                            {branchLabels[geom.key].title}
                           </div>
                           <div className="text-[10px] text-white/85 truncate">
-                            {geom.subLabel}
+                            {branchLabels[geom.key].sub}
                           </div>
                         </div>
                       </div>
@@ -297,7 +334,9 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
                           {relatedCases.length}
                         </div>
                         <div className="text-[9px] text-white/85 leading-tight">
-                          {primaryCount > 0 ? `${primaryCount} utama` : 'kasus'}
+                          {primaryCount > 0
+                            ? `${primaryCount} ${tr('utama', 'primary', '主因')}`
+                            : tr('kasus', 'cases', '件')}
                         </div>
                       </div>
                     </div>
@@ -327,7 +366,7 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
                         <foreignObject x={boxX} y={rowY - 14} width={boxW} height={28}>
                           <div className="w-full h-full flex items-center justify-end text-right pr-1">
                             <span className="text-[11px] italic text-slate-400 truncate">
-                              Belum ada temuan
+                              {tr('Belum ada temuan', 'No findings yet', '検知事項なし')}
                             </span>
                           </div>
                         </foreignObject>
@@ -370,7 +409,7 @@ export const Fishbone4M1EDiagram: React.FC<Fishbone4M1EDiagramProps> = ({
                               className="w-full h-full flex items-center justify-end text-right pr-1 text-[11px] font-bold text-slate-700 hover:text-slate-950"
                             >
                               <span className="truncate">
-                                + {subRows.length - 2} temuan lainnya →
+                                + {subRows.length - 2} {tr('temuan lainnya →', 'more findings →', '件の他の要因 →')}
                               </span>
                             </button>
                           ) : (

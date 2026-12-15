@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { useI18n } from '../utils/i18n';
 import { Box, Layers, RotateCw, X, Eye, Sparkles, Info, ZoomIn, ZoomOut } from 'lucide-react';
 
 interface CadViewerModalProps {
@@ -17,6 +18,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
   projectName = 'Mechanical Assembly Jig Fixture',
   customerName = 'PT. Engineering Industry'
 }) => {
+  const { tr } = useI18n();
   const mountRef = useRef<HTMLDivElement>(null);
   const zoomFnRef = useRef<((delta: number) => void) | null>(null);
   const [isWireframe, setIsWireframe] = useState(false);
@@ -352,7 +354,9 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center space-x-2">
-                <h3 className="text-xs sm:text-base font-bold truncate">3D CAD & .STEP Interactive Viewer</h3>
+                <h3 className="text-xs sm:text-base font-bold truncate">
+                  {tr('3D CAD & .STEP Interactive Viewer', '3D CAD & .STEP Interactive Viewer', '3D CAD・.STEP インタラクティブビューア')}
+                </h3>
                 <span className="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   WebGL 3D Engine
                 </span>
@@ -384,7 +388,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>{isWireframe ? 'Solid' : 'Wireframe'}</span>
+              <span>{isWireframe ? tr('Solid', 'Solid', 'ソリッド') : tr('Wireframe', 'Wireframe', 'ワイヤーフレーム')}</span>
             </button>
 
             <button
@@ -395,7 +399,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>{isExploded ? 'Collapse' : 'Explode'}</span>
+              <span>{isExploded ? tr('Collapse', 'Collapse', '結合') : tr('Explode', 'Explode', '分解図')}</span>
             </button>
 
             <button
@@ -406,7 +410,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
               }`}
             >
               <RotateCw className="w-3.5 h-3.5" />
-              <span>Putar: {autoRotate ? 'ON' : 'OFF'}</span>
+              <span>{tr(`Putar: ${autoRotate ? 'ON' : 'OFF'}`, `Rotate: ${autoRotate ? 'ON' : 'OFF'}`, `自動回転: ${autoRotate ? 'ON' : 'OFF'}`)}</span>
             </button>
           </div>
 
@@ -415,7 +419,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
             <button
               type="button"
               onClick={() => zoomFnRef.current?.(-4)}
-              title="Zoom In"
+              title={tr('Zoom In', 'Zoom In', '拡大')}
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-white flex items-center justify-center shadow-lg active:scale-95"
             >
               <ZoomIn className="w-4 h-4" />
@@ -423,7 +427,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
             <button
               type="button"
               onClick={() => zoomFnRef.current?.(4)}
-              title="Zoom Out"
+              title={tr('Zoom Out', 'Zoom Out', '縮小')}
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-white flex items-center justify-center shadow-lg active:scale-95"
             >
               <ZoomOut className="w-4 h-4" />
@@ -434,29 +438,37 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
           <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:bottom-4 sm:left-4 bg-slate-900/90 border border-slate-700/80 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-300 shadow-xl sm:max-w-sm">
             <div className="flex items-center space-x-1.5 text-white font-semibold mb-0.5">
               <Sparkles className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span className="text-[11px] sm:text-xs">Komponen Terpilih:</span>
+              <span className="text-[11px] sm:text-xs">{tr('Komponen Terpilih:', 'Selected Component:', '選択中の部品:')}</span>
             </div>
             <p className="text-blue-400 font-mono text-[11px] truncate">{selectedPart}</p>
             <p className="text-[10px] text-slate-400 mt-0.5 hidden sm:block">
-              Klik komponen untuk inspeksi. Klik & geser mouse untuk rotasi 360°. Scroll untuk zoom in/out.
+              {tr(
+                'Klik komponen untuk inspeksi. Klik & geser mouse untuk rotasi 360°. Scroll untuk zoom in/out.',
+                'Click a component to inspect. Drag mouse to rotate 360°. Scroll to zoom in/out.',
+                '部品をクリックして検査。ドラッグで360°回転、スクロールで拡大・縮小できます。'
+              )}
             </p>
             <p className="text-[10px] text-slate-400 mt-0.5 sm:hidden">
-              Geser 1 jari untuk putar 360° • Cubit 2 jari untuk zoom
+              {tr(
+                'Geser 1 jari untuk putar 360° • Cubit 2 jari untuk zoom',
+                'Drag 1 finger to rotate 360° • Pinch with 2 fingers to zoom',
+                '1本指ドラッグで360°回転 • 2本指ピンチで拡大縮小'
+              )}
             </p>
           </div>
 
           {/* Model Specs Overlay */}
           <div className="absolute top-4 right-4 bg-slate-900/80 border border-slate-800 backdrop-blur-md p-3 rounded-xl text-[11px] text-slate-300 space-y-1 hidden sm:block">
             <div className="flex justify-between gap-4">
-              <span className="text-slate-400">File Type:</span>
+              <span className="text-slate-400">{tr('Tipe File:', 'File Type:', 'ファイル形式:')}</span>
               <span className="text-white font-mono">STEP / STP Solid</span>
             </div>
             <div className="flex justify-between gap-4">
-              <span className="text-slate-400">Units:</span>
+              <span className="text-slate-400">{tr('Satuan:', 'Units:', '単位:')}</span>
               <span className="text-white font-mono">Millimeters (mm)</span>
             </div>
             <div className="flex justify-between gap-4">
-              <span className="text-slate-400">Standard:</span>
+              <span className="text-slate-400">{tr('Standar:', 'Standard:', '規格:')}</span>
               <span className="text-emerald-400 font-mono">ISO 2768-m</span>
             </div>
           </div>
@@ -466,14 +478,14 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
         <div className="bg-slate-800 px-4 sm:px-5 py-3 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5 border-t border-slate-700 shrink-0 pb-safe">
           <div className="flex items-center space-x-2 text-[11px] sm:text-xs text-slate-400">
             <Info className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>Format CAD: <strong>.step, .stp, .iges, .sldprt, .dwg, .stl</strong></span>
+            <span>{tr('Format CAD:', 'CAD Formats:', '対応CAD形式:')} <strong>.step, .stp, .iges, .sldprt, .dwg, .stl</strong></span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="w-full sm:w-auto min-h-[42px] px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-xs font-semibold transition"
           >
-            Tutup Viewer
+            {tr('Tutup Viewer', 'Close Viewer', 'ビューアを閉じる')}
           </button>
         </div>
       </div>

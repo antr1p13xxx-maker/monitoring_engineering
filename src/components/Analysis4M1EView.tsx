@@ -22,6 +22,7 @@ import {
   scanOperationalDataTo4M1ECases
 } from '../utils/analysis4m1e';
 import { Fishbone4M1EDiagram } from './Fishbone4M1EDiagram';
+import { useI18n } from '../utils/i18n';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -81,6 +82,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
   onSaveWorkspace,
   showToast
 }) => {
+  const { lang, tr, formatStatus } = useI18n();
 
   const [selectedBranch, setSelectedBranch] = useState<FourM1ECategory | 'ALL'>('ALL');
   const [domainFilter, setDomainFilter] = useState<FourM1EDomain | 'ALL'>('ALL');
@@ -242,6 +244,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
           contextType: 'monitoring',
           period: `Analisa 4M + 1E (${new Date().toLocaleDateString('id-ID')})`,
           role: 'Manager',
+          lang,
           dataSummary: {
             fokusAnalisa: '4M + 1E (Man, Machine, Material, Method, Environment / K3)',
             totalKasus4M1E: metrics.total,
@@ -303,9 +306,23 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
       );
       setSummaryDraft(formattedConclusion);
       setDecisionDraft(formattedDecision || workspace.meetingDecision);
-      showToast('Ringkasan & rekomendasi 4M + 1E berhasil dianalisa otomatis.');
+      showToast(
+        tr(
+          'Ringkasan & rekomendasi 4M + 1E berhasil dianalisa otomatis.',
+          '4M + 1E summary & recommendations analyzed automatically.',
+          '4M + 1Eの総括と提言を自動分析しました。'
+        )
+      );
     } catch (err: any) {
-      showToast(err?.message || 'Gagal menjalankan analisa AI 4M + 1E.', 'error');
+      showToast(
+        err?.message ||
+          tr(
+            'Gagal menjalankan analisa AI 4M + 1E.',
+            'Failed to run AI 4M + 1E analysis.',
+            '4M + 1E AI分析の実行に失敗しました。'
+          ),
+        'error'
+      );
     } finally {
       setIsGeneratingAI(false);
     }
@@ -542,6 +559,28 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
     return null;
   }
 
+  const domainLabel = (d: FourM1EDomain) => {
+    if (d === 'Proses Kerja') return tr('Proses Kerja', 'Work Process', '作業工程');
+    if (d === 'Produksi') return tr('Produksi', 'Production', '製造');
+    if (d === 'K3 / Keselamatan') return tr('K3 / Keselamatan', 'HSE / Safety', '安全衛生 (K3)');
+    return tr('Kualitas Engineering', 'Engineering Quality', '技術品質');
+  };
+
+  const severityLabel = (s: FourM1ESeverity) => {
+    if (s === 'Kritis') return tr('Kritis', 'Critical', '重大');
+    if (s === 'Tinggi') return tr('Tinggi', 'High', '高');
+    if (s === 'Sedang') return tr('Sedang', 'Medium', '中');
+    return tr('Rendah', 'Low', '低');
+  };
+
+  const branchTitle = (k: FourM1ECategory) => {
+    if (k === 'Man') return tr('Man (SDM)', 'Man (Staff)', 'Man（人）');
+    if (k === 'Machine') return tr('Machine (Mesin/CAD)', 'Machine (Equip/CAD)', 'Machine（設備）');
+    if (k === 'Material') return tr('Material (Bahan/Part)', 'Material (Part/Data)', 'Material（材料）');
+    if (k === 'Method') return tr('Method (Metode/SOP)', 'Method (SOP/Flow)', 'Method（方法）');
+    return tr('Environment (Lingkungan)', 'Environment (5S/HSE)', 'Environment（環境）');
+  };
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Top Manager-Only Control Bar */}
@@ -553,15 +592,23 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Analisa 4M + 1E (Man, Machine, Material, Method &amp; Environment)
+                {tr(
+                  'Analisa 4M + 1E (Man, Machine, Material, Method & Environment)',
+                  '4M + 1E Analysis (Man, Machine, Material, Method & Environment)',
+                  '4M + 1E 要因分析（人・設備・材料・方法・環境）'
+                )}
               </h2>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 text-amber-300 text-[10px] font-bold">
                 <Lock className="w-3 h-3" />
-                <span>Khusus Manager</span>
+                <span>{tr('Khusus Manager', 'Manager Only', 'マネージャー専用')}</span>
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Analisa akar masalah proses kerja, produksi, kualitas drawing, dan keselamatan kerja (K3 / 5R) — otomatis dari data operasional maupun input manual.
+              {tr(
+                'Analisa akar masalah proses kerja, produksi, kualitas drawing, dan keselamatan kerja (K3 / 5R) — otomatis dari data operasional maupun input manual.',
+                'Root cause analysis for work processes, production, drawing quality, and occupational safety (HSE / 5S) — auto-scanned from operations or entered manually.',
+                '作業工程・製造・図面品質・労働安全衛生（K3 / 5S）の根本原因分析。運用データからの自動抽出および手動登録が可能です。'
+              )}
             </p>
           </div>
         </div>
@@ -573,7 +620,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             className="min-h-[38px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <RotateCw className="w-3.5 h-3.5 text-blue-600" />
-            <span>Analisa Otomatis Data</span>
+            <span>{tr('Analisa Otomatis Data', 'Auto-Scan Data', 'データ自動分析')}</span>
           </button>
 
           <button
@@ -583,7 +630,11 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             className="min-h-[38px] px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <Sparkles className={`w-3.5 h-3.5 text-amber-600 ${isGeneratingAI ? 'animate-spin' : ''}`} />
-            <span>{isGeneratingAI ? 'Menganalisa...' : 'Analisa Cerdas AI'}</span>
+            <span>
+              {isGeneratingAI
+                ? tr('Menganalisa...', 'Analyzing...', '分析中...')
+                : tr('Analisa Cerdas AI', 'AI Smart Analysis', 'AI 高度分析')}
+            </span>
           </button>
 
           <button
@@ -592,7 +643,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             className="min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            <span>Buat Analisa Baru</span>
+            <span>{tr('Buat Analisa Baru', 'Create Analysis', '新規分析作成')}</span>
           </button>
 
           <button
@@ -602,7 +653,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <FileDown className="w-4 h-4" />
-            <span>Cetak PDF 4M+1E</span>
+            <span>{tr('Cetak PDF 4M+1E', 'Print 4M+1E PDF', '4M+1E PDF出力')}</span>
           </button>
         </div>
       </div>
@@ -610,46 +661,58 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
       {/* 4-Metric Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Total Kasus 4M + 1E</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Total Kasus 4M + 1E', 'Total 4M + 1E Cases', '4M + 1E 総案件数')}
+          </p>
           <p className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
             {metrics.total}
           </p>
           <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
-            <span className="text-amber-700 font-semibold">{metrics.openOrProgressCount} Aktif/Proses</span>
+            <span className="text-amber-700 font-semibold">
+              {metrics.openOrProgressCount} {tr('Aktif/Proses', 'Active', '対応中')}
+            </span>
             <span aria-hidden="true"> · </span>
-            <span className="text-emerald-700 font-semibold">{metrics.closedCount} Selesai</span>
+            <span className="text-emerald-700 font-semibold">
+              {metrics.closedCount} {tr('Selesai', 'Closed', '完了')}
+            </span>
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Fokus K3 &amp; Keselamatan</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Fokus K3 & Keselamatan', 'HSE & Safety Focus', '安全衛生 (K3) 案件')}
+          </p>
           <p className="text-2xl font-extrabold text-teal-700 mt-1 tabular-nums">
             {metrics.k3Count}
           </p>
           <p className="text-[11px] text-slate-600 mt-1">
-            Temuan area kerja, 5R &amp; keselamatan
+            {tr('Temuan area kerja, 5R & keselamatan', 'Workspace, 5S & safety findings', '職場環境・5S・安全検知')}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Risiko Tinggi / Kritis Aktif</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Risiko Tinggi / Kritis Aktif', 'Active High / Critical Risk', '高・重大リスク稼働中')}
+          </p>
           <p className="text-2xl font-extrabold text-rose-700 mt-1 tabular-nums">
             {metrics.highRiskActive}
           </p>
           <p className="text-[11px] text-slate-600 mt-1">
-            Butuh prioritas penanganan segera
+            {tr('Butuh prioritas penanganan segera', 'Requires immediate priority action', '最優先対応が必要')}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Pilar Dominan (Pareto #1)</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Pilar Dominan (Pareto #1)', 'Dominant Pillar (Pareto #1)', '最多要因（パレート1位）')}
+          </p>
           <p className="text-sm sm:text-base font-extrabold text-slate-900 mt-1.5 truncate">
-            {metrics.total > 0 ? paretoBuckets[0]?.label : '-'}
+            {metrics.total > 0 && paretoBuckets[0] ? branchTitle(paretoBuckets[0].key) : '-'}
           </p>
           <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
             {metrics.total > 0
-              ? `${paretoBuckets[0]?.primaryCount || 0} kasus utama (${paretoBuckets[0]?.percent || 0}%)`
-              : 'Klik Analisa Otomatis atau Buat Baru'}
+              ? `${paretoBuckets[0]?.primaryCount || 0} ${tr('kasus utama', 'primary cases', '件の主因')} (${paretoBuckets[0]?.percent || 0}%)`
+              : tr('Klik Analisa Otomatis atau Buat Baru', 'Click Auto-Scan or Create New', '自動分析または新規作成をクリック')}
           </p>
         </div>
       </div>
@@ -659,10 +722,18 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              Diagram Fishbone 4M + 1E (Man, Machine, Material, Method &amp; Environment)
+              {tr(
+                'Diagram Fishbone 4M + 1E (Man, Machine, Material, Method & Environment)',
+                '4M + 1E Fishbone Diagram (Man, Machine, Material, Method & Environment)',
+                '4M + 1E 特性要因図（人・設備・材料・方法・環境）'
+              )}
             </h3>
             <p className="text-xs text-slate-500">
-              Klik pilar untuk memfilter kasus di bawah, atau klik langsung sub-temuan untuk mengedit detail analisa &amp; 5-Why.
+              {tr(
+                'Klik pilar untuk memfilter kasus di bawah, atau klik langsung sub-temuan untuk mengedit detail analisa & 5-Why.',
+                'Click any pillar to filter cases below, or click a sub-finding directly to edit its analysis & 5-Why.',
+                '要因をクリックして下の案件を絞り込むか、各項目をクリックして詳細分析と5-Whyを編集できます。'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -675,7 +746,11 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5"
             >
               <PenSquare className="w-3.5 h-3.5" />
-              <span>{isEditingHead ? 'Tutup Editor Judul' : 'Edit Judul Masalah'}</span>
+              <span>
+                {isEditingHead
+                  ? tr('Tutup Editor Judul', 'Close Title Editor', 'タイトル編集を閉じる')
+                  : tr('Edit Judul Masalah', 'Edit Problem Title', '課題タイトルを編集')}
+              </span>
             </button>
             {selectedBranch !== 'ALL' && (
               <button
@@ -683,7 +758,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 onClick={() => setSelectedBranch('ALL')}
                 className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold"
               >
-                Tampilkan Semua Pilar
+                {tr('Tampilkan Semua Pilar', 'Show All Pillars', 'すべての要因を表示')}
               </button>
             )}
           </div>
@@ -692,13 +767,13 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
         {isEditingHead && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
             <span className="font-bold text-slate-700 shrink-0">
-              Judul Masalah Utama (Kepala Ikan 4M + 1E):
+              {tr('Judul Masalah Utama (Kepala Ikan 4M + 1E):', 'Main Problem Title (Fishbone Head):', '主要課題タイトル（フィッシュボーン頭）:')}
             </span>
             <input
               type="text"
               value={headDraft}
               onChange={(e) => setHeadDraft(e.target.value)}
-              placeholder="Masalah Proses Kerja, Produksi & K3"
+              placeholder={tr('Masalah Proses Kerja, Produksi & K3', 'Work Process, Production & HSE Issues', '作業工程・製造・安全衛生の課題')}
               className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
             <button
@@ -707,7 +782,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1 self-end sm:self-auto"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Simpan</span>
+              <span>{tr('Simpan', 'Save', '保存')}</span>
             </button>
           </div>
         )}
@@ -728,10 +803,10 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             <BarChart2 className="w-4 h-4 text-slate-700" />
             <div>
               <h3 className="text-sm font-extrabold text-slate-900">
-                Peringkat Pilar 4M + 1E
+                {tr('Peringkat Pilar 4M + 1E', '4M + 1E Pillar Ranking', '4M + 1E 要因別ランキング')}
               </h3>
               <p className="text-xs text-slate-500">
-                Klik baris untuk memfilter kasus berdasarkan pilar.
+                {tr('Klik baris untuk memfilter kasus berdasarkan pilar.', 'Click a row to filter cases by pillar.', '行をクリックすると該当要因の案件を絞り込みます。')}
               </p>
             </div>
           </div>
@@ -751,9 +826,9 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs font-bold mb-1.5">
-                    <span className="truncate">{b.label}</span>
+                    <span className="truncate">{branchTitle(b.key)}</span>
                     <span className="tabular-nums shrink-0">
-                      {b.primaryCount} utama ({b.percent}%)
+                      {b.primaryCount} {tr('utama', 'primary', '主因')} ({b.percent}%)
                     </span>
                   </div>
                   <div className={`w-full h-2 rounded-full overflow-hidden ${isSelected ? 'bg-white/20' : 'bg-slate-200'}`}>
@@ -777,10 +852,14 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               <FileText className="w-4 h-4 text-slate-800 shrink-0 mt-0.5" />
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Kesimpulan Analisa 4M + 1E &amp; Keputusan Manager
+                  {tr('Kesimpulan Analisa 4M + 1E & Keputusan Manager', '4M + 1E Analysis Conclusion & Manager Decision', '4M + 1E 分析総括・マネージャー決定')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Ringkasan manajerial proses kerja, produksi &amp; K3 (dapat diedit langsung atau diisi lewat Analisa Cerdas AI).
+                  {tr(
+                    'Ringkasan manajerial proses kerja, produksi & K3 (dapat diedit langsung atau diisi lewat Analisa Cerdas AI).',
+                    'Managerial summary for work processes, production & HSE (directly editable or populated via AI Smart Analysis).',
+                    '作業工程・製造・安全衛生の経営サマリー（直接編集またはAI高度分析で自動入力可能）。'
+                  )}
                 </p>
               </div>
             </div>
@@ -792,7 +871,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
+                  <span>{tr('Reset', 'Reset', 'リセット')}</span>
                 </button>
               )}
               <button
@@ -805,7 +884,11 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
               >
                 <PenSquare className="w-3.5 h-3.5" />
-                <span>{isEditingSummary ? 'Tutup' : 'Edit Kesimpulan'}</span>
+                <span>
+                  {isEditingSummary
+                    ? tr('Tutup', 'Close', '閉じる')
+                    : tr('Edit Kesimpulan', 'Edit Conclusion', '総括を編集')}
+                </span>
               </button>
             </div>
           </div>
@@ -814,7 +897,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             <div className="space-y-3 text-xs flex-1">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  Kesimpulan &amp; Rekomendasi Manajerial 4M + 1E
+                  {tr('Kesimpulan & Rekomendasi Manajerial 4M + 1E', '4M + 1E Managerial Conclusion & Recommendations', '4M + 1E 経営総括・改善提言')}
                 </label>
                 <textarea
                   rows={5}
@@ -825,13 +908,13 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  Keputusan Rapat / Instruksi Resmi Manager
+                  {tr('Keputusan Rapat / Instruksi Resmi Manager', 'Meeting Decision / Official Manager Instruction', '会議決定・マネージャー公式指示')}
                 </label>
                 <textarea
                   rows={2}
                   value={decisionDraft}
                   onChange={(e) => setDecisionDraft(e.target.value)}
-                  placeholder="Contoh: Wajib inspeksi 5R & K3 tiap Jumat pagi dan peer review drawing sebelum rilis..."
+                  placeholder={tr('Contoh: Wajib inspeksi 5R & K3 tiap Jumat pagi dan peer review drawing sebelum rilis...', 'Example: Mandatory 5S & HSE inspection every Friday morning and peer review before drawing release...', '例：毎週金曜朝の5S・安全点検および出図前ピアレビューを義務化...')}
                   className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
@@ -841,7 +924,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   onClick={() => setIsEditingSummary(false)}
                   className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                 >
-                  Batal
+                  {tr('Batal', 'Cancel', 'キャンセル')}
                 </button>
                 <button
                   type="button"
@@ -849,7 +932,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Simpan</span>
+                  <span>{tr('Simpan', 'Save', '保存')}</span>
                 </button>
               </div>
             </div>
@@ -860,11 +943,15 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               </div>
               <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5">
                 <span className="font-bold text-amber-950 block mb-1">
-                  Keputusan &amp; Arahan Manager
+                  {tr('Keputusan & Arahan Manager', 'Manager Decisions & Directives', 'マネージャー決定・指示事項')}
                 </span>
                 <p className={`whitespace-pre-line leading-relaxed ${workspace.meetingDecision?.trim() ? 'text-amber-900' : 'text-amber-800/75 italic'}`}>
                   {workspace.meetingDecision?.trim() ||
-                    'Belum ada arahan tertulis. Klik "Edit Kesimpulan" atau "Analisa Cerdas AI" untuk mengisi.'}
+                    tr(
+                      'Belum ada arahan tertulis. Klik "Edit Kesimpulan" atau "Analisa Cerdas AI" untuk mengisi.',
+                      'No written directive yet. Click "Edit Conclusion" or "AI Smart Analysis" to populate.',
+                      '指示事項は未記入です。「総括を編集」または「AI高度分析」から入力してください。'
+                    )}
                 </p>
               </div>
             </div>
@@ -877,10 +964,14 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
         <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              Daftar Kasus &amp; Tindakan Perbaikan 4M + 1E ({filteredCases.length})
+              {tr('Daftar Kasus & Tindakan Perbaikan 4M + 1E', '4M + 1E Case & Corrective Action Register', '4M + 1E 案件・是正措置一覧')} ({filteredCases.length})
             </h3>
             <p className="text-xs text-slate-500">
-              Semua kasus hasil analisa otomatis maupun input baru dapat diedit, diubah status/risikonya, atau dihapus.
+              {tr(
+                'Semua kasus hasil analisa otomatis maupun input baru dapat diedit, diubah status/risikonya, atau dihapus.',
+                'All auto-scanned or manually created cases can be edited, updated for status/risk, or deleted.',
+                '自動抽出および手動登録のすべての案件について、編集・ステータス/リスク変更・削除が可能です。'
+              )}
             </p>
           </div>
 
@@ -891,7 +982,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kode, judul, PIC, SPK..."
+                placeholder={tr('Cari kode, judul, PIC, SPK...', 'Search code, title, PIC, SPK...', 'コード・件名・担当者・SPKで検索...')}
                 className="text-xs bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-2 w-48 focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>
@@ -901,9 +992,9 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               onChange={(e) => setDomainFilter(e.target.value as FourM1EDomain | 'ALL')}
               className="text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 font-semibold text-slate-700"
             >
-              <option value="ALL">Semua Area</option>
+              <option value="ALL">{tr('Semua Area', 'All Areas', '全領域')}</option>
               {DOMAINS.map((d) => (
-                <option key={d} value={d}>{d}</option>
+                <option key={d} value={d}>{domainLabel(d)}</option>
               ))}
             </select>
 
@@ -912,10 +1003,10 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               onChange={(e) => setStatusFilter(e.target.value as DelayRcaActionStatus | 'ALL')}
               className="text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 font-semibold text-slate-700"
             >
-              <option value="ALL">Semua Status</option>
-              <option value="open">Open</option>
-              <option value="in_progress">Proses</option>
-              <option value="closed">Selesai</option>
+              <option value="ALL">{tr('Semua Status', 'All Statuses', '全ステータス')}</option>
+              <option value="open">{formatStatus('open')}</option>
+              <option value="in_progress">{formatStatus('in_progress')}</option>
+              <option value="closed">{formatStatus('closed')}</option>
             </select>
           </div>
         </div>
@@ -925,10 +1016,14 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             <CheckCircle2 className="w-9 h-9 text-slate-400 mx-auto" />
             <div>
               <h4 className="text-sm font-extrabold text-slate-900">
-                Belum Ada Kasus 4M + 1E yang Ditampilkan
+                {tr('Belum Ada Kasus 4M + 1E yang Ditampilkan', 'No 4M + 1E Cases Displayed', '表示対象の 4M + 1E 案件がありません')}
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
-                Klik <strong>Analisa Otomatis Data</strong> untuk memindai data proyek, error produksi, BAST part, &amp; K3 saat ini, atau klik <strong>Buat Analisa Baru</strong> untuk menginput kasus baru.
+                {tr(
+                  'Klik Analisa Otomatis Data untuk memindai data proyek, error produksi, BAST part, & K3 saat ini, atau klik Buat Analisa Baru untuk menginput kasus baru.',
+                  'Click Auto-Scan Data to scan current projects, production errors, standard part handovers & HSE findings, or click Create Analysis to add a case manually.',
+                  '「データ自動分析」をクリックして設計・製造エラー・標準部品・K3データをスキャンするか、「新規分析作成」から手動入力してください。'
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -938,7 +1033,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
               >
                 <RotateCw className="w-3.5 h-3.5 text-blue-600" />
-                <span>Analisa Otomatis Data</span>
+                <span>{tr('Analisa Otomatis Data', 'Auto-Scan Data', 'データ自動分析')}</span>
               </button>
               <button
                 type="button"
@@ -946,7 +1041,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>Buat Analisa Baru</span>
+                <span>{tr('Buat Analisa Baru', 'Create Analysis', '新規分析作成')}</span>
               </button>
             </div>
           </div>
@@ -955,13 +1050,13 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="p-3 text-left font-bold">Kode &amp; Tanggal</th>
-                  <th className="p-3 text-left font-bold">Masalah &amp; Area</th>
-                  <th className="p-3 text-left font-bold">Pilar 4M + 1E</th>
-                  <th className="p-3 text-left font-bold">Akar Masalah &amp; CAPA</th>
-                  <th className="p-3 text-center font-bold">Risiko</th>
-                  <th className="p-3 text-center font-bold">Status</th>
-                  <th className="p-3 text-center font-bold">Aksi</th>
+                  <th className="p-3 text-left font-bold">{tr('Kode & Tanggal', 'Code & Date', 'コード・日付')}</th>
+                  <th className="p-3 text-left font-bold">{tr('Masalah & Area', 'Issue & Area', '問題・領域')}</th>
+                  <th className="p-3 text-left font-bold">{tr('Pilar 4M + 1E', '4M + 1E Pillar', '4M + 1E 要因')}</th>
+                  <th className="p-3 text-left font-bold">{tr('Akar Masalah & CAPA', 'Root Cause & CAPA', '根本原因・CAPA')}</th>
+                  <th className="p-3 text-center font-bold">{tr('Risiko', 'Risk', 'リスク')}</th>
+                  <th className="p-3 text-center font-bold">{tr('Status', 'Status', '状態')}</th>
+                  <th className="p-3 text-center font-bold">{tr('Aksi', 'Action', '操作')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -982,7 +1077,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                         </span>
                         {item.isAutoGenerated && (
                           <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                            Otomatis
+                            {tr('Otomatis', 'Auto', '自動抽出')}
                           </span>
                         )}
                       </td>
@@ -991,7 +1086,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                         <p className="font-extrabold text-slate-900">{item.title}</p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-600">
                           <span className="px-1.5 py-0.5 rounded bg-slate-100 font-semibold text-slate-800">
-                            {item.domain}
+                            {domainLabel(item.domain)}
                           </span>
                           <span>· {item.location}</span>
                           {item.relatedSpk && (
@@ -1002,7 +1097,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1">
                           PIC: <strong className="text-slate-700">{item.pic}</strong>
-                          {item.dueDate ? ` · Target: ${item.dueDate}` : ''}
+                          {item.dueDate ? ` · ${tr('Target', 'Due', '期限')}: ${item.dueDate}` : ''}
                         </p>
                       </td>
 
@@ -1010,18 +1105,18 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold ${meta.accentBg} ${meta.accentText} ${meta.accentBorder}`}
                         >
-                          {meta.shortTitle} (Utama)
+                          {branchTitle(item.primaryFactor)} ({tr('Utama', 'Primary', '主因')})
                         </span>
                         {(item.secondaryFactors || []).length > 0 && (
                           <span className="block text-[10px] text-slate-500 mt-1">
-                            Pendukung: {item.secondaryFactors.join(', ')}
+                            {tr('Pendukung', 'Contributing', '副因')}: {item.secondaryFactors.join(', ')}
                           </span>
                         )}
                       </td>
 
                       <td className="p-3 align-top max-w-[300px] space-y-1">
                         <p className="text-slate-800">
-                          <strong className="text-amber-900">Akar:</strong>{' '}
+                          <strong className="text-amber-900">{tr('Akar:', 'Root:', '原因:')}</strong>{' '}
                           {item.rootCause || item.description || '-'}
                         </p>
                         {item.correctiveAction && (
@@ -1033,7 +1128,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
 
                       <td className="p-3 align-top text-center whitespace-nowrap">
                         <select
-                          aria-label={`Risiko ${item.code}`}
+                          aria-label={`${tr('Risiko', 'Risk', 'リスク')} ${item.code}`}
                           value={item.severity}
                           onChange={(e) =>
                             handleInlineCaseUpdate(item.id, {
@@ -1051,7 +1146,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                           }`}
                         >
                           {SEVERITIES.map((s) => (
-                            <option key={s} value={s}>{s}</option>
+                            <option key={s} value={s}>{severityLabel(s)}</option>
                           ))}
                         </select>
                       </td>
@@ -1073,9 +1168,9 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                               : 'bg-slate-100 border-slate-300 text-slate-800'
                           }`}
                         >
-                          <option value="open">Open</option>
-                          <option value="in_progress">Proses</option>
-                          <option value="closed">Selesai</option>
+                          <option value="open">{formatStatus('open')}</option>
+                          <option value="in_progress">{formatStatus('in_progress')}</option>
+                          <option value="closed">{formatStatus('closed')}</option>
                         </select>
                       </td>
 
@@ -1085,16 +1180,16 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                             type="button"
                             onClick={() => openEditModal(item)}
                             className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"
-                            title="Edit lengkap Fishbone 4M+1E & 5-Why"
+                            title={tr('Edit lengkap Fishbone 4M+1E & 5-Why', 'Edit full 4M+1E Fishbone & 5-Why', '4M+1Eフィッシュボーンと5-Whyを詳細編集')}
                           >
                             <PenSquare className="w-3 h-3" />
-                            <span>Edit</span>
+                            <span>{tr('Edit', 'Edit', '編集')}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteCase(item)}
                             className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700"
-                            title="Hapus kasus"
+                            title={tr('Hapus kasus', 'Delete case', '案件を削除')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1119,11 +1214,15 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-extrabold truncate">
                     {editingCaseId
-                      ? `Edit Analisa 4M + 1E — ${caseDraft.code}`
-                      : `Buat Analisa 4M + 1E Baru (${caseDraft.code})`}
+                      ? `${tr('Edit Analisa 4M + 1E', 'Edit 4M + 1E Analysis', '4M + 1E 分析を編集')} — ${caseDraft.code}`
+                      : `${tr('Buat Analisa 4M + 1E Baru', 'Create New 4M + 1E Analysis', '新規 4M + 1E 分析を作成')} (${caseDraft.code})`}
                   </h3>
                   <p className="text-[11px] text-slate-300">
-                    Isi kronologi lalu klik &quot;Analisa Otomatis dari Deskripsi&quot; atau lengkapi setiap cabang &amp; 5-Why secara manual.
+                    {tr(
+                      'Isi kronologi lalu klik "Analisa Otomatis dari Deskripsi" atau lengkapi setiap cabang & 5-Why secara manual.',
+                      'Fill in the chronology and click "Auto-Analyze Description" or complete each branch & 5-Why manually.',
+                      '経緯を入力して「説明文から自動分析」をクリックするか、各要因と5-Whyを手動入力してください。'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1141,19 +1240,19 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-6">
                   <label className="block font-bold text-slate-700 mb-1">
-                    Judul Masalah / Temuan *
+                    {tr('Judul Masalah / Temuan *', 'Problem / Finding Title *', '課題・検知事項タイトル *')}
                   </label>
                   <input
                     type="text"
                     required
                     value={caseDraft.title}
                     onChange={(e) => setCaseDraft({ ...caseDraft, title: e.target.value })}
-                    placeholder="Contoh: Kabel area las berantakan & baut jig kendor di line assembly"
+                    placeholder={tr('Contoh: Kabel area las berantakan & baut jig kendor di line assembly', 'e.g., Untidy welding cables & loose jig bolts on assembly line', '例：溶接エリアの配線乱れと組立ライン治具ボルト緩み')}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block font-bold text-slate-700 mb-1">Area / Konteks</label>
+                  <label className="block font-bold text-slate-700 mb-1">{tr('Area / Konteks', 'Area / Context', '領域・コンテキスト')}</label>
                   <select
                     value={caseDraft.domain}
                     onChange={(e) =>
@@ -1162,12 +1261,12 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-800"
                   >
                     {DOMAINS.map((d) => (
-                      <option key={d} value={d}>{d}</option>
+                      <option key={d} value={d}>{domainLabel(d)}</option>
                     ))}
                   </select>
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block font-bold text-slate-700 mb-1">Tanggal Kejadian</label>
+                  <label className="block font-bold text-slate-700 mb-1">{tr('Tanggal Kejadian', 'Incident Date', '発生日')}</label>
                   <input
                     type="date"
                     value={caseDraft.incidentDate}
@@ -1182,7 +1281,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               {/* Row 2: Location, Related SPK, PIC, Severity, Status, Due Date */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-3">
-                  <label className="block font-bold text-slate-700 mb-1">Lokasi / Plant</label>
+                  <label className="block font-bold text-slate-700 mb-1">{tr('Lokasi / Plant', 'Location / Plant', '場所・工場')}</label>
                   <input
                     type="text"
                     value={caseDraft.location}
@@ -1192,13 +1291,13 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block font-bold text-slate-700 mb-1">SPK Terkait (Opsional)</label>
+                  <label className="block font-bold text-slate-700 mb-1">{tr('SPK Terkait (Opsional)', 'Related SPK (Optional)', '関連SPK（任意）')}</label>
                   <select
                     value={caseDraft.relatedSpk || ''}
                     onChange={(e) => setCaseDraft({ ...caseDraft, relatedSpk: e.target.value })}
                     className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
                   >
-                    <option value="">-- Umum (Non-SPK) --</option>
+                    <option value="">{tr('-- Umum (Non-SPK) --', '-- General (Non-SPK) --', '-- 一般（SPK外） --')}</option>
                     {projects.map((p) => (
                       <option key={p.SPK} value={p.SPK}>
                         {p.SPK} · {p['Nama Project']}
@@ -1212,12 +1311,12 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     type="text"
                     value={caseDraft.pic}
                     onChange={(e) => setCaseDraft({ ...caseDraft, pic: e.target.value })}
-                    placeholder="Nama PIC"
+                    placeholder={tr('Nama PIC', 'PIC Name', '担当者名')}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">Risiko</label>
+                  <label className="block font-bold text-slate-700 mb-1">{tr('Risiko', 'Risk', 'リスク')}</label>
                   <select
                     value={caseDraft.severity}
                     onChange={(e) =>
@@ -1226,12 +1325,12 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 font-bold text-slate-800"
                   >
                     {SEVERITIES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
+                      <option key={s} value={s}>{severityLabel(s)}</option>
                     ))}
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">Status</label>
+                  <label className="block font-bold text-slate-700 mb-1">{tr('Status', 'Status', '状態')}</label>
                   <select
                     value={caseDraft.status}
                     onChange={(e) =>
@@ -1239,9 +1338,9 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     }
                     className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 font-bold text-slate-800"
                   >
-                    <option value="open">Open</option>
-                    <option value="in_progress">Proses</option>
-                    <option value="closed">Selesai</option>
+                    <option value="open">{formatStatus('open')}</option>
+                    <option value="in_progress">{formatStatus('in_progress')}</option>
+                    <option value="closed">{formatStatus('closed')}</option>
                   </select>
                 </div>
               </div>
@@ -1250,7 +1349,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="font-bold text-slate-800">
-                    Kronologi / Detail Masalah di Lapangan
+                    {tr('Kronologi / Detail Masalah di Lapangan', 'Chronology / Field Issue Details', '経緯・現場状況の詳細')}
                   </label>
                   <button
                     type="button"
@@ -1258,14 +1357,14 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 text-[11px] font-bold flex items-center gap-1.5 transition"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Analisa Otomatis dari Deskripsi</span>
+                    <span>{tr('Analisa Otomatis dari Deskripsi', 'Auto-Analyze Description', '説明文から自動分析')}</span>
                   </button>
                 </div>
                 <textarea
                   rows={2}
                   value={caseDraft.description}
                   onChange={(e) => setCaseDraft({ ...caseDraft, description: e.target.value })}
-                  placeholder="Jelaskan kondisi yang terjadi (mis: operator belum pakai sarung tangan, kabel power tergenang oli, mesin las error, atau material indent)..."
+                  placeholder={tr('Jelaskan kondisi yang terjadi...', 'Describe what happened...', '発生状況の詳細を入力...')}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
@@ -1275,14 +1374,14 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="font-extrabold text-slate-900">
-                      Pemetaan Cabang Fishbone 4M + 1E
+                      {tr('Pemetaan Cabang Fishbone 4M + 1E', '4M + 1E Fishbone Branch Mapping', '4M + 1E フィッシュボーン要因マッピング')}
                     </h4>
                     <p className="text-[11px] text-slate-500">
-                      Pilih 1 faktor utama &amp; faktor pendukung, lalu tulis poin penyebab tiap cabang (1 poin per baris).
+                      {tr('Pilih 1 faktor utama & faktor pendukung, lalu tulis poin penyebab tiap cabang (1 poin per baris).', 'Pick 1 primary factor & contributing factors, then list causes per branch (1 per line).', '主因1つと副因を選択し、各要因の詳細を1行に1項目ずつ入力してください。')}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-700">Faktor Utama:</span>
+                    <span className="font-bold text-slate-700">{tr('Faktor Utama:', 'Primary Factor:', '主因:')}</span>
                     <select
                       value={caseDraft.primaryFactor}
                       onChange={(e) => {
@@ -1296,7 +1395,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                       className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-bold text-slate-900"
                     >
                       {FOUR_M_ONE_E_BRANCHES.map((b) => (
-                        <option key={b.key} value={b.key}>{b.title}</option>
+                        <option key={b.key} value={b.key}>{branchTitle(b.key)}</option>
                       ))}
                     </select>
                   </div>
@@ -1318,10 +1417,10 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-extrabold text-slate-900">{branch.shortTitle}</span>
+                          <span className="font-extrabold text-slate-900">{branchTitle(branch.key)}</span>
                           {isPrimary ? (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-white">
-                              Utama
+                              {tr('Utama', 'Primary', '主因')}
                             </span>
                           ) : (
                             <button
@@ -1340,7 +1439,9 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                                   : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
                               }`}
                             >
-                              {isSec ? 'Pendukung ✓' : '+ Pendukung'}
+                              {isSec
+                                ? tr('Pendukung ✓', 'Contributing ✓', '副因 ✓')
+                                : tr('+ Pendukung', '+ Contributing', '+ 副因')}
                             </button>
                           )}
                         </div>
@@ -1356,7 +1457,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                               }
                             })
                           }
-                          placeholder={`Poin penyebab ${branch.shortTitle} (1 per baris)...`}
+                          placeholder={`${branchTitle(branch.key)}...`}
                           className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
                         />
                       </div>
@@ -1369,7 +1470,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 <div className="space-y-2.5">
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Why 1 — Gejala Awal</label>
+                    <label className="block font-bold text-slate-700 mb-1">{tr('Why 1 — Gejala Awal', 'Why 1 — Initial Symptom', 'Why 1 — 初期事象')}</label>
                     <input
                       type="text"
                       value={caseDraft.why1}
@@ -1378,7 +1479,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Why 2 — Penyebab Langsung</label>
+                    <label className="block font-bold text-slate-700 mb-1">{tr('Why 2 — Penyebab Langsung', 'Why 2 — Direct Cause', 'Why 2 — 直接原因')}</label>
                     <input
                       type="text"
                       value={caseDraft.why2}
@@ -1387,7 +1488,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Why 3 — Faktor Proses</label>
+                    <label className="block font-bold text-slate-700 mb-1">{tr('Why 3 — Faktor Proses', 'Why 3 — Process Factor', 'Why 3 — プロセス要因')}</label>
                     <input
                       type="text"
                       value={caseDraft.why3}
@@ -1397,7 +1498,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="block font-bold text-slate-600 mb-1">Why 4 (Opsional)</label>
+                      <label className="block font-bold text-slate-600 mb-1">{tr('Why 4 (Opsional)', 'Why 4 (Optional)', 'Why 4（任意）')}</label>
                       <input
                         type="text"
                         value={caseDraft.why4}
@@ -1406,7 +1507,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block font-bold text-slate-600 mb-1">Why 5 (Opsional)</label>
+                      <label className="block font-bold text-slate-600 mb-1">{tr('Why 5 (Opsional)', 'Why 5 (Optional)', 'Why 5（任意）')}</label>
                       <input
                         type="text"
                         value={caseDraft.why5}
@@ -1420,7 +1521,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                 <div className="space-y-2.5">
                   <div>
                     <label className="block font-bold text-amber-900 mb-1">
-                      Akar Masalah Utama (Root Cause)
+                      {tr('Akar Masalah Utama (Root Cause)', 'Primary Root Cause', '真因 (Root Cause)')}
                     </label>
                     <textarea
                       rows={2}
@@ -1431,7 +1532,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-bold text-emerald-900 mb-1">
-                      Tindakan Koreksi Cepat (Containment)
+                      {tr('Tindakan Koreksi Cepat (Containment)', 'Containment / Corrective Action', '応急是正処置')}
                     </label>
                     <textarea
                       rows={2}
@@ -1443,7 +1544,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div className="sm:col-span-2">
                       <label className="block font-bold text-slate-700 mb-1">
-                        Tindakan Pencegahan (Preventive)
+                        {tr('Tindakan Pencegahan (Preventive)', 'Preventive Action', '再発防止策')}
                       </label>
                       <input
                         type="text"
@@ -1453,7 +1554,7 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Target Selesai</label>
+                      <label className="block font-bold text-slate-700 mb-1">{tr('Target Selesai', 'Target Date', '完了目標日')}</label>
                       <input
                         type="date"
                         value={caseDraft.dueDate}
@@ -1471,14 +1572,14 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                 >
-                  Batal
+                  {tr('Batal', 'Cancel', 'キャンセル')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Simpan Analisa 4M + 1E</span>
+                  <span>{tr('Simpan Analisa 4M + 1E', 'Save 4M + 1E Analysis', '4M + 1E 分析を保存')}</span>
                 </button>
               </div>
             </form>

@@ -25,6 +25,7 @@ import {
   Trash2,
   X
 } from 'lucide-react';
+import { useI18n } from '../utils/i18n';
 
 interface SixSigmaSpcViewProps {
   userRole: UserRole;
@@ -59,6 +60,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
   onSaveSpcDatasets,
   showToast
 }) => {
+  const { tx, tr } = useI18n();
   const [spcSourceMode, setSpcSourceMode] = useState<'operational' | 'qcManual'>('qcManual');
   const [opSeriesType, setOpSeriesType] = useState<'leadTime' | 'approval' | 'pchart'>('leadTime');
 
@@ -534,7 +536,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Input QC &amp; Produksi ({spcDatasets.length})
+              {tr(`Input QC & Produksi (${spcDatasets.length})`, `QC & Production Input (${spcDatasets.length})`, `QC・製造測定入力 (${spcDatasets.length})`)}
             </button>
             <button
               type="button"
@@ -545,7 +547,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              SPC Data Operasional Otomatis
+              {tr('SPC Data Operasional Otomatis', 'Operational Auto SPC', '自動運用データSPC')}
             </button>
           </div>
         </div>
@@ -565,7 +567,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
             className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Buat Parameter SPC Baru</span>
+            <span>{tr('Buat Parameter SPC Baru', 'New SPC Parameter', '新規SPC項目追加')}</span>
           </button>
         </div>
       </div>
@@ -584,7 +586,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                Lead Time SPK (I-MR)
+                {tr('Lead Time SPK (I-MR)', 'SPK Lead Time (I-MR)', 'SPKリードタイム (I-MR)')}
               </button>
               <button
                 type="button"
@@ -595,7 +597,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                Tunggu Approval Customer (I-MR)
+                {tr('Tunggu Approval Customer (I-MR)', 'Customer Approval Wait (I-MR)', '顧客承認待ち日数 (I-MR)')}
               </button>
               <button
                 type="button"
@@ -606,13 +608,13 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                Proporsi Delay/Error Bulanan (p-Chart)
+                {tr('Proporsi Delay/Error Bulanan (p-Chart)', 'Monthly Delay/Error Rate (p-Chart)', '月次遅延・エラー率 (p管理図)')}
               </button>
             </div>
 
             {/* Editable USL Targets */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label className="text-slate-600 font-medium">USL Lead Time (hr):</label>
+              <label className="text-slate-600 font-medium">{tr('USL Lead Time (hr):', 'Lead Time USL (d):', 'リードタイムUSL(日):')}</label>
               <input
                 type="number"
                 min={1}
@@ -621,7 +623,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                 onChange={(e) => setUslLeadInput(e.target.value)}
                 className="w-16 rounded-lg border border-slate-300 px-2 py-1 font-mono text-xs text-slate-900"
               />
-              <label className="text-slate-600 font-medium">USL Approval (hr):</label>
+              <label className="text-slate-600 font-medium">{tr('USL Approval (hr):', 'Approval USL (d):', '承認待機USL(日):')}</label>
               <input
                 type="number"
                 min={1}
@@ -636,7 +638,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                 className="min-h-[30px] px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold flex items-center gap-1 whitespace-nowrap"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Terapkan USL</span>
+                <span>{tr('Terapkan USL', 'Apply USL', 'USL適用')}</span>
               </button>
             </div>
           </div>
@@ -645,7 +647,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Rata-rata Defect / Delay (p-bar)</p>
+                  <p className="text-xs text-slate-500">{tr('Rata-rata Defect / Delay (p-bar)', 'Average Defect / Delay (p-bar)', '平均不良・遅延率 (p-bar)')}</p>
                   <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                     {(operationalSpc.monthlyDefectPChart.pBar * 100).toFixed(1)}%
                   </p>
@@ -654,23 +656,23 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   </p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Estimasi DPMO</p>
+                  <p className="text-xs text-slate-500">{tr('Estimasi DPMO', 'Estimated DPMO', '推定 DPMO')}</p>
                   <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                     {operationalSpc.monthlyDefectPChart.dpmo.toLocaleString('id-ID')}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">Defects Per Million Opportunities</p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Sigma Level (Z + 1.5)</p>
+                  <p className="text-xs text-slate-500">{tr('Sigma Level (Z + 1.5)', 'Sigma Level (Z + 1.5)', 'シグマ水準 (Z + 1.5)')}</p>
                   <p className="text-2xl font-bold text-indigo-700 font-mono tabular-nums mt-1">
                     {operationalSpc.monthlyDefectPChart.sigmaLevel !== null
                       ? `${operationalSpc.monthlyDefectPChart.sigmaLevel} σ`
                       : '-'}
                   </p>
-                  <p className="text-xs text-slate-500 mt-1">Target kelas dunia: 6.0 σ</p>
+                  <p className="text-xs text-slate-500 mt-1">{tr('Target kelas dunia: 6.0 σ', 'World-class target: 6.0 σ', '世界水準目標: 6.0 σ')}</p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Bulan Out-of-Control</p>
+                  <p className="text-xs text-slate-500">{tr('Bulan Out-of-Control', 'Out-of-Control Months', '管理限界逸脱月')}</p>
                   <p
                     className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
                       operationalSpc.monthlyDefectPChart.outOfControlCount > 0
@@ -680,7 +682,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   >
                     {operationalSpc.monthlyDefectPChart.outOfControlCount}
                   </p>
-                  <p className="text-xs text-slate-500 mt-1">Melewati batas kontrol UCL</p>
+                  <p className="text-xs text-slate-500 mt-1">{tr('Melewati batas kontrol UCL', 'Exceeds UCL control limit', 'UCL管理上限を超過')}</p>
                 </div>
               </div>
 
@@ -690,16 +692,16 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Rata-rata Proses (CL) &amp; UCL</p>
+                  <p className="text-xs text-slate-500">{tr('Rata-rata Proses (CL) & UCL', 'Process Mean (CL) & UCL', '工程平均 (CL) & UCL')}</p>
                   <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
-                    {currentOpStats.clPrimary !== null ? `${currentOpStats.clPrimary} hr` : '-'}
+                    {currentOpStats.clPrimary !== null ? tx(`${currentOpStats.clPrimary} hr`) : '-'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
-                    UCL {currentOpStats.uclPrimary ?? '-'} hr · {currentOpStats.pointCount} SPK
+                    UCL {currentOpStats.uclPrimary ?? '-'} · {currentOpStats.pointCount} SPK
                   </p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Kapabilitas Cpk / Ppk</p>
+                  <p className="text-xs text-slate-500">{tr('Kapabilitas Cpk / Ppk', 'Cpk / Ppk Capability', '工程能力 Cpk / Ppk')}</p>
                   <p
                     className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
                       getCpkStatusText(currentOpStats.cpk).colorClass
@@ -708,22 +710,22 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     {currentOpStats.cpk !== null ? currentOpStats.cpk : '-'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    {getCpkStatusText(currentOpStats.cpk).label}
+                    {tx(getCpkStatusText(currentOpStats.cpk).label)}
                   </p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Sigma Level &amp; DPMO</p>
+                  <p className="text-xs text-slate-500">{tr('Sigma Level & DPMO', 'Sigma Level & DPMO', 'シグマ水準 & DPMO')}</p>
                   <p className="text-2xl font-bold text-indigo-700 font-mono tabular-nums mt-1">
                     {currentOpStats.sigmaLevel !== null ? `${currentOpStats.sigmaLevel} σ` : '-'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
                     {currentOpStats.dpmo !== null
                       ? `${currentOpStats.dpmo.toLocaleString('id-ID')} DPMO`
-                      : 'Butuh data lengkap'}
+                      : tr('Butuh data lengkap', 'Needs full data', 'データ不足')}
                   </p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <p className="text-xs text-slate-500">Titik Out-of-Control / Melebihi USL</p>
+                  <p className="text-xs text-slate-500">{tr('Titik Out-of-Control / Melebihi USL', 'Out-of-Control / Out-of-Spec Points', '管理限界外 / 規格超過点')}</p>
                   <p
                     className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
                       currentOpStats.outOfControlCount + currentOpStats.outOfSpecCount > 0
@@ -734,7 +736,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     {currentOpStats.outOfControlCount} / {currentOpStats.outOfSpecCount}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    Out-of-control / di atas batas USL
+                    {tr('Out-of-control / di atas batas USL', 'Out-of-control / above USL', '管理限界外 / USL規格超過')}
                   </p>
                 </div>
               </div>
@@ -742,7 +744,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
               <SpcControlChart
                 mode="variable"
                 stats={currentOpStats}
-                unit="hr"
+                unit={tr('hr', 'd', '日')}
                 lsl={0}
                 usl={
                   opSeriesType === 'approval'
@@ -751,8 +753,8 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                 }
                 title={
                   opSeriesType === 'approval'
-                    ? 'I-MR Control Chart — Waktu Tunggu Approval Customer (Konsep → APPROVAL)'
-                    : 'I-MR Control Chart — Lead Time Penyelesaian SPK (Permintaan → Selesai)'
+                    ? tr('I-MR Control Chart — Waktu Tunggu Approval Customer (Konsep → APPROVAL)', 'I-MR Control Chart — Customer Approval Wait Time', 'I-MR 管理図 — 顧客承認待機時間')
+                    : tr('I-MR Control Chart — Lead Time Penyelesaian SPK (Permintaan → Selesai)', 'I-MR Control Chart — SPK Completion Lead Time', 'I-MR 管理図 — SPK完了リードタイム')
                 }
               />
             </>
@@ -793,14 +795,14 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   >
                     {spcDatasets.map((ds) => (
                       <option key={ds.id} value={ds.id}>
-                        {ds.code} — {ds.name} ({ds.chartType} · {ds.samples.length} sampel)
+                        {ds.code} — {ds.name} ({ds.chartType} · {tx(`${ds.samples.length} sampel`)})
                       </option>
                     ))}
                   </select>
 
                   {activeDataset && (
                     <span className="text-xs text-slate-500 font-mono tabular-nums">
-                      {activeDataset.partOrProcess} · Unit: {activeDataset.unit}
+                      {activeDataset.partOrProcess} · {tx('Satuan (Unit)')}: {activeDataset.unit}
                       {activeDataset.lsl !== undefined ? ` · LSL ${activeDataset.lsl}` : ''}
                       {activeDataset.nominal !== undefined ? ` · Nom ${activeDataset.nominal}` : ''}
                       {activeDataset.usl !== undefined ? ` · USL ${activeDataset.usl}` : ''}
@@ -816,7 +818,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                       className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <PenSquare className="w-3.5 h-3.5" />
-                      <span>Edit Spesifikasi</span>
+                      <span>{tr('Edit Spesifikasi', 'Edit Spec', '規格編集')}</span>
                     </button>
                     <button
                       type="button"
@@ -824,7 +826,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                       className="min-h-[34px] px-3 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus Parameter</span>
+                      <span>{tx('Hapus Parameter')}</span>
                     </button>
                   </div>
                 )}
@@ -843,7 +845,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                       {activeDatasetStats.cp ?? '-'} / {activeDatasetStats.cpk ?? '-'}
                     </p>
                     <p className="text-xs text-slate-500 mt-1">
-                      {getCpkStatusText(activeDatasetStats.cpk).label}
+                      {tx(getCpkStatusText(activeDatasetStats.cpk).label)}
                     </p>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -856,7 +858,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     </p>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200 p-4">
-                    <p className="text-xs text-slate-500">Sigma Level &amp; DPMO</p>
+                    <p className="text-xs text-slate-500">{tr('Sigma Level & DPMO', 'Sigma Level & DPMO', 'シグマ水準 & DPMO')}</p>
                     <p className="text-2xl font-bold text-indigo-700 font-mono tabular-nums mt-1">
                       {activeDatasetStats.sigmaLevel !== null
                         ? `${activeDatasetStats.sigmaLevel} σ`
@@ -865,11 +867,11 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
                       {activeDatasetStats.dpmo !== null
                         ? `${activeDatasetStats.dpmo.toLocaleString('id-ID')} DPMO (${activeDatasetStats.estimatedDefectPct}%)`
-                        : 'Isi LSL/USL untuk DPMO'}
+                        : tr('Isi LSL/USL untuk DPMO', 'Set LSL/USL for DPMO', 'DPMO算出にはLSL/USLが必要')}
                     </p>
                   </div>
                   <div className="bg-white rounded-xl border border-slate-200 p-4">
-                    <p className="text-xs text-slate-500">Alert Kontrol / Luar Spec</p>
+                    <p className="text-xs text-slate-500">{tr('Alert Kontrol / Luar Spec', 'Control / Out-of-Spec Alerts', '管理限界・規格外アラート')}</p>
                     <p
                       className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
                         activeDatasetStats.outOfControlCount + activeDatasetStats.outOfSpecCount > 0
@@ -880,7 +882,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                       {activeDatasetStats.outOfControlCount} / {activeDatasetStats.outOfSpecCount}
                     </p>
                     <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
-                      {activeDatasetStats.pointCount} titik · {activeDatasetStats.totalMeasurements} ukur
+                      {tr(`${activeDatasetStats.pointCount} titik · ${activeDatasetStats.totalMeasurements} ukur`, `${activeDatasetStats.pointCount} pts · ${activeDatasetStats.totalMeasurements} readings`, `${activeDatasetStats.pointCount}点 · ${activeDatasetStats.totalMeasurements}回測定`)}
                     </p>
                   </div>
                 </div>
@@ -906,13 +908,13 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     <div>
                       <h4 className="text-xs font-bold text-slate-900">
                         {editingSampleId
-                          ? `Edit Pengukuran Sampel (${sampleLabel})`
-                          : `Form Input Pengukuran Baru — ${activeDataset.code}`}
+                          ? `${tx('Edit Pengukuran Sampel')} (${sampleLabel})`
+                          : `${tx('Input Pengukuran Sampel Baru')} — ${activeDataset.code}`}
                       </h4>
                       <p className="text-[11px] text-slate-500">
                         {activeDataset.chartType === 'I-MR'
-                          ? `Mode I-MR: masukkan 1 nilai pengukuran per titik (${activeDataset.unit}).`
-                          : `Mode X-bar & R (n=${activeDataset.subgroupSize}): masukkan ${activeDataset.subgroupSize} angka dipisahkan koma, misal: 25.01, 25.03, 24.99.`}
+                          ? tr(`Mode I-MR: masukkan 1 nilai pengukuran per titik (${activeDataset.unit}).`, `I-MR Mode: enter 1 measurement value per point (${activeDataset.unit}).`, `I-MRモード：1点につき測定値1つを入力してください (${activeDataset.unit})。`)
+                          : tr(`Mode X-bar & R (n=${activeDataset.subgroupSize}): masukkan ${activeDataset.subgroupSize} angka dipisahkan koma.`, `X-bar & R Mode (n=${activeDataset.subgroupSize}): enter ${activeDataset.subgroupSize} comma-separated numbers.`, `X-bar & Rモード (n=${activeDataset.subgroupSize})：カンマ区切りで${activeDataset.subgroupSize}個の数値を入力してください。`)}
                       </p>
                     </div>
                     <button
@@ -920,7 +922,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                       onClick={() => setShowBatchBox((v) => !v)}
                       className="text-xs font-semibold text-indigo-700 hover:text-indigo-900"
                     >
-                      {showBatchBox ? 'Tutup Input Massal' : '+ Tempel Banyak Data Sekaligus'}
+                      {showBatchBox ? tx('Tutup Paste') : tx('Input Massal (Paste Angka)')}
                     </button>
                   </div>
 
@@ -928,8 +930,8 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
                       <label className="block text-xs font-semibold text-slate-700">
                         {activeDataset.chartType === 'I-MR'
-                          ? 'Tempel daftar angka (pisahkan dengan enter atau koma):'
-                          : 'Tempel daftar subgroup (1 baris = 1 subgroup berisi beberapa angka dipisah koma):'}
+                          ? tr('Tempel daftar angka (pisahkan dengan enter atau koma):', 'Paste measurement numbers (separated by newline or comma):', '測定値を貼り付け（改行またはカンマ区切り）：')
+                          : tr('Tempel daftar subgroup (1 baris = 1 subgroup berisi beberapa angka dipisah koma):', 'Paste subgroup list (1 line = 1 comma-separated subgroup):', 'サブグループ一覧を貼り付け（1行＝1群、カンマ区切り）：')}
                       </label>
                       <textarea
                         rows={3}
@@ -948,7 +950,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                           onClick={handleBatchImport}
                           className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                         >
-                          Tambahkan Semua ke Chart
+                          {tr('Tambahkan Semua ke Chart', 'Add All to Chart', 'すべてグラフに追加')}
                         </button>
                       </div>
                     </div>
@@ -960,7 +962,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   >
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">
-                        Label / Lot / SPK
+                        {tr('Label / Lot / SPK', 'Label / Lot / SPK', 'ラベル / ロット / SPK')}
                       </label>
                       <input
                         type="text"
@@ -971,7 +973,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Tanggal</label>
+                      <label className="block font-semibold text-slate-700 mb-1">{tr('Tanggal', 'Date', '測定日')}</label>
                       <input
                         type="date"
                         value={sampleDate}
@@ -981,7 +983,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     </div>
                     <div className="lg:col-span-2">
                       <label className="block font-semibold text-slate-700 mb-1">
-                        Nilai Pengukuran ({activeDataset.unit}) *
+                        {tr(`Nilai Pengukuran (${activeDataset.unit}) *`, `Measurement Value (${activeDataset.unit}) *`, `測定値 (${activeDataset.unit}) *`)}
                       </label>
                       <input
                         type="text"
@@ -990,8 +992,8 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                         onChange={(e) => setSampleValuesText(e.target.value)}
                         placeholder={
                           activeDataset.chartType === 'I-MR'
-                            ? 'Contoh: 25.02'
-                            : `Contoh: 25.01, 25.03, 24.99`
+                            ? '25.02'
+                            : '25.01, 25.03, 24.99'
                         }
                         className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-mono font-semibold"
                       />
@@ -1004,7 +1006,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                         type="text"
                         value={sampleOperator}
                         onChange={(e) => setSampleOperator(e.target.value)}
-                        placeholder="Nama QC / Operator"
+                        placeholder={tr('Nama QC / Operator', 'QC / Operator Name', 'QC・検査員名')}
                         className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
                       />
                     </div>
@@ -1014,7 +1016,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                         className="flex-1 min-h-[36px] px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        <span>{editingSampleId ? 'Update' : 'Simpan'}</span>
+                        <span>{editingSampleId ? tx('Update Sampel') : tx('Simpan Sampel')}</span>
                       </button>
                       {editingSampleId && (
                         <button
@@ -1022,7 +1024,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                           onClick={resetSampleForm}
                           className="min-h-[36px] px-2.5 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold"
                         >
-                          Batal
+                          {tx('Batal')}
                         </button>
                       )}
                     </div>
@@ -1031,7 +1033,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                         type="text"
                         value={sampleNote}
                         onChange={(e) => setSampleNote(e.target.value)}
-                        placeholder="Catatan kondisi mesin / alat ukur / temuan (opsional)..."
+                        placeholder={tr('Catatan kondisi mesin / alat ukur / temuan (opsional)...', 'Machine / gauge condition / notes (optional)...', '機械・測定器・所見メモ（任意）...')}
                         className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                       />
                     </div>
@@ -1044,25 +1046,25 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                 <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                   <div className="p-4 border-b border-slate-200">
                     <h4 className="text-sm font-bold text-slate-900">
-                      Tabel Riwayat Pengukuran — {activeDataset.code} (Dapat Diedit)
+                      {tr(`Tabel Riwayat Pengukuran — ${activeDataset.code} (Dapat Diedit)`, `Measurement History Table — ${activeDataset.code} (Editable)`, `測定履歴テーブル — ${activeDataset.code}（編集可能）`)}
                     </h4>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                          <th className="py-2.5 px-4">Label</th>
-                          <th className="py-2.5 px-3">Tanggal</th>
-                          <th className="py-2.5 px-3">Data Mentah</th>
+                          <th className="py-2.5 px-4">{tr('Label', 'Label', 'ラベル')}</th>
+                          <th className="py-2.5 px-3">{tr('Tanggal', 'Date', '日付')}</th>
+                          <th className="py-2.5 px-3">{tr('Data Mentah', 'Raw Data', '測定生データ')}</th>
                           <th className="py-2.5 px-3 text-right">
-                            {activeDataset.chartType === 'I-MR' ? 'Nilai (X)' : 'Mean (X-bar)'}
+                            {activeDataset.chartType === 'I-MR' ? tr('Nilai (X)', 'Value (X)', '測定値 (X)') : 'Mean (X-bar)'}
                           </th>
                           <th className="py-2.5 px-3 text-right">
                             {activeDataset.chartType === 'I-MR' ? 'MR' : 'Range (R)'}
                           </th>
-                          <th className="py-2.5 px-3">Inspector &amp; Catatan</th>
-                          <th className="py-2.5 px-3">Status SPC</th>
-                          <th className="py-2.5 px-4 text-right">Aksi</th>
+                          <th className="py-2.5 px-3">{tr('Inspector & Catatan', 'Inspector & Notes', '検査員・備考')}</th>
+                          <th className="py-2.5 px-3">{tr('Status SPC', 'SPC Status', 'SPC状態')}</th>
+                          <th className="py-2.5 px-4 text-right">{tx('Aksi')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
@@ -1097,7 +1099,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                                     {[...pt.outOfControlReasons, ...pt.outOfSpecReasons].join(', ')}
                                   </span>
                                 ) : (
-                                  <span className="font-semibold text-emerald-700">In Control</span>
+                                  <span className="font-semibold text-emerald-700">{tx('Dalam Kendali')}</span>
                                 )}
                               </td>
                               <td className="py-2 px-4 text-right whitespace-nowrap">
@@ -1106,7 +1108,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleEditSampleRow(rawSample)}
-                                      title="Edit sampel"
+                                      title={tx('Edit')}
                                       className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                                     >
                                       <PenSquare className="w-3.5 h-3.5" />
@@ -1115,7 +1117,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteSample(pt.id, pt.label)}
-                                    title="Hapus sampel"
+                                    title={tx('Hapus')}
                                     className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -1149,11 +1151,15 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
               <div>
                 <h3 className="text-sm font-bold">
                   {editingParamId
-                    ? `Edit Spesifikasi Parameter SPC — ${paramDraft.code}`
-                    : 'Buat Parameter Kontrol Six Sigma SPC Baru'}
+                    ? `${tx('Edit Parameter QC SPC')} — ${paramDraft.code}`
+                    : tx('Tambah Parameter QC SPC Baru')}
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Tentukan batas spesifikasi LSL/USL &amp; jenis Control Chart (I-MR atau X-bar &amp; R).
+                  {tr(
+                    'Tentukan batas spesifikasi LSL/USL & jenis Control Chart (I-MR atau X-bar & R).',
+                    'Set specification limits (LSL/USL) and Control Chart type (I-MR or X-bar & R).',
+                    '規格限界 (LSL/USL) と管理図の種類 (I-MR / X-bar & R) を設定します。'
+                  )}
                 </p>
               </div>
               <button
@@ -1168,7 +1174,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
             <form onSubmit={handleSaveParamModal} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Kode SPC</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Kode Parameter')}</label>
                   <input
                     type="text"
                     value={paramDraft.code}
@@ -1177,7 +1183,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tipe Control Chart</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Jenis Peta Kendali')}</label>
                   <select
                     value={paramDraft.chartType}
                     onChange={(e) =>
@@ -1188,13 +1194,13 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-semibold"
                   >
-                    <option value="I-MR">I-MR (1 sampel / titik)</option>
-                    <option value="Xbar-R">X-bar &amp; R (subgroup n=2..5)</option>
+                    <option value="I-MR">{tr('I-MR (1 sampel / titik)', 'I-MR (1 sample / point)', 'I-MR (1点1サンプル)')}</option>
+                    <option value="Xbar-R">{tr('X-bar & R (subgroup n=2..5)', 'X-bar & R (subgroup n=2..5)', 'X-bar & R (群 n=2〜5)')}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    {paramDraft.chartType === 'Xbar-R' ? 'Ukuran Subgroup (n)' : 'Satuan (Unit)'}
+                    {paramDraft.chartType === 'Xbar-R' ? tx('Ukuran Subgroup (n)') : tx('Satuan (Unit)')}
                   </label>
                   {paramDraft.chartType === 'Xbar-R' ? (
                     <select
@@ -1206,7 +1212,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                     >
                       {[2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
-                          n = {n} sampel/grup
+                          n = {n}
                         </option>
                       ))}
                     </select>
@@ -1225,27 +1231,25 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Nama Parameter Kualitas *
+                    {tx('Nama Parameter / CTQ')} *
                   </label>
                   <input
                     type="text"
                     required
                     value={paramDraft.name}
                     onChange={(e) => setParamDraft({ ...paramDraft, name: e.target.value })}
-                    placeholder="Contoh: Diameter Bore Shaft H7"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Part / Mesin / Proses *
+                    {tx('Part / Proses / Drawing')} *
                   </label>
                   <input
                     type="text"
                     required
                     value={paramDraft.partOrProcess}
                     onChange={(e) => setParamDraft({ ...paramDraft, partOrProcess: e.target.value })}
-                    placeholder="Contoh: CNC Turning Line 1 / Bearing Housing"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
@@ -1253,40 +1257,37 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">LSL (Batas Bawah)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('LSL (Batas Bawah)')}</label>
                   <input
                     type="number"
                     step="any"
                     value={paramDraft.lsl}
                     onChange={(e) => setParamDraft({ ...paramDraft, lsl: e.target.value })}
-                    placeholder="Opsional"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target Nominal</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Nominal')}</label>
                   <input
                     type="number"
                     step="any"
                     value={paramDraft.nominal}
                     onChange={(e) => setParamDraft({ ...paramDraft, nominal: e.target.value })}
-                    placeholder="Opsional"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">USL (Batas Atas)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('USL (Batas Atas)')}</label>
                   <input
                     type="number"
                     step="any"
                     value={paramDraft.usl}
                     onChange={(e) => setParamDraft({ ...paramDraft, usl: e.target.value })}
-                    placeholder="Opsional"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Satuan</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Satuan (Unit)')}</label>
                   <input
                     type="text"
                     value={paramDraft.unit}
@@ -1298,12 +1299,11 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Catatan / Alat Ukur</label>
+                <label className="block font-semibold text-slate-700 mb-1">{tx('Catatan Parameter')}</label>
                 <input
                   type="text"
                   value={paramDraft.notes}
                   onChange={(e) => setParamDraft({ ...paramDraft, notes: e.target.value })}
-                  placeholder="Misal: Micrometer Mitutoyo 25-50mm, kalibrasi aktif"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
@@ -1314,14 +1314,14 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
                   onClick={() => setIsParamModalOpen(false)}
                   className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold"
                 >
-                  Batal
+                  {tx('Batal')}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[38px] px-5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Simpan Parameter SPC</span>
+                  <span>{tx('Simpan')}</span>
                 </button>
               </div>
             </form>

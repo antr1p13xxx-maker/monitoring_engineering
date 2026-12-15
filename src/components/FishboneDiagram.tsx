@@ -14,6 +14,7 @@ import {
   FISHBONE_BRANCH_MAP,
   FishboneClassificationKey
 } from '../utils/delayAnalysis';
+import { useI18n } from '../utils/i18n';
 
 interface FishboneDiagramProps {
   branchBuckets: Map<FishboneClassificationKey, AnalyzedDelayItem[]>;
@@ -173,8 +174,48 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
   problemLabel,
   branchOverrides
 }) => {
+  const { tr } = useI18n();
   const hasActiveFilter = selectedBranch !== 'ALL' && selectedBranch !== 'Unclassified';
-  const effectiveProblemLabel = problemLabel?.trim() || 'Keterlambatan Drawing / Design';
+  const defaultProblemLabel = tr(
+    'Keterlambatan Drawing / Design',
+    'Drawing / Design Delay',
+    '設計・図面の遅延'
+  );
+  const effectiveProblemLabel =
+    problemLabel?.trim() && problemLabel.trim() !== 'Keterlambatan Drawing / Design'
+      ? problemLabel.trim()
+      : defaultProblemLabel;
+
+  const branchTitleMap: Record<DelayFishboneCategory, { title: string; sub: string }> = {
+    Customer: {
+      title: tr('Customer & Approval', 'Customer & Approval', '顧客承認・仕様待ち'),
+      sub: tr('Eksternal / Klien', 'External / Client', '顧客・外部要因')
+    },
+    Material: {
+      title: tr('Material & Data Part', 'Material & Part Data', '材料・部品データ'),
+      sub: tr('Material / Part', 'Material / Parts', '材料・部品')
+    },
+    Method: {
+      title: tr('Method & Revisi', 'Method & Revision', '工法・設計修正'),
+      sub: tr('Metode / Proses', 'Method / Process', '工程・手順')
+    },
+    Man: {
+      title: tr('Man & Beban PIC', 'Man & PIC Workload', '要員・担当者負荷'),
+      sub: tr('SDM / Engineer', 'Staff / Engineer', '人員・設計者')
+    },
+    Tools: {
+      title: tr('Tools & Teknis CAD', 'Tools & CAD Technical', 'ツール・CAD設備'),
+      sub: tr('Alat / Software', 'Tools / Software', '治具・ソフト')
+    },
+    Schedule: {
+      title: tr('Schedule & Target', 'Schedule & Target', '日程・目標管理'),
+      sub: tr('Jadwal / Estimasi', 'Schedule / Estimate', '日程・見積り')
+    },
+    Environment: {
+      title: tr('Environment & K3', 'Environment & HSE', '作業環境・安全'),
+      sub: tr('Lingkungan Kerja', 'Work Environment', '職場環境・K3')
+    }
+  };
 
   return (
     <div className="w-full overflow-x-auto pb-1">
@@ -183,7 +224,11 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
           viewBox="0 0 1380 560"
           className="w-full h-auto select-none"
           role="img"
-          aria-label="Diagram Fishbone Ishikawa 6M + Environment Analisa Keterlambatan Drawing dan Design"
+          aria-label={tr(
+            'Diagram Fishbone Ishikawa 6M + Environment Analisa Keterlambatan Drawing dan Design',
+            'Ishikawa 6M + Environment Fishbone Diagram for Drawing & Design Delay Analysis',
+            '設計・図面遅延分析 石川フィッシュボーン図（6M + 環境）'
+          )}
         >
           {/* Left Fish Tail Fin */}
           <path
@@ -212,13 +257,13 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
           <foreignObject x="1132" y="210" width="212" height="140">
             <div className="w-full h-full flex flex-col items-center justify-center text-center px-3 text-white">
               <span className="text-[10px] font-semibold text-blue-200 tracking-wide">
-                Masalah Utama
+                {tr('Masalah Utama', 'Main Problem', '主要課題')}
               </span>
               <span className="text-[15px] font-extrabold leading-tight mt-0.5 line-clamp-2">
                 {effectiveProblemLabel}
               </span>
               <span className="mt-2 text-xs font-bold tabular-nums text-blue-100 border-t border-blue-400/35 pt-1 px-2">
-                {totalDelayed} SPK Terdampak
+                {totalDelayed} {tr('SPK Terdampak', 'Impacted SPKs', '件の遅延SPK')}
               </span>
             </div>
           </foreignObject>
@@ -267,7 +312,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                   role="button"
                   tabIndex={0}
                   aria-pressed={isSelected}
-                  aria-label={`Cabang ${geom.indonesianTitle}: ${items.length} SPK terlambat`}
+                  aria-label={`${tr('Cabang', 'Branch', '要因')}: ${branchOverrides?.[geom.key]?.title?.trim() || branchTitleMap[geom.key].title}: ${items.length} SPK`}
                   onClick={() => onSelectBranch(isSelected ? 'ALL' : geom.key)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -310,10 +355,10 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                         </div>
                         <div className="min-w-0 leading-tight">
                           <div className="text-[12px] font-extrabold truncate">
-                            {branchOverrides?.[geom.key]?.title?.trim() || geom.indonesianTitle}
+                            {branchOverrides?.[geom.key]?.title?.trim() || branchTitleMap[geom.key].title}
                           </div>
                           <div className="text-[10px] text-white/85 truncate tabular-nums">
-                            {geom.subLabel} · {sharePct}%
+                            {branchTitleMap[geom.key].sub} · {sharePct}%
                           </div>
                         </div>
                       </div>
@@ -322,7 +367,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                           {items.length}
                         </div>
                         <div className="text-[9px] text-white/85 leading-tight">
-                          {items.length > 0 ? `${totalDays} hr` : 'SPK'}
+                          {items.length > 0 ? `${totalDays} ${tr('hr', 'd', '日')}` : 'SPK'}
                         </div>
                       </div>
                     </div>
@@ -352,7 +397,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                         <foreignObject x={boxX} y={rowY - 14} width={boxW} height={28}>
                           <div className="w-full h-full flex items-center justify-end text-right pr-1">
                             <span className="text-[11px] italic text-slate-400 truncate">
-                              Belum ada SPK terlambat
+                              {tr('Belum ada SPK terlambat', 'No delayed SPKs', '遅延SPKなし')}
                             </span>
                           </div>
                         </foreignObject>
@@ -396,7 +441,7 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                               className="w-full h-full flex items-center justify-end text-right pr-1 text-[11px] font-bold text-slate-700 hover:text-slate-950"
                             >
                               <span className="truncate">
-                                + {items.length - 2} SPK lainnya di cabang ini →
+                                + {items.length - 2} {tr('SPK lainnya di cabang ini →', 'more SPKs in this branch →', '件の他のSPK →')}
                               </span>
                             </button>
                           ) : (
@@ -407,13 +452,13 @@ export const FishboneDiagram: React.FC<FishboneDiagramProps> = ({
                                   ? onOpenPerSpk(entry.project.SPK)
                                   : onSelectBranch(geom.key)
                               }
-                              title={`${entry.project.SPK} (${entry.delayDays} hari): ${
+                              title={`${entry.project.SPK} (${entry.delayDays} ${tr('hari', 'days', '日')}): ${
                                 entry.explanationText || entry.matchedReasonHint
                               }`}
                               className="w-full h-full flex flex-col justify-center items-end text-right pr-1 group cursor-pointer"
                             >
                               <span className="text-[11px] font-bold text-slate-900 group-hover:underline truncate max-w-full tabular-nums">
-                                • {entry.project.SPK} ({entry.delayDays}h)
+                                • {entry.project.SPK} ({entry.delayDays}{tr('h', 'd', '日')})
                               </span>
                               <span className="text-[10.5px] text-slate-600 truncate max-w-full leading-tight">
                                 {entry.explanationText || entry.matchedReasonHint}

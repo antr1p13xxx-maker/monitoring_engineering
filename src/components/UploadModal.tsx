@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
+import { useI18n } from '../utils/i18n';
 import { 
   CloudUpload, 
   X, 
-  FileCheck, 
   FileText, 
   Box, 
   Link, 
-  ExternalLink,
-  Eye,
-  CheckCircle2,
-  AlertCircle
+  Eye
 } from 'lucide-react';
 
 interface UploadModalProps {
@@ -25,6 +22,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   spk,
   onUploadSuccess
 }) => {
+  const { lang, tr } = useI18n();
   const [activeTab, setActiveTab] = useState<'upload' | 'link'>('upload');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [customLink, setCustomLink] = useState('');
@@ -101,10 +99,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-white tracking-wide truncate">
-                Upload File CAD / PDF Drawing
+                {tr('Upload File CAD / PDF Drawing', 'Upload CAD / PDF Drawing File', 'CAD / PDF図面ファイルのアップロード')}
               </h3>
               <p className="text-xs text-cyan-200/80 mt-0.5 truncate">
-                Target SPK: <span className="text-emerald-300 font-mono font-bold">{spk}</span>
+                {tr('Target SPK:', 'Target SPK:', '対象SPK:')} <span className="text-emerald-300 font-mono font-bold">{spk}</span>
               </p>
             </div>
           </div>
@@ -128,7 +126,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             }`}
           >
             <CloudUpload className="w-4 h-4" />
-            <span>Upload File PDF / CAD</span>
+            <span>{tr('Upload File PDF / CAD', 'Upload PDF / CAD File', 'PDF / CADファイルをアップロード')}</span>
           </button>
           <button
             type="button"
@@ -140,7 +138,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             }`}
           >
             <Link className="w-4 h-4" />
-            <span>Tempel Link Drive</span>
+            <span>{tr('Tempel Link Drive', 'Paste Drive Link', 'Driveリンクを貼り付け')}</span>
           </button>
         </div>
 
@@ -150,8 +148,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center justify-between gap-2">
-                  <span>Pilih Dokumen PDF atau CAD:</span>
-                  <span className="text-[10px] text-slate-400 font-normal shrink-0">Maks. 50 MB</span>
+                  <span>{tr('Pilih Dokumen PDF atau CAD:', 'Select PDF or CAD Document:', 'PDFまたはCADファイルを選択:')}</span>
+                  <span className="text-[10px] text-slate-400 font-normal shrink-0">{tr('Maks. 50 MB', 'Max. 50 MB', '最大 50 MB')}</span>
                 </label>
                 <div className="border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-xl p-4 sm:p-5 text-center bg-slate-50/70 transition">
                   <input
@@ -170,10 +168,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     </div>
                     <div>
                       <p className="text-xs font-bold text-slate-700">
-                        Ketuk untuk memilih file dari perangkat
+                        {tr('Ketuk untuk memilih file dari perangkat', 'Tap to select a file from your device', 'タップして端末からファイルを選択')}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Mendukung <strong className="text-rose-600 font-bold">.PDF</strong>, .STEP, .STP, .DWG, .DXF, .IGES, .ZIP
+                        {lang === 'en' ? (
+                          <>Supports <strong className="text-rose-600 font-bold">.PDF</strong>, .STEP, .STP, .DWG, .DXF, .IGES, .ZIP</>
+                        ) : lang === 'ja' ? (
+                          <>対応形式: <strong className="text-rose-600 font-bold">.PDF</strong>, .STEP, .STP, .DWG, .DXF, .IGES, .ZIP</>
+                        ) : (
+                          <>Mendukung <strong className="text-rose-600 font-bold">.PDF</strong>, .STEP, .STP, .DWG, .DXF, .IGES, .ZIP</>
+                        )}
                       </p>
                     </div>
                   </label>
@@ -200,7 +204,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                         </span>
                       </div>
                       <p className={`text-[10px] mt-0.5 ${isPdf ? 'text-rose-700' : 'text-emerald-700'}`}>
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB • Siap disimpan ke SPK
+                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB • {tr('Siap disimpan ke SPK', 'Ready to save to SPK', 'SPKへの保存準備完了')}
                       </p>
                     </div>
                   </div>
@@ -213,7 +217,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                       className="min-h-[38px] px-3 py-1.5 bg-white hover:bg-rose-100 border border-rose-300 text-rose-700 rounded-lg text-[11px] font-semibold flex items-center space-x-1 shrink-0"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>Lihat PDF</span>
+                      <span>{tr('Lihat PDF', 'View PDF', 'PDFを表示')}</span>
                     </a>
                   )}
                 </div>
@@ -222,19 +226,25 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           ) : (
             <div className="space-y-2">
               <label className="block text-xs font-bold text-slate-800">
-                Tautan File Dokumen PDF atau Folder Google Drive:
+                {tr('Tautan File Dokumen PDF atau Folder Google Drive:', 'PDF Document Link or Google Drive Folder URL:', 'PDFファイルまたはGoogleドライブフォルダのURL:')}
               </label>
               <div className="relative">
                 <input
                   type="url"
                   value={customLink}
                   onChange={(e) => setCustomLink(e.target.value)}
-                  placeholder="https://drive.google.com/file/d/... atau https://drive.google.com/drive/folders/..."
+                  placeholder={tr('https://drive.google.com/file/d/... atau https://drive.google.com/drive/folders/...', 'https://drive.google.com/file/d/... or https://drive.google.com/drive/folders/...', 'https://drive.google.com/file/d/... または https://drive.google.com/drive/folders/...')}
                   className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none placeholder-slate-400"
                 />
               </div>
               <p className="text-[10px] text-slate-400">
-                Pastikan akses berbagi file di Google Drive diatur ke <em>"Siapa saja yang memiliki link"</em> agar tim engineering dapat membukanya.
+                {lang === 'en' ? (
+                  <>Make sure Google Drive sharing access is set to <em>&quot;Anyone with the link&quot;</em> so the engineering team can open it.</>
+                ) : lang === 'ja' ? (
+                  <>技術チームが閲覧できるよう、Googleドライブの共有設定を <em>「リンクを知っている全員」</em> に変更してください。</>
+                ) : (
+                  <>Pastikan akses berbagi file di Google Drive diatur ke <em>&quot;Siapa saja yang memiliki link&quot;</em> agar tim engineering dapat membukanya.</>
+                )}
               </p>
             </div>
           )}
@@ -247,7 +257,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               disabled={isUploading}
               className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
             >
-              Batal
+              {tr('Batal', 'Cancel', 'キャンセル')}
             </button>
             <button
               type="button"
@@ -258,12 +268,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               {isUploading ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Menyimpan File...</span>
+                  <span>{tr('Menyimpan File...', 'Saving File...', 'ファイルを保存中...')}</span>
                 </>
               ) : (
                 <>
                   <CloudUpload className="w-4 h-4" />
-                  <span>{isPdf ? 'Simpan File PDF' : 'Simpan File / Link'}</span>
+                  <span>{isPdf ? tr('Simpan File PDF', 'Save PDF File', 'PDFを保存') : tr('Simpan File / Link', 'Save File / Link', 'ファイル・リンクを保存')}</span>
                 </>
               )}
             </button>

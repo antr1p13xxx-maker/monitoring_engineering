@@ -26,10 +26,12 @@ import {
   Activity,
   MessageCircle,
   Sliders,
-  UserCheck
+  UserCheck,
+  Languages
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MonitoringLogo } from './MonitoringLogo';
+import { AppLanguage, LANGUAGE_META, useI18n } from '../utils/i18n';
 
 interface HeaderProps {
   currentView: 'monitoring' | 'barcodes' | 'kpi' | 'appsScript';
@@ -86,6 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
   const canViewAudit = rolePermissions.auditLog;
   const canViewChat = rolePermissions.teamChat;
   const isReadOnlyUser = isReadOnlyRole(userRole);
+  const { lang, setLang, canSwitchLanguage, tx, tr, formatRole, formatClock } = useI18n();
   const [timeString, setTimeString] = useState<string>('');
   const [showAccountModal, setShowAccountModal] = useState<boolean>(false);
   const [showMobileTools, setShowMobileTools] = useState<boolean>(false);
@@ -124,23 +127,19 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     const updateTime = () => {
-      const now = new Date();
-      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-      const str = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()} • ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} WIB`;
-      setTimeString(str);
+      setTimeString(formatClock(new Date()));
     };
     updateTime();
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [formatClock]);
 
   const selectedStaffObj = activeStaffOptions.find((s) => s.id === selectedStaffId) || null;
 
   const handleVerifyStaffPin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStaffObj) {
-      setPinError('Pilih nama staff terlebih dahulu.');
+      setPinError(tx('Pilih nama staff terlebih dahulu.'));
       return;
     }
     const cleanPin = enteredPin.trim();
@@ -154,7 +153,13 @@ export const Header: React.FC<HeaderProps> = ({
       setPinError('');
       closeAccountModal();
     } else {
-      setPinError(`PIN salah untuk akun ${selectedStaffObj.name}. Hubungi Manager jika lupa PIN.`);
+      setPinError(
+        tr(
+          `PIN salah untuk akun ${selectedStaffObj.name}. Hubungi Manager jika lupa PIN.`,
+          `Incorrect PIN for ${selectedStaffObj.name}. Contact Manager if forgotten.`,
+          `${selectedStaffObj.name} のPINが正しくありません。忘れた場合はマネージャーに連絡してください。`
+        )
+      );
     }
   };
 
@@ -185,10 +190,10 @@ export const Header: React.FC<HeaderProps> = ({
   const shortActorLabel = activeStaff
     ? activeStaff.name
     : userRole === 'Tamu'
-    ? 'Tamu'
+    ? formatRole('Tamu')
     : userRole === 'Viewer'
-    ? 'Viewer'
-    : userRole;
+    ? formatRole('Viewer')
+    : formatRole(userRole);
 
   return (
     <header className="theme-header-bg text-white shadow-lg shadow-slate-950/20 sticky top-0 z-50 border-b border-white/15">
@@ -203,7 +208,11 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-600 p-1'
                 : 'bg-white/95 hover:bg-white p-0.5 sm:p-1 border border-emerald-200/70'
             } rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer relative group transition-transform active:scale-95 flex items-center justify-center shrink-0`}
-            title="Klik untuk upload logo kustom dashboard"
+            title={tr(
+              'Klik untuk upload logo kustom dashboard',
+              'Click to upload custom dashboard logo',
+              'クリックしてカスタムロゴをアップロード'
+            )}
           >
             {logoUrl ? (
               <img src={logoUrl} alt="App Logo" className="w-8 h-8 object-cover rounded-lg" />
@@ -224,21 +233,37 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="min-w-0">
             <div className="flex items-center space-x-1.5 sm:space-x-2">
               <h1 className="text-sm sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-indigo-200 bg-clip-text text-transparent leading-tight truncate">
-                <span className="sm:hidden">Monitoring Engineering</span>
-                <span className="hidden sm:inline">Monitoring Design & Drawing Engineering</span>
+                <span className="sm:hidden">{tx('Monitoring Engineering')}</span>
+                <span className="hidden sm:inline">{tx('Monitoring Design & Drawing Engineering')}</span>
               </h1>
               <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 items-center shrink-0">
-                Live Cloud
+                {tx('Live Cloud')}
               </span>
             </div>
             <p className="hidden md:block text-[11px] text-indigo-200/75 truncate">
-              Industrial Engineering Cloud System • Google Firebase Firestore & Sheets Integrated
+              {tx('Industrial Engineering Cloud System • Google Firebase Firestore & Sheets Integrated')}
             </p>
           </div>
         </div>
 
         {/* Mobile Compact Right Controls (< md) */}
         <div className="flex md:hidden items-center gap-1.5 shrink-0">
+          {canSwitchLanguage && (
+            <button
+              type="button"
+              onClick={() => {
+                const order: AppLanguage[] = ['id', 'en', 'ja'];
+                const next = order[(order.indexOf(lang) + 1) % order.length];
+                setLang(next);
+              }}
+              aria-label={tx('Pilih Bahasa (Khusus Manager)')}
+              title={tx('Pilih Bahasa (Khusus Manager)')}
+              className="min-h-[38px] px-2 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/45 text-amber-100 text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+            >
+              <Languages className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>{LANGUAGE_META[lang].shortLabel}</span>
+            </button>
+          )}
           <PWAInstallButton compactMobile />
 
           {onOpenThemeModal && (
@@ -335,11 +360,11 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         <span className="flex items-center gap-2">
                           <Activity className="w-4 h-4 text-emerald-400" />
-                          <span>Staff Online ({loggedInOnlineCount})</span>
+                          <span>{tx(`Staff Online (${loggedInOnlineCount})`)}</span>
                         </span>
                         {editingOnlineCount > 0 && (
                           <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[10px]">
-                            {editingOnlineCount} Edit
+                            {tx(`${editingOnlineCount} Edit`)}
                           </span>
                         )}
                       </button>
@@ -354,7 +379,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-emerald-200 hover:bg-white/10 flex items-center gap-2"
                       >
                         <Users className="w-4 h-4 text-emerald-400" />
-                        <span>Kelola Staff & PIN</span>
+                        <span>{tx('Kelola Staff & PIN')}</span>
                       </button>
                     )}
                     {userRole === 'Manager' && onOpenStaffPinModal && (
@@ -367,7 +392,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-teal-200 hover:bg-white/10 flex items-center gap-2"
                       >
                         <Sliders className="w-4 h-4 text-teal-400" />
-                        <span>Hak Akses Tampilan Role</span>
+                        <span>{tx('Hak Akses Tampilan Role')}</span>
                       </button>
                     )}
                     {canViewAudit && onOpenStaffPinModal && (
@@ -380,7 +405,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-indigo-200 hover:bg-white/10 flex items-center gap-2"
                       >
                         <History className="w-4 h-4 text-indigo-400" />
-                        <span>Jejak Audit Input</span>
+                        <span>{tx('Jejak Audit Input')}</span>
                       </button>
                     )}
                     {userRole === 'Manager' && onOpenFirebaseModal && (
@@ -393,7 +418,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-amber-200 hover:bg-white/10 flex items-center gap-2"
                       >
                         <Flame className="w-4 h-4 text-amber-400" />
-                        <span>Firebase Console</span>
+                        <span>{tx('Firebase Console')}</span>
                       </button>
                     )}
                     {userRole === 'Manager' && onOpenVercelModal && (
@@ -408,7 +433,7 @@ export const Header: React.FC<HeaderProps> = ({
                         <svg viewBox="0 0 76 65" className="w-3.5 h-3.5 fill-current text-cyan-300">
                           <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
                         </svg>
-                        <span>Deploy Vercel</span>
+                        <span>{tx('Deploy Vercel')}</span>
                       </button>
                     )}
                   </div>
@@ -432,7 +457,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Table2 className="w-3.5 h-3.5" />
-                <span>Monitoring Drawing</span>
+                <span>{tx('Monitoring Drawing')}</span>
               </button>
             )}
             {canViewBarcodes && (
@@ -445,7 +470,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <QrCode className="w-3.5 h-3.5" />
-                <span>Barcode Kastamer</span>
+                <span>{tx('Barcode Kastamer')}</span>
               </button>
             )}
             {canViewKpi && (
@@ -458,9 +483,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
-                <span>Dashboard KPI CDR</span>
+                <span>{tx('Dashboard KPI CDR')}</span>
                 {isReadOnlyUser && (
-                  <span className="text-[9px] bg-white/15 text-slate-200 px-1.5 py-0.2 rounded font-medium">View-Only</span>
+                  <span className="text-[9px] bg-white/15 text-slate-200 px-1.5 py-0.2 rounded font-medium">{tx('View-Only')}</span>
                 )}
               </button>
             )}
@@ -474,7 +499,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <FileCode2 className="w-3.5 h-3.5" />
-                <span>Code.gs & Index.html</span>
+                <span>{tx('Code.gs & Index.html')}</span>
                 <span className="px-1.5 py-0.2 text-[9px] font-extrabold bg-amber-400 text-slate-950 rounded">
                   GAS
                 </span>
@@ -482,16 +507,47 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
+          {/* Manager-Only Multi-Language Switcher (ID / EN / JA) */}
+          {canSwitchLanguage && (
+            <div
+              className="flex items-center bg-slate-950/70 p-0.5 rounded-xl border border-amber-400/35 shadow-sm"
+              title={tx('Pilih Bahasa (Khusus Manager)')}
+              aria-label={tx('Pilih Bahasa (Khusus Manager)')}
+            >
+              <span className="px-2 text-amber-300 flex items-center">
+                <Languages className="w-3.5 h-3.5" />
+              </span>
+              {(['id', 'en', 'ja'] as AppLanguage[]).map((code) => {
+                const active = lang === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setLang(code)}
+                    title={LANGUAGE_META[code].nativeLabel}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-amber-400 text-slate-950 shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {LANGUAGE_META[code].shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Theme Color Customization Button */}
           {onOpenThemeModal && (
             <button
               type="button"
               onClick={onOpenThemeModal}
-              title="Ubah Warna Tema Utama Aplikasi"
+              title={tx('Pengaturan Tema Warna')}
               className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-white/10 hover:bg-white/20 text-white border border-white/20 shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Palette className="w-3.5 h-3.5" />
-              <span>Tema</span>
+              <span>{tx('Tema')}</span>
             </button>
           )}
 
@@ -500,7 +556,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenChat}
-              title={`Buka Chat Tim Online (${totalOnlineCount} pengguna sedang aktif)`}
+              title={tx('Buka Chat Tim Online')}
               className={`relative px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all border shadow-sm cursor-pointer whitespace-nowrap ${
                 unreadChatCount > 0
                   ? 'animate-chat-blink text-white shadow-lg'
@@ -516,7 +572,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 )}
               </span>
-              <span>{unreadChatCount > 0 ? 'Chat Masuk!' : 'Chat Tim'}</span>
+              <span>{unreadChatCount > 0 ? tx('Chat Masuk!') : tx('Chat Tim')}</span>
               <span className="px-1.5 py-0.2 rounded bg-white/15 text-[10px] font-extrabold tabular-nums">
                 {totalOnlineCount}
               </span>
@@ -533,7 +589,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onOpenStaffPinModal('online')}
-              title={`Pantau staff yang sedang online (${loggedInOnlineCount} login, ${onlineSessions.length} total sesi${editingOnlineCount > 0 ? `, ${editingOnlineCount} sedang edit` : ''})`}
+              title={tx('Staff Online')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all border shadow-sm cursor-pointer whitespace-nowrap ${
                 editingOnlineCount > 0
                   ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border-amber-400/45'
@@ -546,10 +602,10 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               />
               <Activity className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Online ({loggedInOnlineCount})</span>
+              <span>{tx(`Online (${loggedInOnlineCount})`)}</span>
               {editingOnlineCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">
-                  {editingOnlineCount} Edit
+                  {tx(`${editingOnlineCount} Edit`)}
                 </span>
               )}
             </button>
@@ -560,11 +616,11 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onOpenStaffPinModal('staff')}
-              title="Lihat PIN Staff, Buat Ulang PIN & Kelola Akun Staff"
+              title={tx('Kelola Staff & PIN')}
               className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Users className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Staff & PIN</span>
+              <span>{tx('Staff & PIN')}</span>
             </button>
           )}
 
@@ -573,11 +629,11 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onOpenStaffPinModal('permissions')}
-              title="Atur menu, panel & data yang bisa dilihat per Role (termasuk Tamu)"
+              title={tx('Hak Akses Tampilan Role')}
               className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-teal-500/20 hover:bg-teal-500/30 text-teal-100 border border-teal-400/35 shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Sliders className="w-3.5 h-3.5 text-teal-300" />
-              <span>Hak Akses</span>
+              <span>{tx('Hak Akses')}</span>
             </button>
           )}
 
@@ -586,11 +642,11 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onOpenStaffPinModal('audit')}
-              title="Lihat Riwayat & Jejak Audit Input Staff"
+              title={tx('Jejak Audit Input')}
               className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-white/10 hover:bg-white/20 text-white border border-white/20 shadow-sm cursor-pointer whitespace-nowrap"
             >
               <History className="w-3.5 h-3.5 text-cyan-300" />
-              <span>Audit Log</span>
+              <span>{tx('Audit Log')}</span>
             </button>
           )}
 
@@ -601,7 +657,7 @@ export const Header: React.FC<HeaderProps> = ({
           {userRole === 'Manager' && onOpenFirebaseModal && (
             <button
               onClick={onOpenFirebaseModal}
-              title="Buka Konfigurasi & Status Google Firebase Console"
+              title={tx('Firebase Console')}
               className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-200 border border-amber-400/35 shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Flame className="w-3.5 h-3.5 text-amber-400" />
@@ -613,7 +669,7 @@ export const Header: React.FC<HeaderProps> = ({
           {userRole === 'Manager' && onOpenVercelModal && (
             <button
               onClick={onOpenVercelModal}
-              title="Konfigurasi & Panduan Deploy ke Vercel (vercel.app)"
+              title={tx('Deploy Vercel')}
               className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-gradient-to-r from-slate-800/90 to-indigo-950/90 hover:from-slate-700 hover:to-indigo-900 text-white border border-indigo-400/30 shadow-sm cursor-pointer whitespace-nowrap"
             >
               <svg viewBox="0 0 76 65" className="w-3 h-3 fill-current text-cyan-300">
@@ -627,27 +683,27 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Clock */}
           <div className="hidden xl:flex items-center space-x-1.5 bg-slate-950/50 px-3 py-1.5 rounded-xl border border-indigo-400/20 text-xs text-cyan-100">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="font-mono text-[11px] tabular-nums">{timeString || 'Memuat waktu...'}</span>
+            <span className="font-mono text-[11px] tabular-nums">{timeString || tx('Memuat waktu...')}</span>
           </div>
 
           {/* Active Staff & Role Switcher Button */}
           <button
             type="button"
             onClick={openAccountModal}
-            title="Pilih Akun Staff & Masukkan PIN Pribadi"
+            title={tx('Login Staff & Verifikasi PIN')}
             className="flex items-center space-x-2 bg-gradient-to-r from-indigo-950/85 to-slate-900/95 hover:from-indigo-900 hover:to-slate-800 px-3 py-1.5 rounded-xl border border-cyan-400/35 shadow-sm cursor-pointer transition"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <div className="text-left leading-tight">
               <span className="text-[10px] text-indigo-200 block">
-                {activeStaff ? 'Operator Aktif:' : 'Mode Akses:'}
+                {activeStaff ? tx('Operator Aktif:') : tx('Mode Akses:')}
               </span>
               <span className="text-xs text-cyan-300 font-bold">
                 {activeStaff
-                  ? `${activeStaff.name} (${activeStaff.role})`
+                  ? `${activeStaff.name} (${formatRole(activeStaff.role)})`
                   : userRole === 'Tamu'
-                  ? 'Tamu (Read-Only)'
-                  : 'Viewer (Read-Only)'}
+                  ? tx('Tamu (Read-Only)')
+                  : tx('Viewer (Read-Only)')}
               </span>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
@@ -671,9 +727,9 @@ export const Header: React.FC<HeaderProps> = ({
                   <KeyRound className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-extrabold">Login Staff & Verifikasi PIN</h3>
+                  <h3 className="text-sm font-extrabold">{tx('Login Staff & Verifikasi PIN')}</h3>
                   <p className="text-[11px] text-slate-400">
-                    Setiap perubahan data dicatat atas nama staff yang login
+                    {tx('Setiap perubahan data dicatat atas nama staff yang login')}
                   </p>
                 </div>
               </div>
@@ -701,9 +757,9 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="flex items-center space-x-2.5">
                     <LogOut className="w-4 h-4 text-slate-400 shrink-0" />
                     <div>
-                      <p className="text-xs font-bold">Mode Viewer (Hanya Lihat)</p>
+                      <p className="text-xs font-bold">{tx('Mode Viewer (Hanya Lihat)')}</p>
                       <p className="text-[10px] text-slate-400">
-                        Kunci form input agar aman; tampilan mengikuti hak akses Viewer
+                        {tx('Kunci form input agar aman; tampilan mengikuti hak akses Viewer')}
                       </p>
                     </div>
                   </div>
@@ -722,9 +778,9 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="flex items-center space-x-2.5">
                     <UserCheck className="w-4 h-4 text-teal-400 shrink-0" />
                     <div>
-                      <p className="text-xs font-bold">Mode Tamu (Read-Only Terbatas)</p>
+                      <p className="text-xs font-bold">{tx('Mode Tamu (Read-Only Terbatas)')}</p>
                       <p className="text-[10px] text-slate-400">
-                        Akses tamu eksternal / lintas divisi sesuai izin yang diatur Manager
+                        {tx('Akses tamu eksternal / lintas divisi sesuai izin yang diatur Manager')}
                       </p>
                     </div>
                   </div>
@@ -736,7 +792,7 @@ export const Header: React.FC<HeaderProps> = ({
               <form onSubmit={handleVerifyStaffPin} className="space-y-3 pt-1 border-t border-slate-800">
                 <div>
                   <label className="block text-xs font-bold text-slate-200 mb-1.5">
-                    1. Pilih Nama Akun Staff
+                    {tx('1. Pilih Nama Akun Staff')}
                   </label>
                   <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
                     {activeStaffOptions.map((stf) => {
@@ -761,7 +817,7 @@ export const Header: React.FC<HeaderProps> = ({
                             </span>
                             <div className="min-w-0">
                               <p className="text-xs font-bold truncate">{stf.name}</p>
-                              <p className="text-[10px] text-cyan-300 font-semibold">{stf.role}</p>
+                              <p className="text-[10px] text-cyan-300 font-semibold">{formatRole(stf.role)}</p>
                             </div>
                           </div>
                           {isPicked && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
@@ -774,9 +830,9 @@ export const Header: React.FC<HeaderProps> = ({
                 {selectedStaffObj && (
                   <div>
                     <label className="block text-xs font-bold text-slate-200 mb-1.5">
-                      2. Masukkan PIN Pribadi{' '}
+                      {tx('2. Masukkan PIN Pribadi')}{' '}
                       <span className="text-cyan-300">
-                        {selectedStaffObj.name} ({selectedStaffObj.role})
+                        {selectedStaffObj.name} ({formatRole(selectedStaffObj.role)})
                       </span>
                     </label>
                     <div className="relative">
@@ -789,14 +845,14 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                         autoFocus
                         required
-                        placeholder="Masukkan PIN pribadi..."
+                        placeholder={tx('Masukkan PIN pribadi...')}
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3.5 pr-11 py-3 text-base sm:text-xs font-mono text-white focus:ring-2 focus:ring-cyan-400 focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowTypedPin((v) => !v)}
                         className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-white"
-                        aria-label={showTypedPin ? 'Sembunyikan PIN' : 'Lihat PIN'}
+                        aria-label={showTypedPin ? tx('Sembunyikan PIN') : tx('Lihat PIN')}
                       >
                         {showTypedPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -817,14 +873,14 @@ export const Header: React.FC<HeaderProps> = ({
                     onClick={closeAccountModal}
                     className="min-h-[44px] px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition"
                   >
-                    Batal
+                    {tx('Batal')}
                   </button>
                   <button
                     type="submit"
                     disabled={!selectedStaffObj}
                     className="min-h-[44px] px-5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow transition"
                   >
-                    Masuk & Aktifkan Akun
+                    {tx('Masuk & Aktifkan Akun')}
                   </button>
                 </div>
               </form>

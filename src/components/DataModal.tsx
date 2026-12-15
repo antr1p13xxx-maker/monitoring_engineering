@@ -10,6 +10,7 @@ import {
   getPendingNoteCategories,
   normalizePendingNotes
 } from '../utils/pendingNotes';
+import { useI18n } from '../utils/i18n';
 import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus, ClipboardList, Trash2 } from 'lucide-react';
 
 interface DataModalProps {
@@ -45,6 +46,7 @@ export const DataModal: React.FC<DataModalProps> = ({
   columns,
   rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
+  const { tr, tx, formatMonth, formatStatus } = useI18n();
   const isManager = userRole === 'Manager';
   const isSupervisor = userRole === 'Supervisor';
   const canConfigureChecklist = isManager || isSupervisor;
@@ -285,10 +287,16 @@ export const DataModal: React.FC<DataModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-extrabold truncate">
-                {initialData ? 'Edit Data Proyek Engineering' : 'Tambah Data Engineering Baru'}
+                {initialData
+                  ? tr('Edit Data Proyek Engineering', 'Edit Engineering Project Data', '設計案件データを編集')
+                  : tr('Tambah Data Engineering Baru', 'Add New Engineering Project', '新規設計案件を追加')}
               </h3>
               <p className="text-[11px] sm:text-xs text-cyan-200/80 truncate">
-                Lengkapi rincian SPK, target desain, dan spesifikasi gambar manufaktur
+                {tr(
+                  'Lengkapi rincian SPK, target desain, dan spesifikasi gambar manufaktur',
+                  'Complete SPK details, design targets, and manufacturing drawing specs',
+                  'SPK詳細、設計目標日、製造図面仕様を入力してください'
+                )}
               </p>
             </div>
           </div>
@@ -304,7 +312,7 @@ export const DataModal: React.FC<DataModalProps> = ({
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 pb-safe">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Bulan *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Bulan', 'Month', '月')} *</label>
               <select
                 name="Bulan"
                 value={formData.Bulan || getCurrentIndonesianMonthName()}
@@ -312,30 +320,23 @@ export const DataModal: React.FC<DataModalProps> = ({
                 required
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
-                <option value="Januari">Januari</option>
-                <option value="Februari">Februari</option>
-                <option value="Maret">Maret</option>
-                <option value="April">April</option>
-                <option value="Mei">Mei</option>
-                <option value="Juni">Juni</option>
-                <option value="Juli">Juli</option>
-                <option value="Agustus">Agustus</option>
-                <option value="September">September</option>
-                <option value="Oktober">Oktober</option>
-                <option value="November">November</option>
-                <option value="Desember">Desember</option>
+                {INDONESIAN_MONTHS.map((m) => (
+                  <option key={m} value={m}>
+                    {formatMonth(m)}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Nomor SPK *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Nomor SPK', 'SPK Number', 'SPK番号')} *</label>
               <input
                 type="text"
                 name="SPK"
                 value={formData.SPK || ''}
                 onChange={handleChange}
                 required
-                placeholder="Cth: SPK-2025-021 atau SPK/2024/01"
+                placeholder={tr('Cth: SPK-2025-021 atau SPK/2024/01', 'e.g. SPK-2025-021 or SPK/2024/01', '例: SPK-2025-021')}
                 className={`w-full text-base sm:text-xs bg-slate-50 border rounded-xl p-2.5 focus:ring-2 focus:outline-none font-mono ${
                   existingSpkMatch
                     ? 'border-amber-400 focus:ring-amber-500'
@@ -345,14 +346,14 @@ export const DataModal: React.FC<DataModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Nomor PO *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Nomor PO', 'PO Number', '注文番号(PO)')} *</label>
               <input
                 type="text"
                 name="Nomor PO"
                 value={formData['Nomor PO'] || ''}
                 onChange={handleChange}
                 required
-                placeholder="Cth: PO/2026/088"
+                placeholder={tr('Cth: PO/2026/088', 'e.g. PO/2026/088', '例: PO/2026/088')}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono"
               />
             </div>
@@ -363,10 +364,18 @@ export const DataModal: React.FC<DataModalProps> = ({
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div className="text-[11px] text-amber-950 min-w-0">
                     <p className="font-bold">
-                      SPK Lama &ldquo;{existingSpkMatch.SPK}&rdquo; sudah terdaftar ({existingSpkMatch['Nama Project']} · {existingSpkMatch.Bulan}).
+                      {tr(
+                        `SPK Lama "${existingSpkMatch.SPK}" sudah terdaftar (${existingSpkMatch['Nama Project']} · ${formatMonth(existingSpkMatch.Bulan)}).`,
+                        `Existing SPK "${existingSpkMatch.SPK}" is already registered (${existingSpkMatch['Nama Project']} · ${formatMonth(existingSpkMatch.Bulan)}).`,
+                        `既存SPK「${existingSpkMatch.SPK}」はすでに登録されています（${existingSpkMatch['Nama Project']} · ${formatMonth(existingSpkMatch.Bulan)}）。`
+                      )}
                     </p>
                     <p className="text-amber-800">
-                      Jika disimpan langsung, data SPK lama akan diperbarui tanpa menghapus checklist yang sudah ada. Atau pilih muat data / buat Sub-SPK baru.
+                      {tr(
+                        'Jika disimpan langsung, data SPK lama akan diperbarui tanpa menghapus checklist yang sudah ada. Atau pilih muat data / buat Sub-SPK baru.',
+                        'Saving directly updates the existing SPK without deleting existing checklists. Or choose Load & Edit / create a new Sub-SPK.',
+                        'そのまま保存すると既存のチェックリストを維持したまま更新されます。または既存データを読み込むか新規Sub-SPKを作成してください。'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -378,7 +387,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                       className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 transition"
                     >
                       <PenSquare className="w-3 h-3" />
-                      <span>Muat &amp; Edit SPK Ini</span>
+                      <span>{tr('Muat & Edit SPK Ini', 'Load & Edit This SPK', 'このSPKを読み込んで編集')}</span>
                     </button>
                   )}
                   <button
@@ -399,61 +408,61 @@ export const DataModal: React.FC<DataModalProps> = ({
             )}
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Customer / Klien *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Customer / Klien', 'Customer / Client', '顧客・取引先')} *</label>
               <input
                 type="text"
                 name="Customer"
                 value={formData.Customer || ''}
                 onChange={handleChange}
                 required
-                placeholder="Cth: PT. Astra International Tbk"
+                placeholder={tr('Cth: PT. Astra International Tbk', 'e.g. PT. Astra International Tbk', '例: PT. Astra International Tbk')}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Status Proyek *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Status Proyek', 'Project Status', '案件ステータス')} *</label>
               <select
                 name="Status"
                 value={formData.Status || 'In Progress'}
                 onChange={handleChange}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-slate-700"
               >
-                <option value="In Progress">In Progress</option>
-                <option value="Selesai">Selesai (Done)</option>
-                <option value="Revisi">Revisi</option>
-                <option value="Batal">Batal</option>
+                <option value="In Progress">{formatStatus('In Progress')}</option>
+                <option value="Selesai">{formatStatus('Selesai')}</option>
+                <option value="Revisi">{formatStatus('Revisi')}</option>
+                <option value="Batal">{formatStatus('Batal')}</option>
               </select>
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Nama Project *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Nama Project', 'Project Name', '案件名')} *</label>
               <input
                 type="text"
                 name="Nama Project"
                 value={formData['Nama Project'] || ''}
                 onChange={handleChange}
                 required
-                placeholder="Cth: Automated Welding Jig Machine Assembly"
+                placeholder={tr('Cth: Automated Welding Jig Machine Assembly', 'e.g. Automated Welding Jig Machine Assembly', '例: 自動溶接治具装置アセンブリ')}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">PIC (Drafter/Engineer) *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('PIC (Drafter/Engineer)', 'PIC (Drafter/Engineer)', '担当者（設計・製図）')} *</label>
               <input
                 type="text"
                 name="PIC"
                 value={formData.PIC || ''}
                 onChange={handleChange}
                 required
-                placeholder="Nama Engineer PIC"
+                placeholder={tr('Nama Engineer PIC', 'Engineer PIC Name', '担当者名')}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Qty Drawing *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Qty Drawing', 'Drawing Qty', '図面枚数')} *</label>
               <input
                 type="number"
                 name="Qty Drawing"
@@ -466,7 +475,7 @@ export const DataModal: React.FC<DataModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Delivery Time Proyek *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Delivery Time Proyek', 'Project Delivery Time', '案件納期')} *</label>
               <input
                 type="date"
                 name="Delivery Time"
@@ -478,7 +487,7 @@ export const DataModal: React.FC<DataModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Permintaan Drawing/Design</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Permintaan Drawing/Design', 'Drawing/Design Request Date', '図面・設計依頼日')}</label>
               <input
                 type="date"
                 name="Permintaan Drawing/Design"
@@ -490,7 +499,7 @@ export const DataModal: React.FC<DataModalProps> = ({
 
             <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Target Design *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Target Design', 'Design Target Date', '設計目標日')} *</label>
                 <input
                   type="date"
                   name="Target Design"
@@ -502,7 +511,7 @@ export const DataModal: React.FC<DataModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Tanggal Penyelesaian</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Tanggal Penyelesaian', 'Completion Date', '完了日')}</label>
                 <input
                   type="date"
                   name="Tanggal Penyelesaian"
@@ -516,14 +525,18 @@ export const DataModal: React.FC<DataModalProps> = ({
             {rolePermissions.cadDriveLink && (
               <div className="md:col-span-3">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Link File CAD / Drawing PDF (Google Drive / Cloud URL)
+                  {tr('Link File CAD / Drawing PDF (Google Drive / Cloud URL)', 'CAD / Drawing PDF File Link (Google Drive / Cloud URL)', 'CAD / 図面PDFリンク（Google Drive / クラウドURL）')}
                 </label>
                 <input
                   type="text"
                   name="File CAD Drive"
                   value={formData['File CAD Drive'] || ''}
                   onChange={handleChange}
-                  placeholder="https://drive.google.com/file/d/... atau upload file PDF/CAD langsung di tabel monitoring"
+                  placeholder={tr(
+                    'https://drive.google.com/file/d/... atau upload file PDF/CAD langsung di tabel monitoring',
+                    'https://drive.google.com/file/d/... or upload PDF/CAD directly from the monitoring table',
+                    'https://drive.google.com/file/d/... または監視テーブルから直接アップロード'
+                  )}
                   className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 />
               </div>
@@ -532,7 +545,7 @@ export const DataModal: React.FC<DataModalProps> = ({
             {customFormColumns.length > 0 && (
               <div className="md:col-span-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
                 <h4 className="text-xs font-extrabold text-slate-900">
-                  Kolom Kustom Tambahan (Konfigurasi Manager)
+                  {tr('Kolom Kustom Tambahan (Konfigurasi Manager)', 'Additional Custom Columns (Manager Config)', '追加カスタム列（マネージャー設定）')}
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                   {customFormColumns.map((col) => {
@@ -564,7 +577,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                               ? '0'
                               : col.inputType === 'date'
                               ? ''
-                              : `Isi ${col.label}...`
+                              : tr(`Isi ${col.label}...`, `Enter ${col.label}...`, `${col.label}を入力...`)
                           }
                           className="w-full text-base sm:text-xs bg-white border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                         />
@@ -581,11 +594,15 @@ export const DataModal: React.FC<DataModalProps> = ({
                   <ListChecks className="w-4 h-4 text-indigo-600 shrink-0" />
                   <div>
                     <h4 className="text-xs font-extrabold text-slate-900">
-                      Item Checklist Wajib untuk Project Ini
+                      {tr('Item Checklist Wajib untuk Project Ini', 'Required Checklist Items for This Project', 'この案件の必須チェックリスト項目')}
                     </h4>
                     <p className="text-[11px] text-slate-600">
                       {isManager
-                        ? 'Tentukan tahapan checklist yang wajib dikerjakan. Item yang tidak dipilih otomatis ditandai N/A.'
+                        ? tr(
+                            'Tentukan tahapan checklist yang wajib dikerjakan. Item yang tidak dipilih otomatis ditandai N/A.',
+                            'Select required checklist stages. Unselected items are automatically marked N/A.',
+                            '必須となるチェック工程を選択してください。未選択の項目は自動的に対象外(N/A)になります。'
+                          )
                         : isSupervisor
                         ? 'Atur usulan tahapan checklist untuk project ini (memerlukan persetujuan Manager agar aktif).'
                         : 'Daftar tahapan checklist yang ditetapkan oleh Manager untuk project ini.'}
@@ -593,7 +610,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold tabular-nums">
-                  {activeRequiredChecklists.length} / {activeChecklistKeys.length} Item Aktif
+                  {activeRequiredChecklists.length} / {activeChecklistKeys.length} {tr('Item Aktif', 'Active Items', '項目有効')}
                 </span>
               </div>
 
@@ -627,7 +644,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                               : 'bg-white text-slate-700 border-slate-300 hover:bg-indigo-50 hover:border-indigo-300'
                           }`}
                         >
-                          {preset.id === 'full' ? `Full ${activeChecklistKeys.length} Item` : preset.label}
+                          {preset.id === 'full' ? tr(`Full ${activeChecklistKeys.length} Item`, `Full ${activeChecklistKeys.length} Items`, `全${activeChecklistKeys.length}項目`) : tx(preset.label)}
                         </button>
                       );
                     })}
@@ -640,7 +657,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                           : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-100'
                       }`}
                     >
-                      Tanpa Checklist
+                      {tr('Tanpa Checklist', 'No Checklist', 'チェックなし')}
                     </button>
                   </div>
 
@@ -711,12 +728,13 @@ export const DataModal: React.FC<DataModalProps> = ({
               return (
                 <div className="md:col-span-3 rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="block text-xs font-extrabold text-rose-950">
-                      Kategori Penyebab Keterlambatan / Revisi (Fishbone 6M + Environment)
+                  <label className="block text-xs font-extrabold text-rose-950">
+                      {tr('Kategori Penyebab Keterlambatan / Revisi (Fishbone 6M + Environment)', 'Delay / Revision Root Cause Category (Fishbone 6M + Environment)', '遅延・修正原因カテゴリ（フィッシュボーン 6M＋環境）')}
                     </label>
                     {delayStatus.isDelayed && (
                       <span className="text-[11px] font-bold text-rose-700 tabular-nums">
-                        {delayStatus.delayType === 'overdue' ? 'Overdue' : 'Selesai Telat'} {delayStatus.delayDays} hari
+                        {delayStatus.delayType === 'overdue' ? tr('Overdue', 'Overdue', '期限超過') : tr('Selesai Telat', 'Finished Late', '遅延完了')}{' '}
+                        {tr(`${delayStatus.delayDays} hari`, `${delayStatus.delayDays} days`, `${delayStatus.delayDays}日`)}
                       </span>
                     )}
                   </div>
@@ -732,28 +750,38 @@ export const DataModal: React.FC<DataModalProps> = ({
                     }}
                     className="w-full text-base sm:text-xs bg-white border border-rose-200 rounded-xl p-2.5 focus:ring-2 focus:ring-rose-500 focus:outline-none font-semibold text-slate-800"
                   >
-                    <option value="">Deteksi Otomatis dari Keterangan</option>
+                    <option value="">{tr('Deteksi Otomatis dari Keterangan', 'Auto-Detect from Notes', '備考から自動判定')}</option>
                     {FISHBONE_BRANCHES.map((branch) => (
                       <option key={branch.key} value={branch.key}>
-                        {branch.title} ({branch.sixMLabel})
+                        {tx(branch.title)} ({branch.sixMLabel})
                       </option>
                     ))}
                   </select>
                   <p className="text-[11px] text-slate-600">
-                    Memudahkan pengelompokan otomatis pada grafik Fishbone & Pareto di tab Analisa Keterlambatan.
+                    {tr(
+                      'Memudahkan pengelompokan otomatis pada grafik Fishbone & Pareto di tab Analisa Keterlambatan.',
+                      'Simplifies automatic grouping in the Fishbone & Pareto charts on the Delay Analysis tab.',
+                      '遅延分析タブの特性要因図およびパレート図での自動分類に利用されます。'
+                    )}
                   </p>
                 </div>
               );
             })()}
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Keterangan / Catatan Tambahan</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {tr('Keterangan / Catatan Tambahan', 'Notes / Additional Remarks', '備考・追加メモ')}
+              </label>
               <textarea
                 name="keterangan"
                 rows={2}
                 value={formData.keterangan || ''}
                 onChange={handleChange}
-                placeholder="Catatan standar toleransi, feedback revisi, atau alasan keterlambatan..."
+                placeholder={tr(
+                  'Catatan standar toleransi, feedback revisi, atau alasan keterlambatan...',
+                  'Tolerance standard notes, revision feedback, or delay reason...',
+                  '公差基準のメモ、修正フィードバック、遅延理由など...'
+                )}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
@@ -766,19 +794,23 @@ export const DataModal: React.FC<DataModalProps> = ({
                   <ClipboardList className="w-4 h-4 text-amber-600 shrink-0" />
                   <div>
                     <h4 className="text-xs font-extrabold text-slate-900">
-                      Catatan Pending / Tindak Lanjut Item
+                      {tr('Catatan Pending / Tindak Lanjut Item', 'Pending / Follow-Up Item Notes', '保留・フォローアップ項目メモ')}
                     </h4>
                     <p className="text-[11px] text-slate-600">
-                      Catat item yang masih tertunda walau pekerjaan utama sudah Selesai (mis. sebagian part list material di-pending). Tidak mempengaruhi nilai KPI.
+                      {tr(
+                        'Catat item yang masih tertunda walau pekerjaan utama sudah Selesai (mis. sebagian part list material di-pending). Tidak mempengaruhi nilai KPI.',
+                        'Track items still pending even when the main task is Completed (e.g. partial BOM items on hold). Does not affect KPI scores.',
+                        '主作業完了後も保留中の項目を記録します（例: 一部BOM部品の保留など）。KPIスコアには影響しません。'
+                      )}
                     </p>
                   </div>
                 </div>
                 <div className="text-[11px] font-semibold text-slate-600 tabular-nums">
                   <span className={openPendingCount > 0 ? 'text-amber-700 font-bold' : ''}>
-                    {openPendingCount} Pending
+                    {openPendingCount} {tr('Pending', 'Pending', '保留中')}
                   </span>
                   <span aria-hidden="true"> · </span>
-                  <span className="text-emerald-700">{resolvedPendingCount} Selesai</span>
+                  <span className="text-emerald-700">{resolvedPendingCount} {tr('Selesai', 'Resolved', '完了')}</span>
                 </div>
               </div>
 
@@ -804,7 +836,11 @@ export const DataModal: React.FC<DataModalProps> = ({
                       handleAddPendingNote();
                     }
                   }}
-                  placeholder="Contoh: Part A & B sudah PO, Part C pending tunggu spek motor..."
+                  placeholder={tr(
+                    'Contoh: Part A & B sudah PO, Part C pending tunggu spek motor...',
+                    'e.g. Part A & B ordered, Part C pending motor spec...',
+                    '例: 部品A・Bは手配済、部品Cはモーター仕様待ち...'
+                  )}
                   className="flex-1 text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                 />
                 <button
@@ -814,7 +850,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                   className="min-h-[38px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Tambah</span>
+                  <span>{tr('Tambah', 'Add', '追加')}</span>
                 </button>
               </div>
 
@@ -834,7 +870,11 @@ export const DataModal: React.FC<DataModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleTogglePendingNoteStatus(pn.id)}
-                          title={isResolved ? 'Buka kembali sebagai Pending' : 'Tandai catatan ini sudah beres'}
+                          title={
+                            isResolved
+                              ? tr('Buka kembali sebagai Pending', 'Reopen as Pending', '保留中に戻す')
+                              : tr('Tandai catatan ini sudah beres', 'Mark this note as resolved', '完了済みにする')
+                          }
                           className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${
                             isResolved
                               ? 'bg-emerald-600 border-emerald-600 text-white'
@@ -848,7 +888,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                             <span className="font-bold text-slate-900">{pn.category}</span>
                             <span aria-hidden="true" className="text-slate-400">·</span>
                             <span className={isResolved ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
-                              {isResolved ? 'Beres' : 'Pending'}
+                              {isResolved ? tr('Beres', 'Resolved', '完了') : tr('Pending', 'Pending', '保留中')}
                             </span>
                             {pn.createdAt && (
                               <>
@@ -866,7 +906,7 @@ export const DataModal: React.FC<DataModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleDeletePendingNote(pn.id)}
-                          title="Hapus catatan"
+                          title={tr('Hapus catatan', 'Delete note', 'メモを削除')}
                           className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -877,7 +917,11 @@ export const DataModal: React.FC<DataModalProps> = ({
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500 italic">
-                  Belum ada catatan pending. Tambahkan poin di atas bila ada part atau dokumen yang masih menunggu tindak lanjut.
+                  {tr(
+                    'Belum ada catatan pending. Tambahkan poin di atas bila ada part atau dokumen yang masih menunggu tindak lanjut.',
+                    'No pending notes yet. Add items above if any parts or documents are still awaiting follow-up.',
+                    '保留メモはまだありません。後続対応待ちの部品や図面がある場合は上から追加してください。'
+                  )}
                 </p>
               )}
             </div>
@@ -891,14 +935,14 @@ export const DataModal: React.FC<DataModalProps> = ({
               onClick={onClose}
               className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
             >
-              Batal
+              {tr('Batal', 'Cancel', 'キャンセル')}
             </button>
             <button
               type="submit"
               className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/25 transition flex items-center justify-center space-x-1.5"
             >
               <Save className="w-4 h-4" />
-              <span>Simpan Data</span>
+              <span>{tr('Simpan Data', 'Save Data', 'データを保存')}</span>
             </button>
           </div>
         </form>

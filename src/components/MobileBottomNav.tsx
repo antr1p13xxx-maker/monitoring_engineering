@@ -2,6 +2,7 @@ import React from 'react';
 import { Table2, PackageCheck, BarChart3, FileCode2, ShieldCheck, QrCode } from 'lucide-react';
 import { RoleViewPermissions, UserRole } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED } from '../utils/roleAccess';
+import { useI18n } from '../utils/i18n';
 
 interface MobileBottomNavProps {
   currentView: 'monitoring' | 'barcodes' | 'kpi' | 'appsScript';
@@ -37,22 +38,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const isBarcodeActive = currentView === 'barcodes';
   const isKpiActive = currentView === 'kpi';
   const isGasActive = currentView === 'appsScript';
+  const { tx, formatRole } = useI18n();
 
   const shortRole = activeStaffName
     ? activeStaffName.split(' ')[0]
-    : userRole === 'Manager'
-    ? 'Manager'
     : userRole === 'Supervisor'
-    ? 'Spv'
-    : userRole === 'Lead'
-    ? 'Lead'
-    : userRole === 'Designer'
-    ? 'Designer'
-    : userRole === 'Drafter'
-    ? 'Drafter'
-    : userRole === 'Tamu'
-    ? 'Tamu'
-    : 'Viewer';
+    ? tx('Spv')
+    : formatRole(userRole);
 
   const triggerHapticFeedback = (durationMs = 12) => {
     try {
@@ -94,7 +86,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   return (
     <nav
-      aria-label="Navigasi Utama Mobile"
+      aria-label={tx('Navigasi Utama Mobile')}
       className="md:hidden fixed bottom-0 inset-x-0 z-50 theme-header-bg backdrop-blur-xl border-t border-white/15 shadow-[0_-8px_24px_rgba(10,15,44,0.35)] pb-safe"
     >
       <div className={`grid ${gridColsClass} gap-1 px-1 pt-1.5`}>
@@ -109,7 +101,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }`}
           >
             <Table2 className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full px-0.5">Drawing</span>
+            <span className="truncate max-w-full px-0.5">{tx('Drawing')}</span>
           </button>
         )}
 
@@ -124,7 +116,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }`}
           >
             <PackageCheck className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full px-0.5">Std Part</span>
+            <span className="truncate max-w-full px-0.5">{tx('Std Part')}</span>
           </button>
         )}
 
@@ -139,7 +131,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }`}
           >
             <QrCode className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full px-0.5">Barcode</span>
+            <span className="truncate max-w-full px-0.5">{tx('Barcode')}</span>
           </button>
         )}
 
@@ -154,7 +146,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }`}
           >
             <BarChart3 className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full px-0.5">KPI CDR</span>
+            <span className="truncate max-w-full px-0.5">{tx('KPI CDR')}</span>
             {pendingApprovalCount > 0 && (
               <span className="absolute top-1 right-1.5 px-1.5 min-w-[16px] h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black flex items-center justify-center leading-none shadow">
                 {pendingApprovalCount}
@@ -174,7 +166,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }`}
           >
             <FileCode2 className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full px-0.5">Code.gs</span>
+            <span className="truncate max-w-full px-0.5">{tx('Code.gs')}</span>
           </button>
         ) : (
           <button

@@ -29,6 +29,7 @@ import {
 } from '../utils/delayAnalysis';
 import { FishboneDiagram } from './FishboneDiagram';
 import { getOpenPendingNotes } from '../utils/pendingNotes';
+import { useI18n } from '../utils/i18n';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -98,12 +99,6 @@ interface DelayAnalysisViewProps {
   rolePermissions?: RoleViewPermissions;
 }
 
-const ACTION_STATUS_LABELS: Record<DelayRcaActionStatus, string> = {
-  open: 'Open',
-  in_progress: 'Proses',
-  closed: 'Selesai'
-};
-
 export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   allProjects,
   periodProjects,
@@ -116,6 +111,12 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   onSaveDelaySummary,
   rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
+  const { lang, tr, tx, formatMonth } = useI18n();
+  const actionStatusLabels: Record<DelayRcaActionStatus, string> = {
+    open: tr('Open', 'Open', '未着手'),
+    in_progress: tr('Proses', 'In Progress', '対応中'),
+    closed: tr('Selesai', 'Closed', '完了')
+  };
   const isReadOnly = isReadOnlyRole(userRole);
   const [scopeMode, setScopeMode] = useState<'all' | 'period'>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
@@ -251,11 +252,13 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
   const scopeLabel =
     scopeMode === 'period'
-      ? activePeriodLabel
+      ? tx(activePeriodLabel)
       : selectedMonth === 'ALL' && selectedYear === 'ALL'
-      ? 'Semua Periode'
+      ? tr('Semua Periode', 'All Periods', '全期間')
       : [
-          selectedMonth !== 'ALL' ? `Bulan ${selectedMonth}` : 'Semua Bulan',
+          selectedMonth !== 'ALL'
+            ? tr(`Bulan ${selectedMonth}`, `Month: ${formatMonth(selectedMonth)}`, `${formatMonth(selectedMonth)}`)
+            : tr('Semua Bulan', 'All Months', '全月'),
           selectedYear !== 'ALL' ? selectedYear : ''
         ]
           .filter(Boolean)
@@ -380,7 +383,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   );
 
   const effectiveProblemLabel =
-    savedScopeSummary.fishboneProblemLabel?.trim() || 'Keterlambatan Drawing / Design';
+    savedScopeSummary.fishboneProblemLabel?.trim() ||
+    tr('Keterlambatan Drawing / Design', 'Drawing / Design Delay', '図面・設計の遅延');
 
   // Executive Conclusion (auto + saved customization)
   const autoExecutive = useMemo(
@@ -492,11 +496,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
     paretoChartRef.current = new ChartJS(ctx, {
       type: 'bar',
       data: {
-        labels: paretoBuckets.map((b) => b.label),
+        labels: paretoBuckets.map((b) => tx(b.label)),
         datasets: [
           {
             type: 'line',
-            label: 'Kumulatif (%)',
+            label: tr('Kumulatif (%)', 'Cumulative (%)', '累積割合 (%)'),
             data: paretoBuckets.map((b) => b.cumulativePercent),
             borderColor: '#0F172A',
             backgroundColor: '#0F172A',
@@ -511,7 +515,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
           },
           {
             type: 'bar',
-            label: 'Jumlah Kasus (SPK)',
+            label: tr('Jumlah Kasus (SPK)', 'Case Count (SPK)', '件数 (SPK)'),
             data: paretoBuckets.map((b) => b.count),
             backgroundColor: paretoBuckets.map((b) => b.barColor),
             borderRadius: 6,
@@ -542,7 +546,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 const idx = items[0]?.dataIndex ?? 0;
                 const bucket = paretoBuckets[idx];
                 if (!bucket) return '';
-                return `Total Telat: ${bucket.totalDelayDays} hari · Rata-rata: ${bucket.avgDelayDays} hr/SPK`;
+                return tr(
+                  `Total Telat: ${bucket.totalDelayDays} hari · Rata-rata: ${bucket.avgDelayDays} hr/SPK`,
+                  `Total Delay: ${bucket.totalDelayDays} days · Avg: ${bucket.avgDelayDays} d/SPK`,
+                  `合計遅延: ${bucket.totalDelayDays}日 · 平均: ${bucket.avgDelayDays}日/SPK`
+                );
               }
             }
           }
@@ -564,7 +572,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             },
             title: {
               display: true,
-              text: 'Jumlah SPK',
+              text: tr('Jumlah SPK', 'SPK Count', 'SPK件数'),
               font: { size: 10, weight: 600 },
               color: '#475569'
             }
@@ -581,7 +589,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             },
             title: {
               display: true,
-              text: 'Kumulatif (%)',
+              text: tr('Kumulatif (%)', 'Cumulative (%)', '累積割合 (%)'),
               font: { size: 10, weight: 600 },
               color: '#0F172A'
             }
@@ -596,7 +604,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
         paretoChartRef.current = null;
       }
     };
-  }, [paretoBuckets, viewMode]);
+  }, [paretoBuckets, viewMode, lang]);
 
   const handleSaveProblemLabel = () => {
     if (isReadOnly || !onSaveDelaySummary) return;
@@ -613,7 +621,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
       ...savedScopeSummary,
       fishboneProblemLabel: ''
     });
-    setProblemLabelDraft('Keterlambatan Drawing / Design');
+    setProblemLabelDraft(tr('Keterlambatan Drawing / Design', 'Drawing / Design Delay', '図面・設計の遅延'));
     setIsEditingProblemLabel(false);
   };
 
@@ -935,7 +943,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             a.action,
             a.pic || '-',
             a.dueDate || '-',
-            ACTION_STATUS_LABELS[a.status]
+            actionStatusLabels[a.status]
           ]),
           theme: 'grid',
           headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontSize: 7.5 },
@@ -1022,7 +1030,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
           ['Kesimpulan Analisa SPK', spkRcaDraft.conclusion || '-'],
           ['Tindakan Koreksi (Containment)', spkRcaDraft.correctiveAction || '-'],
           ['Tindakan Pencegahan (Preventive)', spkRcaDraft.preventiveAction || '-'],
-          ['PIC & Target Selesai CAPA', `${spkRcaDraft.actionPic || p.PIC || '-'} | Target: ${spkRcaDraft.actionDueDate || '-'} | Status: ${ACTION_STATUS_LABELS[spkRcaDraft.actionStatus || 'open']}`]
+          ['PIC & Target Selesai CAPA', `${spkRcaDraft.actionPic || p.PIC || '-'} | Target: ${spkRcaDraft.actionDueDate || '-'} | Status: ${actionStatusLabels[spkRcaDraft.actionStatus || 'open']}`]
         ],
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8.5 },
@@ -1068,10 +1076,18 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-              Analisa Akar Masalah Keterlambatan (Fishbone 6M + Environment, Pareto &amp; RCA Per SPK)
+              {tr(
+                'Analisa Akar Masalah Keterlambatan (Fishbone 6M + Environment, Pareto & RCA Per SPK)',
+                'Delay Root Cause Analysis (Fishbone 6M + Environment, Pareto & Per-SPK RCA)',
+                '遅延根本原因分析（特性要因図 6M+環境・パレート図・SPK別RCA）'
+              )}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Mengelompokkan SPK terlambat, merangkum kesimpulan &amp; action plan, serta menyediakan analisa 5-Why detail per SPK.
+              {tr(
+                'Mengelompokkan SPK terlambat, merangkum kesimpulan & action plan, serta menyediakan analisa 5-Why detail per SPK.',
+                'Groups delayed SPKs, summarizes conclusions & action plans, and provides detailed per-SPK 5-Why analysis.',
+                '遅延SPKを分類し、総括と改善計画を取りまとめ、SPK別の詳細ななぜなぜ5回分析を提供します。'
+              )}
             </p>
           </div>
         </div>
@@ -1088,7 +1104,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Analisa Keseluruhan
+              {tr('Analisa Keseluruhan', 'Overview Analysis', '全体分析')}
             </button>
             <button
               type="button"
@@ -1104,7 +1120,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Analisa Per SPK ({analyzedDelays.length})
+              {tr(
+                `Analisa Per SPK (${analyzedDelays.length})`,
+                `Per-SPK Analysis (${analyzedDelays.length})`,
+                `SPK別分析 (${analyzedDelays.length})`
+              )}
             </button>
           </div>
 
@@ -1124,7 +1144,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Semua Periode
+                {tr('Semua Periode', 'All Periods', '全期間')}
               </button>
               <button
                 type="button"
@@ -1139,14 +1159,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Filter Aktif ({activePeriodLabel})
+                {tr('Filter Aktif', 'Active Filter', '現在の条件')} ({tx(activePeriodLabel)})
               </button>
             </div>
 
             <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200">
               <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <select
-                aria-label="Filter Bulan Analisa Keterlambatan"
+                aria-label={tr('Filter Bulan Analisa Keterlambatan', 'Delay Analysis Month Filter', '遅延分析の月フィルター')}
                 value={scopeMode === 'period' ? 'ALL' : selectedMonth}
                 onChange={(e) => {
                   setScopeMode('all');
@@ -1154,12 +1174,12 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 }}
                 className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
               >
-                <option value="ALL">Semua Bulan</option>
+                <option value="ALL">{tr('Semua Bulan', 'All Months', '全月')}</option>
                 {availableMonths.map((monthName) => {
                   const cnt = monthDelayCounts[monthName] || 0;
                   return (
                     <option key={monthName} value={monthName}>
-                      {monthName}
+                      {formatMonth(monthName)}
                       {cnt > 0 ? ` (${cnt} SPK)` : ''}
                     </option>
                   );
@@ -1170,7 +1190,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 <>
                   <span className="text-slate-300" aria-hidden="true">|</span>
                   <select
-                    aria-label="Filter Tahun Analisa Keterlambatan"
+                    aria-label={tr('Filter Tahun Analisa Keterlambatan', 'Delay Analysis Year Filter', '遅延分析の年フィルター')}
                     value={scopeMode === 'period' ? 'ALL' : selectedYear}
                     onChange={(e) => {
                       setScopeMode('all');
@@ -1178,7 +1198,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     }}
                     className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer tabular-nums"
                   >
-                    <option value="ALL">Semua Tahun</option>
+                    <option value="ALL">{tr('Semua Tahun', 'All Years', '全年')}</option>
                     {availableYears.map((yr) => (
                       <option key={yr} value={yr}>
                         {yr}
@@ -1198,7 +1218,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
             >
               <FileDown className="w-4 h-4 shrink-0" />
-              <span>{viewMode === 'perSpk' ? 'Cetak RCA SPK Ini (PDF)' : 'Cetak Laporan RCA (PDF)'}</span>
+              <span>
+                {viewMode === 'perSpk'
+                  ? tr('Cetak RCA SPK Ini (PDF)', 'Print This SPK RCA (PDF)', 'このSPKのRCAをPDF出力')
+                  : tr('Cetak Laporan RCA (PDF)', 'Print RCA Report (PDF)', 'RCAレポートをPDF出力')}
+              </span>
             </button>
           )}
         </div>
@@ -1207,36 +1231,47 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
       {/* 4-Metric Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Total Kasus Terlambat</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Total Kasus Terlambat', 'Total Delayed Cases', '遅延総件数')}
+          </p>
           <p className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
             {summaryMetrics.total}
           </p>
           <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
-            <span className="text-rose-700 font-semibold">{summaryMetrics.overdueCount} Overdue</span>
+            <span className="text-rose-700 font-semibold">
+              {summaryMetrics.overdueCount} {tr('Overdue', 'Overdue', '期限超過')}
+            </span>
             <span aria-hidden="true"> · </span>
-            <span className="text-amber-700 font-semibold">{summaryMetrics.lateCount} Selesai Telat</span>
+            <span className="text-amber-700 font-semibold">
+              {summaryMetrics.lateCount} {tr('Selesai Telat', 'Finished Late', '遅延完了')}
+            </span>
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Rata-Rata Keterlambatan</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Rata-Rata Keterlambatan', 'Average Delay Duration', '平均遅延日数')}
+          </p>
           <p className="text-2xl font-extrabold text-rose-700 mt-1 tabular-nums">
-            {summaryMetrics.avgDays} hr
+            {summaryMetrics.avgDays} {tr('hr', 'd', '日')}
           </p>
           <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
-            Maksimal: <strong className="text-slate-800">{summaryMetrics.maxDays} hari</strong>
+            {tr('Maksimal:', 'Maximum:', '最大:')}{' '}
+            <strong className="text-slate-800">{summaryMetrics.maxDays} {tr('hari', 'days', '日')}</strong>
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <p className="text-xs font-semibold text-slate-500">Penyebab Terbanyak (Pareto #1)</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Penyebab Terbanyak (Pareto #1)', 'Top Delay Cause (Pareto #1)', '最多要因 (パレート1位)')}
+          </p>
           <p className="text-sm sm:text-base font-extrabold text-slate-900 mt-1.5 truncate">
-            {summaryMetrics.topCause ? summaryMetrics.topCause.label : '-'}
+            {summaryMetrics.topCause ? tx(summaryMetrics.topCause.label) : '-'}
           </p>
           <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
             {summaryMetrics.topCause
               ? `${summaryMetrics.topCause.count} SPK (${summaryMetrics.topCause.percent}%)`
-              : 'Belum ada data keterlambatan'}
+              : tr('Belum ada data keterlambatan', 'No delay data available', '遅延データはありません')}
           </p>
         </div>
 
@@ -1254,16 +1289,22 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               : 'border-slate-200 hover:border-slate-300'
           }`}
         >
-          <p className="text-xs font-semibold text-slate-500">Keterangan &amp; RCA SPK</p>
+          <p className="text-xs font-semibold text-slate-500">
+            {tr('Keterangan & RCA SPK', 'Notes & SPK RCA', '説明・SPK RCA状況')}
+          </p>
           <p className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
             {summaryMetrics.explainedCount} / {summaryMetrics.total}
           </p>
           <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
-            <span className="text-emerald-700 font-semibold">{summaryMetrics.rcaCompletedCount} dianalisa 5-Why</span>
+            <span className="text-emerald-700 font-semibold">
+              {summaryMetrics.rcaCompletedCount} {tr('dianalisa 5-Why', '5-Why analyzed', '5-Why分析済')}
+            </span>
             {summaryMetrics.missingReasonCount > 0 && (
               <>
                 <span aria-hidden="true"> · </span>
-                <span className="text-amber-700 font-semibold">{summaryMetrics.missingReasonCount} kosong</span>
+                <span className="text-amber-700 font-semibold">
+                  {summaryMetrics.missingReasonCount} {tr('kosong', 'missing', '未記入')}
+                </span>
               </>
             )}
           </p>
@@ -1274,10 +1315,18 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
           <Check className="w-8 h-8 text-emerald-600 mx-auto" />
           <h3 className="text-sm font-extrabold text-slate-900">
-            Tidak Ada Keterlambatan pada Cakupan Ini
+            {tr(
+              'Tidak Ada Keterlambatan pada Cakupan Ini',
+              'No Delays in This Scope',
+              'この期間・条件に遅延案件はありません'
+            )}
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Semua proyek pada cakupan {scopeLabel} masih on-track atau selesai tepat waktu sebelum Target Design.
+            {tr(
+              `Semua proyek pada cakupan ${scopeLabel} masih on-track atau selesai tepat waktu sebelum Target Design.`,
+              `All projects in ${scopeLabel} are on-track or completed on time before Target Design.`,
+              `${scopeLabel}のすべての案件は予定通り進行中、または設計目標日前に完了しています。`
+            )}
           </p>
           {(scopeMode === 'period' || selectedMonth !== 'ALL' || selectedYear !== 'ALL') && (
             <button
@@ -1289,7 +1338,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               }}
               className="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
             >
-              Tampilkan Semua Bulan &amp; Periode
+              {tr('Tampilkan Semua Bulan & Periode', 'Show All Months & Periods', '全月・全期間を表示')}
             </button>
           )}
         </div>
@@ -1305,7 +1354,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Keseluruhan</span>
+                <span>{tr('Keseluruhan', 'Overview', '全体一覧')}</span>
               </button>
 
               <select
@@ -1315,7 +1364,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               >
                 {analyzedDelays.map((entry) => (
                   <option key={entry.project.SPK} value={entry.project.SPK}>
-                    {entry.project.SPK} · {entry.project['Nama Project']} ({entry.delayType === 'overdue' ? 'Overdue' : 'Telat'} {entry.delayDays}h)
+                    {entry.project.SPK} · {entry.project['Nama Project']} ({entry.delayType === 'overdue' ? tr('Overdue', 'Overdue', '期限超過') : tr('Telat', 'Late', '遅延')} {entry.delayDays}{tr('h', 'd', '日')})
                   </option>
                 ))}
               </select>
@@ -1330,7 +1379,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     }
                   }}
                   className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700"
-                  title="SPK sebelumnya"
+                  title={tr('SPK sebelumnya', 'Previous SPK', '前のSPK')}
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
@@ -1346,7 +1395,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     }
                   }}
                   className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700"
-                  title="SPK berikutnya"
+                  title={tr('SPK berikutnya', 'Next SPK', '次のSPK')}
                 >
                   <ArrowRight className="w-4 h-4" />
                 </button>
@@ -1361,7 +1410,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Isi Draft Otomatis</span>
+                  <span>{tr('Isi Draft Otomatis', 'Auto-Fill Draft', '自動下書き作成')}</span>
                 </button>
                 <button
                   type="button"
@@ -1369,7 +1418,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <PenSquare className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Edit Form Proyek</span>
+                  <span>{tr('Edit Form Proyek', 'Edit Project Form', '案件フォーム編集')}</span>
                 </button>
                 <button
                   type="button"
@@ -1377,7 +1426,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{spkDraftDirty ? 'Simpan Analisa SPK*' : 'Simpan Analisa SPK'}</span>
+                  <span>
+                    {spkDraftDirty
+                      ? tr('Simpan Analisa SPK*', 'Save SPK Analysis*', 'SPK分析を保存*')
+                      : tr('Simpan Analisa SPK', 'Save SPK Analysis', 'SPK分析を保存')}
+                  </span>
                 </button>
               </div>
             )}
@@ -1390,11 +1443,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span className="font-mono font-bold text-blue-700">{activeSpkItem.project.SPK}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{activeSpkItem.project.Bulan}</span>
+                  <span>{formatMonth(activeSpkItem.project.Bulan)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>Customer: <strong className="text-slate-800">{activeSpkItem.project.Customer}</strong></span>
+                  <span>{tr('Customer:', 'Customer:', '顧客:')} <strong className="text-slate-800">{activeSpkItem.project.Customer}</strong></span>
                   <span aria-hidden="true">·</span>
-                  <span>PIC: <strong className="text-slate-800">{activeSpkItem.project.PIC}</strong></span>
+                  <span>{tr('PIC:', 'PIC:', '担当者:')} <strong className="text-slate-800">{activeSpkItem.project.PIC}</strong></span>
                 </div>
                 <h3 className="text-base font-extrabold text-slate-900 mt-1">
                   {activeSpkItem.project['Nama Project']}
@@ -1407,12 +1460,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     ? 'bg-rose-50 text-rose-800 border border-rose-200'
                     : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}>
-                  {activeSpkItem.delayType === 'overdue' ? 'Overdue Aktif' : 'Selesai Terlambat'}: {activeSpkItem.delayDays} hari
+                  {activeSpkItem.delayType === 'overdue'
+                    ? tr('Overdue Aktif', 'Active Overdue', '現在期限超過')
+                    : tr('Selesai Terlambat', 'Completed Late', '遅延完了')}: {activeSpkItem.delayDays} {tr('hari', 'days', '日')}
                 </div>
                 <div className="text-slate-600">
-                  Target: <strong className="font-mono text-slate-900">{activeSpkItem.targetDate}</strong>
+                  {tr('Target:', 'Target:', '目標:')} <strong className="font-mono text-slate-900">{activeSpkItem.targetDate}</strong>
                   <span aria-hidden="true"> · </span>
-                  Aktual: <strong className="font-mono text-slate-900">{activeSpkItem.actualOrRefDate}</strong>
+                  {tr('Aktual:', 'Actual:', '実績:')} <strong className="font-mono text-slate-900">{activeSpkItem.actualOrRefDate}</strong>
                 </div>
               </div>
             </div>
@@ -1420,29 +1475,39 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             {/* Bottleneck KPI Row */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                <span className="text-slate-500 font-semibold block">Progres Checklist Wajib</span>
+                <span className="text-slate-500 font-semibold block">
+                  {tr('Progres Checklist Wajib', 'Required Checklist Progress', '必須チェックリスト進捗')}
+                </span>
                 <span className="text-sm font-extrabold text-slate-900 mt-1 block tabular-nums">
-                  {activeSpkBottleneck.completedRequired} / {activeSpkBottleneck.totalRequired} item
+                  {activeSpkBottleneck.completedRequired} / {activeSpkBottleneck.totalRequired} {tr('item', 'items', '項目')}
                 </span>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                <span className="text-slate-500 font-semibold block">Tahap Tertahan Pertama</span>
+                <span className="text-slate-500 font-semibold block">
+                  {tr('Tahap Tertahan Pertama', 'First Stalled Stage', '最初の滞留工程')}
+                </span>
                 <span className="text-sm font-extrabold text-amber-800 mt-1 block truncate">
-                  {activeSpkBottleneck.stalledStage || 'Semua checklist wajib selesai'}
+                  {activeSpkBottleneck.stalledStage
+                    ? tx(activeSpkBottleneck.stalledStage)
+                    : tr('Semua checklist wajib selesai', 'All required checklists done', '全必須項目完了')}
                 </span>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                <span className="text-slate-500 font-semibold block">Transisi Terlama</span>
+                <span className="text-slate-500 font-semibold block">
+                  {tr('Transisi Terlama', 'Longest Stage Transition', '最長工程間リードタイム')}
+                </span>
                 <span className="text-sm font-extrabold text-slate-900 mt-1 block truncate tabular-nums">
                   {activeSpkBottleneck.longestGapLabel
-                    ? `${activeSpkBottleneck.longestGapLabel} (${activeSpkBottleneck.longestGapDays}h)`
-                    : 'Belum tercatat'}
+                    ? `${activeSpkBottleneck.longestGapLabel} (${activeSpkBottleneck.longestGapDays}${tr('h', 'd', '日')})`
+                    : tr('Belum tercatat', 'Not recorded yet', '未記録')}
                 </span>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                <span className="text-slate-500 font-semibold block">Catatan Pending Terbuka</span>
+                <span className="text-slate-500 font-semibold block">
+                  {tr('Catatan Pending Terbuka', 'Open Pending Notes', '未解決保留メモ')}
+                </span>
                 <span className="text-sm font-extrabold text-rose-700 mt-1 block tabular-nums">
-                  {activeSpkBottleneck.openPendingCount} item pending
+                  {activeSpkBottleneck.openPendingCount} {tr('item pending', 'pending items', '件保留')}
                 </span>
               </div>
             </div>
@@ -1450,7 +1515,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             {/* Chronological Stage Timeline */}
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-700">
-                Jejak Progres Tahapan &amp; Titik Hambat SPK
+                {tr('Jejak Progres Tahapan & Titik Hambat SPK', 'Stage Progress Trail & SPK Bottlenecks', '工程進捗履歴・SPK滞留ポイント')}
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
                 {activeSpkBottleneck.stages.map((stage) => {
@@ -1466,20 +1531,20 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                           : 'bg-slate-50 border-slate-200 text-slate-500'
                       }`}
                     >
-                      <p className="font-bold truncate text-[11px]" title={stage.label}>
-                        {stage.label}
+                      <p className="font-bold truncate text-[11px]" title={tx(stage.label)}>
+                        {tx(stage.label)}
                       </p>
                       <p className="font-mono text-[11px] mt-1 tabular-nums">
-                        {stage.dateStr || 'Belum selesai'}
+                        {stage.dateStr || tr('Belum selesai', 'Incomplete', '未完了')}
                       </p>
                       <p className="text-[10px] mt-0.5 tabular-nums opacity-80">
                         {stage.gapDaysFromPrev !== null
-                          ? `+${stage.gapDaysFromPrev} hr dari tahap sblm`
+                          ? `+${stage.gapDaysFromPrev} ${tr('hr dari tahap sblm', 'd from prev stage', '日(前工程比)')}`
                           : stage.isDone
-                          ? 'Titik awal'
+                          ? tr('Titik awal', 'Starting point', '開始地点')
                           : isFirstStalled
-                          ? 'Tertahan di tahap ini'
-                          : 'Menunggu'}
+                          ? tr('Tertahan di tahap ini', 'Stalled at this stage', 'この工程で滞留中')
+                          : tr('Menunggu', 'Waiting', '待機中')}
                       </p>
                     </div>
                   );
@@ -1490,7 +1555,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             {activeSpkOpenNotes.length > 0 && (
               <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3 text-xs space-y-1">
                 <p className="font-bold text-amber-950">
-                  Catatan Pending Terbuka Terkait SPK Ini ({activeSpkOpenNotes.length}):
+                  {tr(
+                    `Catatan Pending Terbuka Terkait SPK Ini (${activeSpkOpenNotes.length}):`,
+                    `Open Pending Notes for This SPK (${activeSpkOpenNotes.length}):`,
+                    `このSPKの未解決保留メモ (${activeSpkOpenNotes.length}):`
+                  )}
                 </p>
                 {activeSpkOpenNotes.map((note) => (
                   <p key={note.id} className="text-amber-900">
@@ -1508,10 +1577,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Peta Fishbone SPK {activeSpkItem.project.SPK}
+                  {tr('Peta Fishbone SPK', 'SPK Fishbone Map', 'SPK特性要因マップ')} {activeSpkItem.project.SPK}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Pilih 1 penyebab utama dan tandai faktor pendukung lain bila keterlambatan terjadi karena kombinasi beberapa kendala.
+                  {tr(
+                    'Pilih 1 penyebab utama dan tandai faktor pendukung lain bila keterlambatan terjadi karena kombinasi beberapa kendala.',
+                    'Select 1 primary cause and tag additional contributing factors if multiple issues combined to cause the delay.',
+                    '主要因を1つ選択し、複合要因で遅延した場合は関連要因も追加タグ付けしてください。'
+                  )}
                 </p>
               </div>
               {!isReadOnly && (
@@ -1523,7 +1596,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   }}
                   className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline"
                 >
-                  Reset Penyebab Utama ke Otomatis
+                  {tr('Reset Penyebab Utama ke Otomatis', 'Reset Primary Cause to Auto', '主要因を自動判定に戻す')}
                 </button>
               )}
             </div>
@@ -1552,22 +1625,22 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className={`text-[11px] font-semibold ${isPrimary ? 'text-slate-300' : 'text-slate-500'}`}>
-                          {branch.sixMLabel}
+                          {tx(branch.sixMLabel)}
                         </span>
                         {isPrimary && (
                           <span className="text-[10px] font-bold text-emerald-300">
-                            Penyebab Utama
+                            {tr('Penyebab Utama', 'Primary Cause', '主要因')}
                           </span>
                         )}
                         {!isPrimary && isSecondary && (
                           <span className="text-[10px] font-bold text-amber-800">
-                            Faktor Pendukung
+                            {tr('Faktor Pendukung', 'Contributing Factor', '関連要因')}
                           </span>
                         )}
                       </div>
-                      <h4 className="text-xs sm:text-sm font-extrabold mt-0.5">{branch.title}</h4>
+                      <h4 className="text-xs sm:text-sm font-extrabold mt-0.5">{tx(branch.title)}</h4>
                       <p className={`text-[11px] mt-1 leading-relaxed ${isPrimary ? 'text-slate-300' : 'text-slate-500'}`}>
-                        {branch.description}
+                        {tx(branch.description)}
                       </p>
                     </div>
 
@@ -1591,7 +1664,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                               : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
                           }`}
                         >
-                          {isPrimary ? 'Utama Terpilih' : 'Jadikan Utama'}
+                          {isPrimary ? tr('Utama Terpilih', 'Primary Selected', '主要因に設定中') : tr('Jadikan Utama', 'Set as Primary', '主要因にする')}
                         </button>
                         {!isPrimary && (
                           <button
@@ -1603,7 +1676,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                 : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
                             }`}
                           >
-                            {isSecondary ? 'Pendukung ✓' : '+ Pendukung'}
+                            {isSecondary ? tr('Pendukung ✓', 'Secondary ✓', '関連要因 ✓') : tr('+ Pendukung', '+ Secondary', '+ 関連要因')}
                           </button>
                         )}
                       </div>
@@ -1621,16 +1694,20 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 <ClipboardCheck className="w-4 h-4 text-slate-800 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">
-                    Analisa 5-Why, Kesimpulan &amp; Rencana Perbaikan (CAPA) — {activeSpkItem.project.SPK}
+                    {tr('Analisa 5-Why, Kesimpulan & Rencana Perbaikan (CAPA)', '5-Why Analysis, Conclusion & Corrective Action Plan (CAPA)', 'なぜなぜ5回分析・結論・是正予防処置 (CAPA)')} — {activeSpkItem.project.SPK}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Semua kolom di bawah dapat diedit sesuai kondisi riil di lapangan, lalu disimpan langsung ke database SPK.
+                    {tr(
+                      'Semua kolom di bawah dapat diedit sesuai kondisi riil di lapangan, lalu disimpan langsung ke database SPK.',
+                      'All fields below can be edited to match actual conditions and saved directly to the SPK database.',
+                      '以下の全項目は現場の実態に合わせて編集でき、SPKデータベースへ直接保存されます。'
+                    )}
                   </p>
                 </div>
               </div>
               {activeSpkItem.project.delayRca?.updatedAt && (
                 <span className="text-[11px] text-slate-500 font-mono">
-                  Diperbarui: {activeSpkItem.project.delayRca.updatedBy || '-'} · {activeSpkItem.project.delayRca.updatedAt}
+                  {tr('Diperbarui:', 'Updated:', '更新:')} {activeSpkItem.project.delayRca.updatedBy || '-'} · {activeSpkItem.project.delayRca.updatedAt}
                 </span>
               )}
             </div>
@@ -1640,7 +1717,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               <div className="space-y-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Keterangan / Kronologi Proyek (Sinkron dengan Tabel Monitoring)
+                    {tr(
+                      'Keterangan / Kronologi Proyek (Sinkron dengan Tabel Monitoring)',
+                      'Notes / Project Chronology (Synced with Monitoring Table)',
+                      '備考・案件経緯（監視テーブルと同期）'
+                    )}
                   </label>
                   <textarea
                     rows={2}
@@ -1650,14 +1731,18 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       setSpkKeteranganDraft(e.target.value);
                       setSpkDraftDirty(true);
                     }}
-                    placeholder="Contoh: Menunggu konfirmasi ukuran jig dari kastamer / ada komponen linear guide indent..."
+                    placeholder={tr(
+                      'Contoh: Menunggu konfirmasi ukuran jig dari kastamer / ada komponen linear guide indent...',
+                      'Example: Waiting for jig dimension confirmation from customer / linear guide component backordered...',
+                      '例: 顧客からの治具寸法確認待ち / リニアガイド部品の納期遅延...'
+                    )}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Why 1 — Gejala &amp; Tahap yang Tertahan
+                    {tr('Why 1 — Gejala & Tahap yang Tertahan', 'Why 1 — Symptom & Stalled Stage', 'Why 1 — 発生事象と滞留工程')}
                   </label>
                   <textarea
                     rows={2}
@@ -1673,7 +1758,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Why 2 — Penyebab Lanjutan (Teknis / Eksternal)
+                    {tr('Why 2 — Penyebab Lanjutan (Teknis / Eksternal)', 'Why 2 — Intermediate Cause (Technical / External)', 'Why 2 — 二次要因（技術・外部要因）')}
                   </label>
                   <textarea
                     rows={2}
@@ -1689,7 +1774,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Why 3 — Faktor Sistemik / Pendukung
+                    {tr('Why 3 — Faktor Sistemik / Pendukung', 'Why 3 — Systemic / Contributing Factor', 'Why 3 — 仕組み・背景要因')}
                   </label>
                   <textarea
                     rows={2}
@@ -1706,7 +1791,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-bold text-slate-600 mb-1">
-                      Why 4 — Pendalaman Proses (Opsional)
+                      {tr('Why 4 — Pendalaman Proses (Opsional)', 'Why 4 — Process Deep-Dive (Optional)', 'Why 4 — プロセス深掘り（任意）')}
                     </label>
                     <textarea
                       rows={2}
@@ -1716,13 +1801,13 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                         setSpkRcaDraft((prev) => ({ ...prev, why4: e.target.value }));
                         setSpkDraftDirty(true);
                       }}
-                      placeholder="Mengapa sistem/proses belum mencegah hal di Why 3?"
+                      placeholder={tr('Mengapa sistem/proses belum mencegah hal di Why 3?', 'Why did the system/process fail to prevent Why 3?', 'なぜWhy 3を仕組みで防げなかったか？')}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
                     />
                   </div>
                   <div>
                     <label className="block font-bold text-slate-600 mb-1">
-                      Why 5 — Pendalaman Akar (Opsional)
+                      {tr('Why 5 — Pendalaman Akar (Opsional)', 'Why 5 — Deepest Root (Optional)', 'Why 5 — 真因の深掘り（任意）')}
                     </label>
                     <textarea
                       rows={2}
@@ -1732,7 +1817,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                         setSpkRcaDraft((prev) => ({ ...prev, why5: e.target.value }));
                         setSpkDraftDirty(true);
                       }}
-                      placeholder="Temuan terdalam sebelum Root Cause..."
+                      placeholder={tr('Temuan terdalam sebelum Root Cause...', 'Deepest finding before Root Cause...', '根本原因特定前の最終深掘り...')}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
                     />
                   </div>
@@ -1740,7 +1825,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
                 <div>
                   <label className="block font-bold text-amber-900 mb-1">
-                    Akar Masalah Utama (Root Cause)
+                    {tr('Akar Masalah Utama (Root Cause)', 'Primary Root Cause', '根本原因 (Root Cause)')}
                   </label>
                   <textarea
                     rows={2}
@@ -1759,7 +1844,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               <div className="space-y-3">
                 <div>
                   <label className="block font-bold text-slate-900 mb-1">
-                    Kesimpulan Analisa SPK Ini
+                    {tr('Kesimpulan Analisa SPK Ini', 'Analysis Conclusion for This SPK', 'このSPKの分析結論')}
                   </label>
                   <textarea
                     rows={3}
@@ -1769,14 +1854,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       setSpkRcaDraft((prev) => ({ ...prev, conclusion: e.target.value }));
                       setSpkDraftDirty(true);
                     }}
-                    placeholder="Ringkasan kesimpulan penyebab dan keputusan untuk SPK ini..."
+                    placeholder={tr('Ringkasan kesimpulan penyebab dan keputusan untuk SPK ini...', 'Summary conclusion of causes and decisions for this SPK...', 'このSPKの原因総括と判断内容...')}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-emerald-900 mb-1">
-                    Tindakan Koreksi Cepat (Containment — Agar SPK Ini Segera Tuntas)
+                    {tr('Tindakan Koreksi Cepat (Containment — Agar SPK Ini Segera Tuntas)', 'Immediate Containment Action (To Close This SPK Fast)', '暫定是正措置（当SPKの早期完了対策）')}
                   </label>
                   <textarea
                     rows={2}
@@ -1792,7 +1877,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Tindakan Pencegahan (Preventive — Agar Tidak Terulang di SPK Berikutnya)
+                    {tr('Tindakan Pencegahan (Preventive — Agar Tidak Terulang di SPK Berikutnya)', 'Preventive Action (To Prevent Recurrence in Future SPKs)', '再発防止策（今後のSPK向け恒久対策）')}
                   </label>
                   <textarea
                     rows={2}
@@ -1808,7 +1893,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">PIC Tindak Lanjut</label>
+                    <label className="block font-bold text-slate-700 mb-1">{tr('PIC Tindak Lanjut', 'Follow-Up PIC', '対策担当者')}</label>
                     <input
                       type="text"
                       disabled={isReadOnly}
@@ -1817,12 +1902,12 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                         setSpkRcaDraft((prev) => ({ ...prev, actionPic: e.target.value }));
                         setSpkDraftDirty(true);
                       }}
-                      placeholder={activeSpkItem.project.PIC || 'Nama PIC'}
+                      placeholder={activeSpkItem.project.PIC || tr('Nama PIC', 'PIC Name', '担当者名')}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Target Selesai CAPA</label>
+                    <label className="block font-bold text-slate-700 mb-1">{tr('Target Selesai CAPA', 'CAPA Due Date', 'CAPA完了目標日')}</label>
                     <input
                       type="date"
                       disabled={isReadOnly}
@@ -1835,7 +1920,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Status Tindak Lanjut</label>
+                    <label className="block font-bold text-slate-700 mb-1">{tr('Status Tindak Lanjut', 'Action Status', '対策ステータス')}</label>
                     <select
                       disabled={isReadOnly}
                       value={spkRcaDraft.actionStatus || 'open'}
@@ -1848,9 +1933,9 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       }}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none disabled:opacity-60"
                     >
-                      <option value="open">Open (Belum Dijalankan)</option>
-                      <option value="in_progress">Dalam Proses</option>
-                      <option value="closed">Selesai / Closed</option>
+                      <option value="open">{tr('Open (Belum Dijalankan)', 'Open (Not Started)', '未着手 (Open)')}</option>
+                      <option value="in_progress">{tr('Dalam Proses', 'In Progress', '対応中')}</option>
+                      <option value="closed">{tr('Selesai / Closed', 'Completed / Closed', '完了 (Closed)')}</option>
                     </select>
                   </div>
                 </div>
@@ -1863,7 +1948,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       className="min-h-[40px] px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 transition"
                     >
                       <Save className="w-4 h-4" />
-                      <span>Simpan Analisa, Kesimpulan &amp; CAPA SPK</span>
+                      <span>{tr('Simpan Analisa, Kesimpulan & CAPA SPK', 'Save SPK Analysis, Conclusion & CAPA', 'SPK分析・結論・CAPAを保存')}</span>
                     </button>
                   </div>
                 )}
@@ -1879,10 +1964,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Diagram Fishbone (Ishikawa 6M + Environment)
+                  {tr('Diagram Fishbone (Ishikawa 6M + Environment)', 'Fishbone Diagram (Ishikawa 6M + Environment)', '特性要因図（石川ダイアグラム 6M + 環境）')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Klik salah satu tulang penyebab untuk memfilter daftar SPK dan melihat/mengedit analisis 5-Why di bawah.
+                  {tr(
+                    'Klik salah satu tulang penyebab untuk memfilter daftar SPK dan melihat/mengedit analisis 5-Why di bawah.',
+                    'Click any cause branch to filter the SPK list and view/edit its 5-Why analysis below.',
+                    '要因の枝をクリックすると下のSPK一覧を絞り込み、なぜなぜ5回分析を表示・編集できます。'
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1897,7 +1986,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     }`}
                   >
                     <PenSquare className="w-3.5 h-3.5" />
-                    <span>{isEditingProblemLabel ? 'Tutup Editor Judul' : 'Edit Judul Masalah'}</span>
+                    <span>
+                      {isEditingProblemLabel
+                        ? tr('Tutup Editor Judul', 'Close Title Editor', 'タイトル編集を閉じる')
+                        : tr('Edit Judul Masalah', 'Edit Problem Title', '課題タイトル編集')}
+                    </span>
                   </button>
                 )}
                 {selectedBranch !== 'ALL' && (
@@ -1906,7 +1999,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     onClick={() => setSelectedBranch('ALL')}
                     className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
                   >
-                    Tampilkan Semua Cabang
+                    {tr('Tampilkan Semua Cabang', 'Show All Branches', 'すべての枝を表示')}
                   </button>
                 )}
               </div>
@@ -1915,13 +2008,13 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             {isEditingProblemLabel && !isReadOnly && onSaveDelaySummary && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
                 <span className="font-bold text-slate-700 shrink-0">
-                  Judul Masalah Utama (Kepala Ikan):
+                  {tr('Judul Masalah Utama (Kepala Ikan):', 'Main Problem Title (Fish Head):', '主要課題タイトル（魚の頭）:')}
                 </span>
                 <input
                   type="text"
                   value={problemLabelDraft}
                   onChange={(e) => setProblemLabelDraft(e.target.value)}
-                  placeholder="Keterlambatan Drawing / Design"
+                  placeholder={tr('Keterlambatan Drawing / Design', 'Drawing / Design Delay', '図面・設計の遅延')}
                   className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-900 font-semibold focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 />
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1931,7 +2024,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       onClick={handleResetProblemLabel}
                       className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold"
                     >
-                      Reset
+                      {tr('Reset', 'Reset', 'リセット')}
                     </button>
                   )}
                   <button
@@ -1940,7 +2033,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Simpan</span>
+                    <span>{tr('Simpan', 'Save', '保存')}</span>
                   </button>
                 </div>
               </div>
@@ -1963,7 +2056,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   <div className="flex items-center gap-2 text-slate-700">
                     <HelpCircle className="w-4 h-4 text-slate-500 shrink-0" />
                     <span>
-                      Ada <strong className="tabular-nums text-slate-900">{unclassifiedItems.length}</strong> proyek terlambat yang belum masuk kategori spesifik karena keterangan kosong/umum.
+                      {tr(
+                        `Ada ${unclassifiedItems.length} proyek terlambat yang belum masuk kategori spesifik karena keterangan kosong/umum.`,
+                        `${unclassifiedItems.length} delayed projects are not yet categorized because their notes are empty or generic.`,
+                        `備考が空または一般的なため、特定カテゴリに未分類の遅延案件が ${unclassifiedItems.length} 件あります。`
+                      )}
                     </span>
                   </div>
                   <button
@@ -1980,8 +2077,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     }`}
                   >
                     {selectedBranch === 'Unclassified'
-                      ? 'Tampilkan Semua'
-                      : `Tinjau & Tag (${unclassifiedItems.length})`}
+                      ? tr('Tampilkan Semua', 'Show All', 'すべて表示')
+                      : tr(`Tinjau & Tag (${unclassifiedItems.length})`, `Review & Tag (${unclassifiedItems.length})`, `確認・分類 (${unclassifiedItems.length})`)}
                   </button>
                 </div>
               )}
@@ -1997,10 +2094,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   <BarChart2 className="w-4 h-4 text-slate-700 shrink-0" />
                   <div>
                     <h3 className="text-sm font-extrabold text-slate-900">
-                      Diagram Pareto Penyebab Keterlambatan (80/20)
+                      {tr('Diagram Pareto Penyebab Keterlambatan (80/20)', 'Delay Cause Pareto Chart (80/20)', '遅延要因パレート図 (80/20法則)')}
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Urutan penyebab terbanyak hingga persentase kumulatif untuk prioritas perbaikan.
+                      {tr(
+                        'Urutan penyebab terbanyak hingga persentase kumulatif untuk prioritas perbaikan.',
+                        'Ranked by highest delay frequency and cumulative percentage to prioritize corrective action.',
+                        '改善優先度を決めるため、発生件数順と累積比率を表示します。'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -2014,11 +2115,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-left text-slate-500 border-b border-slate-200">
-                      <th className="py-1.5 pr-2 font-semibold">Kategori</th>
-                      <th className="py-1.5 px-2 text-right font-semibold">Kasus</th>
-                      <th className="py-1.5 px-2 text-right font-semibold">Total Telat</th>
-                      <th className="py-1.5 px-2 text-right font-semibold">Porsi</th>
-                      <th className="py-1.5 pl-2 text-right font-semibold">Kumulatif</th>
+                      <th className="py-1.5 pr-2 font-semibold">{tr('Kategori', 'Category', 'カテゴリ')}</th>
+                      <th className="py-1.5 px-2 text-right font-semibold">{tr('Kasus', 'Cases', '件数')}</th>
+                      <th className="py-1.5 px-2 text-right font-semibold">{tr('Total Telat', 'Total Delay', '合計遅延')}</th>
+                      <th className="py-1.5 px-2 text-right font-semibold">{tr('Porsi', 'Share', '構成比')}</th>
+                      <th className="py-1.5 pl-2 text-right font-semibold">{tr('Kumulatif', 'Cumulative', '累積比')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2032,12 +2133,12 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                           selectedBranch === b.key ? 'bg-slate-100 font-bold' : 'hover:bg-slate-50'
                         }`}
                       >
-                        <td className="py-1.5 pr-2 text-slate-800">{b.label}</td>
+                        <td className="py-1.5 pr-2 text-slate-800">{tx(b.label)}</td>
                         <td className="py-1.5 px-2 text-right tabular-nums text-slate-900 font-semibold">
                           {b.count}
                         </td>
                         <td className="py-1.5 px-2 text-right tabular-nums text-slate-600">
-                          {b.totalDelayDays} hr
+                          {b.totalDelayDays} {tr('hr', 'd', '日')}
                         </td>
                         <td className="py-1.5 px-2 text-right tabular-nums text-slate-600">
                           {b.percent}%
@@ -2060,15 +2161,16 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <h3 className="text-sm font-extrabold text-slate-900">
-                        Analisa 5-Why &amp; Rencana Perbaikan Cabang
+                        {tr('Analisa 5-Why & Rencana Perbaikan Cabang', 'Branch 5-Why Analysis & Improvement Plan', '枝別なぜなぜ5回分析・改善計画')}
                       </h3>
                       <p className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
                         <span>
-                          Fokus: <strong className="text-slate-800">{effectiveActiveFiveWhy.title}</strong> ({activeFiveWhyItems.length} kasus)
+                          {tr('Fokus:', 'Focus:', '対象:')}{' '}
+                          <strong className="text-slate-800">{tx(effectiveActiveFiveWhy.title)}</strong> ({activeFiveWhyItems.length} {tr('kasus', 'cases', '件')})
                         </span>
                         {effectiveActiveFiveWhy.isCustomized && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            Diedit manual
+                            {tr('Diedit manual', 'Manually edited', '手動編集済')}
                           </span>
                         )}
                       </p>
@@ -2077,14 +2179,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <select
-                      aria-label="Pilih cabang 5-Why untuk dilihat atau diedit"
+                      aria-label={tr('Pilih cabang 5-Why untuk dilihat atau diedit', 'Select 5-Why branch to view or edit', '表示・編集する5-Whyの枝を選択')}
                       value={activeFiveWhyBranch.key}
                       onChange={(e) => setSelectedBranch(e.target.value as DelayFishboneCategory)}
                       className="text-[11px] font-bold bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
                     >
                       {FISHBONE_BRANCHES.map((b) => (
                         <option key={b.key} value={b.key}>
-                          {savedScopeSummary.branchOverrides?.[b.key]?.title?.trim() || b.shortTitle}
+                          {savedScopeSummary.branchOverrides?.[b.key]?.title?.trim() || tx(b.shortTitle)}
                         </option>
                       ))}
                     </select>
@@ -2095,11 +2197,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                           <button
                             type="button"
                             onClick={handleResetBranchFiveWhy}
-                            title="Kembalikan analisa cabang ini ke template standar"
+                            title={tr('Kembalikan analisa cabang ini ke template standar', 'Restore this branch analysis to default template', 'この枝の分析を標準テンプレートに戻す')}
                             className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold flex items-center gap-1"
                           >
                             <RotateCcw className="w-3 h-3" />
-                            <span>Reset</span>
+                            <span>{tr('Reset', 'Reset', 'リセット')}</span>
                           </button>
                         )}
                         <button
@@ -2112,7 +2214,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                           }`}
                         >
                           <PenSquare className="w-3 h-3" />
-                          <span>{isEditingBranchFiveWhy ? 'Tutup' : 'Edit Cabang'}</span>
+                          <span>{isEditingBranchFiveWhy ? tr('Tutup', 'Close', '閉じる') : tr('Edit Cabang', 'Edit Branch', '枝を編集')}</span>
                         </button>
                       </>
                     )}
@@ -2123,7 +2225,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   <div className="space-y-2.5 text-xs">
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
-                        Nama / Fokus Cabang Fishbone
+                        {tr('Nama / Fokus Cabang Fishbone', 'Fishbone Branch Name / Focus', '特性要因図の枝名称・焦点')}
                       </label>
                       <input
                         type="text"
@@ -2134,7 +2236,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     </div>
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
-                        1. Gejala &amp; Dampak (Why 1)
+                        {tr('1. Gejala & Dampak (Why 1)', '1. Symptom & Impact (Why 1)', '1. 事象と影響 (Why 1)')}
                       </label>
                       <textarea
                         rows={2}
@@ -2145,7 +2247,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     </div>
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
-                        2. Penyebab Lanjutan (Why 2)
+                        {tr('2. Penyebab Lanjutan (Why 2)', '2. Intermediate Cause (Why 2)', '2. 二次要因 (Why 2)')}
                       </label>
                       <textarea
                         rows={2}
@@ -2157,44 +2259,44 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block font-bold text-slate-600 mb-1">
-                          3. Pendalaman (Why 3 — Opsional)
+                          {tr('3. Pendalaman (Why 3 — Opsional)', '3. Deep-Dive (Why 3 — Optional)', '3. 深掘り (Why 3 — 任意)')}
                         </label>
                         <textarea
                           rows={2}
                           value={branchDraft.why3}
                           onChange={(e) => setBranchDraft((p) => ({ ...p, why3: e.target.value }))}
-                          placeholder="Tambahkan Why 3 jika perlu..."
+                          placeholder={tr('Tambahkan Why 3 jika perlu...', 'Add Why 3 if needed...', '必要に応じてWhy 3を入力...')}
                           className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
                         />
                       </div>
                       <div>
                         <label className="block font-bold text-slate-600 mb-1">
-                          4. Pendalaman (Why 4 — Opsional)
+                          {tr('4. Pendalaman (Why 4 — Opsional)', '4. Deep-Dive (Why 4 — Optional)', '4. 深掘り (Why 4 — 任意)')}
                         </label>
                         <textarea
                           rows={2}
                           value={branchDraft.why4}
                           onChange={(e) => setBranchDraft((p) => ({ ...p, why4: e.target.value }))}
-                          placeholder="Tambahkan Why 4 jika perlu..."
+                          placeholder={tr('Tambahkan Why 4 jika perlu...', 'Add Why 4 if needed...', '必要に応じてWhy 4を入力...')}
                           className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
                         />
                       </div>
                     </div>
                     <div>
                       <label className="block font-bold text-slate-600 mb-1">
-                        5. Faktor Terdalam (Why 5 — Opsional)
+                        {tr('5. Faktor Terdalam (Why 5 — Opsional)', '5. Deepest Factor (Why 5 — Optional)', '5. 最深部要因 (Why 5 — 任意)')}
                       </label>
                       <textarea
                         rows={2}
                         value={branchDraft.why5}
                         onChange={(e) => setBranchDraft((p) => ({ ...p, why5: e.target.value }))}
-                        placeholder="Pendalaman ke-5 sebelum kesimpulan Root Cause..."
+                        placeholder={tr('Pendalaman ke-5 sebelum kesimpulan Root Cause...', '5th depth before Root Cause conclusion...', '根本原因前の第5深掘り...')}
                         className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
                       />
                     </div>
                     <div>
                       <label className="block font-bold text-amber-900 mb-1">
-                        Akar Masalah Utama (Root Cause)
+                        {tr('Akar Masalah Utama (Root Cause)', 'Primary Root Cause', '根本原因 (Root Cause)')}
                       </label>
                       <textarea
                         rows={2}
@@ -2205,7 +2307,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     </div>
                     <div>
                       <label className="block font-bold text-emerald-900 mb-1">
-                        Tindakan Koreksi &amp; Pencegahan (CAPA)
+                        {tr('Tindakan Koreksi & Pencegahan (CAPA)', 'Corrective & Preventive Action (CAPA)', '是正・予防処置 (CAPA)')}
                       </label>
                       <textarea
                         rows={2}
@@ -2220,7 +2322,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                         onClick={() => setIsEditingBranchFiveWhy(false)}
                         className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                       >
-                        Batal
+                        {tr('Batal', 'Cancel', 'キャンセル')}
                       </button>
                       <button
                         type="button"
@@ -2228,18 +2330,18 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                         className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        <span>Simpan Cabang</span>
+                        <span>{tr('Simpan Cabang', 'Save Branch', '枝を保存')}</span>
                       </button>
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-2.5 text-xs">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="font-bold text-slate-900 block mb-0.5">1. Gejala &amp; Dampak (Why 1)</span>
+                      <span className="font-bold text-slate-900 block mb-0.5">{tr('1. Gejala & Dampak (Why 1)', '1. Symptom & Impact (Why 1)', '1. 事象と影響 (Why 1)')}</span>
                       <p className="text-slate-700 leading-relaxed">{effectiveActiveFiveWhy.why1}</p>
                     </div>
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="font-bold text-slate-900 block mb-0.5">2. Penyebab Lanjutan (Why 2)</span>
+                      <span className="font-bold text-slate-900 block mb-0.5">{tr('2. Penyebab Lanjutan (Why 2)', '2. Intermediate Cause (Why 2)', '2. 二次要因 (Why 2)')}</span>
                       <p className="text-slate-700 leading-relaxed">{effectiveActiveFiveWhy.why2}</p>
                     </div>
                     {(effectiveActiveFiveWhy.why3 || effectiveActiveFiveWhy.why4 || effectiveActiveFiveWhy.why5) && (
@@ -2265,12 +2367,12 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       </div>
                     )}
                     <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-                      <span className="font-bold text-amber-950 block mb-0.5">Akar Masalah (Root Cause)</span>
+                      <span className="font-bold text-amber-950 block mb-0.5">{tr('Akar Masalah (Root Cause)', 'Root Cause', '根本原因 (Root Cause)')}</span>
                       <p className="text-amber-900 leading-relaxed">{effectiveActiveFiveWhy.rootCause}</p>
                     </div>
                     <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
                       <div>
-                        <span className="font-bold text-emerald-950 block mb-0.5">Tindakan Koreksi &amp; Pencegahan (CAPA)</span>
+                        <span className="font-bold text-emerald-950 block mb-0.5">{tr('Tindakan Koreksi & Pencegahan (CAPA)', 'Corrective & Preventive Action (CAPA)', '是正・予防処置 (CAPA)')}</span>
                         <p className="text-emerald-900 leading-relaxed">{effectiveActiveFiveWhy.correctiveAction}</p>
                       </div>
                       {!isReadOnly && onSaveDelaySummary && (
@@ -2280,7 +2382,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                           className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 underline flex items-center gap-1"
                         >
                           <Plus className="w-3 h-3" />
-                          <span>Masukkan CAPA ke Action Plan Departemen</span>
+                          <span>{tr('Masukkan CAPA ke Action Plan Departemen', 'Add CAPA to Department Action Plan', 'CAPAを部門アクションプランへ追加')}</span>
                         </button>
                       )}
                     </div>
@@ -2291,7 +2393,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               {activeFiveWhyItems.length > 0 && (
                 <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
                   <p className="font-bold text-slate-700">
-                    SPK di Cabang Ini (Klik untuk buka Analisa Per SPK):
+                    {tr('SPK di Cabang Ini (Klik untuk buka Analisa Per SPK):', 'SPKs in This Branch (Click to open Per-SPK RCA):', 'この枝のSPK（クリックでSPK別分析を開く）:')}
                   </p>
                   {activeFiveWhyItems.slice(0, 3).map((item) => (
                     <button
@@ -2317,14 +2419,16 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 <FileText className="w-4 h-4 text-slate-800 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">
-                    Kesimpulan Analisa &amp; Langkah Tindak Lanjut ({scopeLabel})
+                    {tr('Kesimpulan Analisa & Langkah Tindak Lanjut', 'Analysis Conclusion & Follow-Up Plan', '分析総括・フォローアップ方針')} ({scopeLabel})
                   </h3>
                   <p className="text-xs text-slate-500">
                     {effectiveHeadline}
                     {(savedScopeSummary.customConclusion?.trim() || savedScopeSummary.customHeadline?.trim()) && (
                       <>
                         <span aria-hidden="true"> · </span>
-                        <span className="text-slate-700 font-semibold">Kesimpulan sudah disesuaikan manual</span>
+                        <span className="text-slate-700 font-semibold">
+                          {tr('Kesimpulan sudah disesuaikan manual', 'Conclusion manually customized', '結論は手動編集済み')}
+                        </span>
                       </>
                     )}
                   </p>
@@ -2340,7 +2444,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                       className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset Otomatis</span>
+                      <span>{tr('Reset Otomatis', 'Reset to Auto', '自動生成に戻す')}</span>
                     </button>
                   )}
                   <button
@@ -2353,7 +2457,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     }`}
                   >
                     <PenSquare className="w-3.5 h-3.5" />
-                    <span>{isEditingConclusion ? 'Tutup Editor' : 'Edit Kesimpulan & Keputusan'}</span>
+                    <span>
+                      {isEditingConclusion
+                        ? tr('Tutup Editor', 'Close Editor', '編集を閉じる')
+                        : tr('Edit Kesimpulan & Keputusan', 'Edit Conclusion & Decision', '結論・決定事項を編集')}
+                    </span>
                   </button>
                 </div>
               )}
@@ -2363,7 +2471,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Judul / Sorotan Utama Kesimpulan
+                    {tr('Judul / Sorotan Utama Kesimpulan', 'Conclusion Headline / Highlight', '結論見出し・ハイライト')}
                   </label>
                   <input
                     type="text"
@@ -2375,7 +2483,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Narasi Kesimpulan &amp; Prioritas Perbaikan
+                    {tr('Narasi Kesimpulan & Prioritas Perbaikan', 'Conclusion Narrative & Improvement Priorities', '総括内容・改善優先事項')}
                   </label>
                   <textarea
                     rows={5}
@@ -2386,13 +2494,17 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Keputusan Rapat / Arahan Manager &amp; Supervisor (Opsional)
+                    {tr('Keputusan Rapat / Arahan Manager & Supervisor (Opsional)', 'Meeting Decision / Manager & Supervisor Directive (Optional)', '会議決定事項・上長指示（任意）')}
                   </label>
                   <textarea
                     rows={2}
                     value={decisionDraft}
                     onChange={(e) => setDecisionDraft(e.target.value)}
-                    placeholder="Contoh: Setiap SPK > 10 drawing wajib review konsep H+2 dan konfirmasi vendor part standar di minggu pertama..."
+                    placeholder={tr(
+                      'Contoh: Setiap SPK > 10 drawing wajib review konsep H+2 dan konfirmasi vendor part standar di minggu pertama...',
+                      'Example: Every SPK > 10 drawings requires H+2 concept review and standard part vendor confirmation in week 1...',
+                      '例: 10枚以上のSPKはH+2に構想レビューを行い、第1週に標準部品の納期確認を必須とする...'
+                    )}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-none"
                   />
                 </div>
@@ -2402,7 +2514,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     onClick={() => setIsEditingConclusion(false)}
                     className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                   >
-                    Batal
+                    {tr('Batal', 'Cancel', 'キャンセル')}
                   </button>
                   <button
                     type="button"
@@ -2410,7 +2522,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Simpan Kesimpulan</span>
+                    <span>{tr('Simpan Kesimpulan', 'Save Conclusion', '結論を保存')}</span>
                   </button>
                 </div>
               </div>
@@ -2425,16 +2537,21 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   <div className="rounded-xl bg-amber-50/60 border border-amber-200 p-3.5 h-full flex flex-col justify-between gap-2">
                     <div>
                       <span className="font-bold text-amber-950 block mb-1">
-                        Keputusan Rapat &amp; Fokus Eksekusi
+                        {tr('Keputusan Rapat & Fokus Eksekusi', 'Meeting Decisions & Execution Focus', '会議決定事項・実行方針')}
                       </span>
                       <p className={`leading-relaxed ${savedScopeSummary.followUpDecision?.trim() ? 'text-amber-900' : 'text-amber-800/75 italic'}`}>
                         {savedScopeSummary.followUpDecision?.trim() ||
-                          'Belum ada catatan keputusan rapat. Klik "Edit Kesimpulan & Keputusan" untuk menambahkan arahan resmi.'}
+                          tr(
+                            'Belum ada catatan keputusan rapat. Klik "Edit Kesimpulan & Keputusan" untuk menambahkan arahan resmi.',
+                            'No meeting decision notes yet. Click "Edit Conclusion & Decision" to add official directives.',
+                            '会議決定事項はまだありません。「結論・決定事項を編集」をクリックして指示を追加してください。'
+                          )}
                       </p>
                     </div>
                     <div className="pt-2 border-t border-amber-200/70 text-[11px] text-amber-900 tabular-nums">
-                      Progress RCA Per SPK: <strong>{summaryMetrics.rcaCompletedCount}/{summaryMetrics.total}</strong> dianalisa ·{' '}
-                      <strong>{summaryMetrics.rcaClosedCount}</strong> tindak lanjut selesai
+                      {tr('Progress RCA Per SPK:', 'Per-SPK RCA Progress:', 'SPK別RCA進捗:')}{' '}
+                      <strong>{summaryMetrics.rcaCompletedCount}/{summaryMetrics.total}</strong> {tr('dianalisa', 'analyzed', '分析済')} ·{' '}
+                      <strong>{summaryMetrics.rcaClosedCount}</strong> {tr('tindak lanjut selesai', 'actions closed', '対策完了')}
                     </div>
                   </div>
                 </div>
@@ -2446,10 +2563,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">
-                    Daftar Action Plan Perbaikan Departemen ({(savedScopeSummary.actionItems || []).length})
+                    {tr('Daftar Action Plan Perbaikan Departemen', 'Department Improvement Action Plan List', '部門別改善アクションプラン一覧')} ({(savedScopeSummary.actionItems || []).length})
                   </h4>
                   <p className="text-[11px] text-slate-500">
-                    Catat langkah perbaikan lintas SPK beserta PIC, target tanggal, dan status penyelesaiannya.
+                    {tr(
+                      'Catat langkah perbaikan lintas SPK beserta PIC, target tanggal, dan status penyelesaiannya.',
+                      'Track cross-SPK improvement actions along with PIC, target dates, and completion status.',
+                      '複数SPKにまたがる改善施策と担当者・目標日・完了状況を記録します。'
+                    )}
                   </p>
                 </div>
                 {!isReadOnly && onSaveDelaySummary && paretoBuckets.some((b) => b.key !== 'Unclassified') && (
@@ -2459,7 +2580,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                    <span>+ Tambah dari Rekomendasi Pareto</span>
+                    <span>{tr('+ Tambah dari Rekomendasi Pareto', '+ Add from Pareto Recommendations', '+ パレート推奨対策から追加')}</span>
                   </button>
                 )}
               </div>
@@ -2471,23 +2592,23 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     onChange={(e) => setNewActionBranch(e.target.value as DelayFishboneCategory | 'General')}
                     className="md:col-span-2 rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 font-semibold text-slate-800"
                   >
-                    <option value="General">Umum / SOP</option>
+                    <option value="General">{tr('Umum / SOP', 'General / SOP', '全般・SOP')}</option>
                     {FISHBONE_BRANCHES.map((b) => (
-                      <option key={b.key} value={b.key}>{b.shortTitle}</option>
+                      <option key={b.key} value={b.key}>{tx(b.shortTitle)}</option>
                     ))}
                   </select>
                   <input
                     type="text"
                     value={newActionText}
                     onChange={(e) => setNewActionText(e.target.value)}
-                    placeholder="Tulis tindakan perbaikan konkret..."
+                    placeholder={tr('Tulis tindakan perbaikan konkret...', 'Write concrete improvement action...', '具体的な改善アクションを入力...')}
                     className="md:col-span-5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none"
                   />
                   <input
                     type="text"
                     value={newActionPic}
                     onChange={(e) => setNewActionPic(e.target.value)}
-                    placeholder="PIC (mis: Lead / Purchasing)"
+                    placeholder={tr('PIC (mis: Lead / Purchasing)', 'PIC (e.g., Lead / Purchasing)', '担当者（例: リード・購買）')}
                     className="md:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none"
                   />
                   <input
@@ -2502,26 +2623,30 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     className="md:col-span-1 min-h-[38px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-bold flex items-center justify-center gap-1"
                   >
                     <Plus className="w-4 h-4" />
-                    <span className="md:hidden">Tambah</span>
+                    <span className="md:hidden">{tr('Tambah', 'Add', '追加')}</span>
                   </button>
                 </form>
               )}
 
               {(savedScopeSummary.actionItems || []).length === 0 ? (
                 <p className="text-xs text-slate-500 italic py-2">
-                  Belum ada action plan yang ditambahkan untuk cakupan ini. Klik &quot;+ Tambah dari Rekomendasi Pareto&quot; atau input manual di atas.
+                  {tr(
+                    'Belum ada action plan yang ditambahkan untuk cakupan ini. Klik "+ Tambah dari Rekomendasi Pareto" atau input manual di atas.',
+                    'No action plans added for this scope yet. Click "+ Add from Pareto Recommendations" or add one above.',
+                    'この範囲の改善アクションはまだ登録されていません。「+ パレート推奨対策から追加」をクリックするか、上から手動入力してください。'
+                  )}
                 </p>
               ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
                   <table className="w-full text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                       <tr>
-                        <th className="p-2.5 text-left font-bold">Cabang</th>
-                        <th className="p-2.5 text-left font-bold">Rencana Tindak Lanjut</th>
-                        <th className="p-2.5 text-left font-bold">PIC</th>
-                        <th className="p-2.5 text-center font-bold">Target</th>
-                        <th className="p-2.5 text-center font-bold">Status</th>
-                        {!isReadOnly && <th className="p-2.5 text-center font-bold">Aksi</th>}
+                        <th className="p-2.5 text-left font-bold">{tr('Cabang', 'Branch', '枝・要因')}</th>
+                        <th className="p-2.5 text-left font-bold">{tr('Rencana Tindak Lanjut', 'Follow-Up Action Plan', '改善アクション計画')}</th>
+                        <th className="p-2.5 text-left font-bold">{tr('PIC', 'PIC', '担当者')}</th>
+                        <th className="p-2.5 text-center font-bold">{tr('Target', 'Target', '目標日')}</th>
+                        <th className="p-2.5 text-center font-bold">{tr('Status', 'Status', 'ステータス')}</th>
+                        {!isReadOnly && <th className="p-2.5 text-center font-bold">{tr('Aksi', 'Action', '操作')}</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2541,15 +2666,15 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                   }
                                   className="rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                 >
-                                  <option value="General">Umum</option>
+                                  <option value="General">{tr('Umum', 'General', '全般')}</option>
                                   {FISHBONE_BRANCHES.map((b) => (
-                                    <option key={b.key} value={b.key}>{b.shortTitle}</option>
+                                    <option key={b.key} value={b.key}>{tx(b.shortTitle)}</option>
                                   ))}
                                 </select>
                               ) : act.branch === 'General' ? (
-                                'Umum / SOP'
+                                tr('Umum / SOP', 'General / SOP', '全般・SOP')
                               ) : (
-                                FISHBONE_BRANCH_MAP[act.branch]?.shortTitle || act.branch
+                                tx(FISHBONE_BRANCH_MAP[act.branch]?.shortTitle || act.branch)
                               )}
                             </td>
                             <td className="p-2.5 align-top text-slate-900">
@@ -2615,9 +2740,9 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                     ? 'bg-amber-100 text-amber-800'
                                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                                 }`}
-                                title="Klik untuk ganti status"
+                                title={tr('Klik untuk ganti status', 'Click to cycle status', 'クリックしてステータス切替')}
                               >
-                                {ACTION_STATUS_LABELS[act.status]}
+                                {actionStatusLabels[act.status]}
                               </button>
                             </td>
                             {!isReadOnly && (
@@ -2628,7 +2753,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                       type="button"
                                       onClick={handleSaveEditedExecutiveAction}
                                       className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
-                                      title="Simpan"
+                                      title={tr('Simpan', 'Save', '保存')}
                                     >
                                       <Check className="w-3.5 h-3.5" />
                                     </button>
@@ -2639,7 +2764,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                         setEditingExecActionDraft(null);
                                       }}
                                       className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300"
-                                      title="Batal"
+                                      title={tr('Batal', 'Cancel', 'キャンセル')}
                                     >
                                       <X className="w-3.5 h-3.5" />
                                     </button>
@@ -2653,7 +2778,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                         setEditingExecActionDraft({ ...act });
                                       }}
                                       className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"
-                                      title="Edit"
+                                      title={tr('Edit', 'Edit', '編集')}
                                     >
                                       <PenSquare className="w-3.5 h-3.5" />
                                     </button>
@@ -2661,7 +2786,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                       type="button"
                                       onClick={() => handleDeleteExecutiveAction(act.id)}
                                       className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
-                                      title="Hapus"
+                                      title={tr('Hapus', 'Delete', '削除')}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -2684,10 +2809,14 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
             <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Daftar Detail Keterlambatan &amp; Analisa Per SPK ({visibleItems.length})
+                  {tr('Daftar Detail Keterlambatan & Analisa Per SPK', 'Detailed Delay List & Per-SPK Analysis', '遅延詳細一覧・SPK別RCA')} ({visibleItems.length})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Ubah kategori Fishbone/keterangan langsung atau klik &quot;Analisa SPK&quot; untuk 5-Why, kesimpulan, dan CAPA per SPK.
+                  {tr(
+                    'Ubah kategori Fishbone/keterangan langsung atau klik "Analisa SPK" untuk 5-Why, kesimpulan, dan CAPA per SPK.',
+                    'Change Fishbone category/notes directly or click "Analyze SPK" for per-SPK 5-Why, conclusion, and CAPA.',
+                    '特性要因カテゴリや備考を直接変更するか、「SPK分析」をクリックして詳細な5-WhyとCAPAを開きます。'
+                  )}
                 </p>
               </div>
 
@@ -2698,7 +2827,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari SPK, PIC, keterangan..."
+                    placeholder={tr('Cari SPK, PIC, keterangan...', 'Search SPK, PIC, notes...', 'SPK・担当者・備考で検索...')}
                     className="text-xs bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-2 w-48 focus:ring-2 focus:ring-slate-900 focus:outline-none"
                   />
                 </div>
@@ -2707,10 +2836,10 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                   onChange={(e) => setDelayTypeFilter(e.target.value as any)}
                   className="text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 focus:ring-2 focus:ring-slate-900 focus:outline-none font-semibold text-slate-700"
                 >
-                  <option value="all">Semua Jenis Telat</option>
-                  <option value="overdue">Overdue Aktif</option>
-                  <option value="late">Selesai Terlambat</option>
-                  <option value="missing_reason">Belum Ada Keterangan</option>
+                  <option value="all">{tr('Semua Jenis Telat', 'All Delay Types', '全遅延タイプ')}</option>
+                  <option value="overdue">{tr('Overdue Aktif', 'Active Overdue', '現在期限超過')}</option>
+                  <option value="late">{tr('Selesai Terlambat', 'Completed Late', '遅延完了')}</option>
+                  <option value="missing_reason">{tr('Belum Ada Keterangan', 'Missing Explanation', '理由未記入')}</option>
                 </select>
               </div>
             </div>
@@ -2719,20 +2848,20 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                   <tr>
-                    <th className="p-3 text-left font-bold">SPK &amp; Bulan</th>
-                    <th className="p-3 text-left font-bold">Project &amp; Customer</th>
-                    <th className="p-3 text-left font-bold">PIC</th>
-                    <th className="p-3 text-center font-bold">Jenis &amp; Durasi</th>
-                    <th className="p-3 text-left font-bold">Kategori Fishbone (6M)</th>
-                    <th className="p-3 text-left font-bold">Keterangan &amp; Status RCA</th>
-                    <th className="p-3 text-center font-bold">Aksi</th>
+                    <th className="p-3 text-left font-bold">{tr('SPK & Bulan', 'SPK & Month', 'SPK・月')}</th>
+                    <th className="p-3 text-left font-bold">{tr('Project & Customer', 'Project & Customer', '案件・顧客')}</th>
+                    <th className="p-3 text-left font-bold">{tr('PIC', 'PIC', '担当者')}</th>
+                    <th className="p-3 text-center font-bold">{tr('Jenis & Durasi', 'Type & Duration', '種別・遅延日数')}</th>
+                    <th className="p-3 text-left font-bold">{tr('Kategori Fishbone (6M)', 'Fishbone Category (6M)', '特性要因カテゴリ (6M)')}</th>
+                    <th className="p-3 text-left font-bold">{tr('Keterangan & Status RCA', 'Notes & RCA Status', '備考・RCAステータス')}</th>
+                    <th className="p-3 text-center font-bold">{tr('Aksi', 'Action', '操作')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {visibleItems.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-slate-500">
-                        Tidak ada data keterlambatan yang sesuai filter.
+                        {tr('Tidak ada data keterlambatan yang sesuai filter.', 'No delay records match the selected filters.', 'フィルター条件に一致する遅延データがありません。')}
                       </td>
                     </tr>
                   ) : (
@@ -2752,7 +2881,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                             >
                               {item.project.SPK}
                             </button>
-                            <span className="text-[11px] text-slate-500">{item.project.Bulan}</span>
+                            <span className="text-[11px] text-slate-500">{formatMonth(item.project.Bulan)}</span>
                           </td>
                           <td className="p-3 align-top max-w-[220px]">
                             <p className="font-bold text-slate-900 truncate" title={item.project['Nama Project']}>
@@ -2777,11 +2906,11 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                 <Clock3 className="w-3 h-3 shrink-0" />
                               )}
                               <span>
-                                {item.delayType === 'overdue' ? 'Overdue' : 'Telat'} {item.delayDays}h
+                                {item.delayType === 'overdue' ? tr('Overdue', 'Overdue', '超過') : tr('Telat', 'Late', '遅延')} {item.delayDays}{tr('h', 'd', '日')}
                               </span>
                             </span>
                             <span className="block text-[10px] text-slate-500 font-mono tabular-nums mt-0.5">
-                              Target: {item.targetDate}
+                              {tr('Target:', 'Target:', '目標:')} {item.targetDate}
                             </span>
                           </td>
                           <td className="p-3 align-top min-w-[190px]">
@@ -2797,28 +2926,28 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                 className="w-full text-xs bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-semibold text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
                               >
                                 <option value="">
-                                  Otomatis ({item.classification === 'Unclassified' ? 'Belum Terklasifikasi' : FISHBONE_BRANCH_MAP[item.classification].shortTitle})
+                                  {tr('Otomatis', 'Auto', '自動')} ({item.classification === 'Unclassified' ? tr('Belum Terklasifikasi', 'Unclassified', '未分類') : tx(FISHBONE_BRANCH_MAP[item.classification].shortTitle)})
                                 </option>
                                 {FISHBONE_BRANCHES.map((b) => (
                                   <option key={b.key} value={b.key}>
-                                    {b.title}
+                                    {tx(b.title)}
                                   </option>
                                 ))}
                               </select>
                             ) : (
                               <span className="font-semibold text-slate-800">
                                 {item.classification === 'Unclassified'
-                                  ? 'Belum Dikategorikan'
-                                  : FISHBONE_BRANCH_MAP[item.classification].title}
+                                  ? tr('Belum Dikategorikan', 'Uncategorized', '未分類')
+                                  : tx(FISHBONE_BRANCH_MAP[item.classification].title)}
                               </span>
                             )}
                             <span className="block text-[10px] text-slate-500 mt-0.5">
-                              {item.matchedReasonHint}
+                              {tx(item.matchedReasonHint)}
                               {(item.project.delayRca?.secondaryCategories?.length || 0) > 0 && (
                                 <>
                                   <span aria-hidden="true"> · </span>
                                   <span>
-                                    +{item.project.delayRca!.secondaryCategories!.length} faktor
+                                    +{item.project.delayRca!.secondaryCategories!.length} {tr('faktor', 'factors', '要因')}
                                   </span>
                                 </>
                               )}
@@ -2831,7 +2960,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                   type="text"
                                   value={editingNoteText}
                                   onChange={(e) => setEditingNoteText(e.target.value)}
-                                  placeholder="Tulis alasan keterlambatan..."
+                                  placeholder={tr('Tulis alasan keterlambatan...', 'Write delay reason...', '遅延理由を入力...')}
                                   className="flex-1 text-xs bg-white border border-slate-400 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-slate-900"
                                   autoFocus
                                   onKeyDown={(e) => {
@@ -2860,7 +2989,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                     setEditingNoteSpk(null);
                                   }}
                                   className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
-                                  title="Simpan keterangan"
+                                  title={tr('Simpan keterangan', 'Save note', '備考を保存')}
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                 </button>
@@ -2868,7 +2997,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                   type="button"
                                   onClick={() => setEditingNoteSpk(null)}
                                   className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300"
-                                  title="Batal"
+                                  title={tr('Batal', 'Cancel', 'キャンセル')}
                                 >
                                   <X className="w-3.5 h-3.5" />
                                 </button>
@@ -2876,7 +3005,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                             ) : (
                               <div className="space-y-1">
                                 <p className={`break-words ${item.explanationText ? 'text-slate-800' : 'text-slate-400 italic'}`}>
-                                  {item.explanationText || 'Belum ada keterangan penyebab'}
+                                  {item.explanationText || tr('Belum ada keterangan penyebab', 'No cause explanation yet', '遅延理由の説明なし')}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                                   {!isReadOnly && onUpdateDelayCause && (
@@ -2888,7 +3017,7 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                       }}
                                       className="font-semibold text-blue-700 hover:underline"
                                     >
-                                      {item.project.keterangan ? 'Ubah keterangan' : '+ Isi keterangan'}
+                                      {item.project.keterangan ? tr('Ubah keterangan', 'Edit note', '備考を編集') : tr('+ Isi keterangan', '+ Add note', '+ 備考を追加')}
                                     </button>
                                   )}
                                   {!isReadOnly && onUpdateDelayCause ? (
@@ -2915,18 +3044,18 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                           ? 'bg-amber-50 border-amber-200 text-amber-800'
                                           : 'bg-slate-50 border-slate-200 text-slate-700'
                                       }`}
-                                      title="Ubah status tindak lanjut RCA SPK ini"
+                                      title={tr('Ubah status tindak lanjut RCA SPK ini', 'Change RCA action status for this SPK', 'このSPKのRCA対応状況を変更')}
                                     >
-                                      <option value="open">RCA: Open</option>
-                                      <option value="in_progress">RCA: Proses</option>
-                                      <option value="closed">RCA: Selesai</option>
+                                      <option value="open">RCA: {actionStatusLabels.open}</option>
+                                      <option value="in_progress">RCA: {actionStatusLabels.in_progress}</option>
+                                      <option value="closed">RCA: {actionStatusLabels.closed}</option>
                                     </select>
                                   ) : (
                                     hasSpkRca && (
                                       <span className="text-emerald-700 font-semibold flex items-center gap-1">
                                         <CheckCircle2 className="w-3 h-3 shrink-0" />
                                         <span>
-                                          RCA: {ACTION_STATUS_LABELS[spkActionStatus || 'open']}
+                                          RCA: {actionStatusLabels[spkActionStatus || 'open']}
                                         </span>
                                       </span>
                                     )
@@ -2941,16 +3070,16 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                 type="button"
                                 onClick={() => handleOpenPerSpk(item.project.SPK)}
                                 className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition whitespace-nowrap"
-                                title="Buka Analisa Fishbone & 5-Why Per SPK"
+                                title={tr('Buka Analisa Fishbone & 5-Why Per SPK', 'Open Per-SPK Fishbone & 5-Why Analysis', 'SPK別の特性要因図・5-Why分析を開く')}
                               >
-                                Analisa SPK
+                                {tr('Analisa SPK', 'Analyze SPK', 'SPK分析')}
                               </button>
                               {!isReadOnly && (
                                 <button
                                   type="button"
                                   onClick={() => onEditProject(item.project)}
                                   className="p-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition"
-                                  title="Buka Form Edit Proyek"
+                                  title={tr('Buka Form Edit Proyek', 'Open Edit Project Form', '案件編集フォームを開く')}
                                 >
                                   <PenSquare className="w-3.5 h-3.5" />
                                 </button>

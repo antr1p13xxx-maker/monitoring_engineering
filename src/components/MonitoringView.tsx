@@ -82,6 +82,7 @@ import { AIInsightsSection } from './AIInsightsSection';
 import { ThreeDChart } from './ThreeDChart';
 import { HighlightedText } from './HighlightedText';
 import { ColumnManagerModal } from './ColumnManagerModal';
+import { useI18n } from '../utils/i18n';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, BarController, LineController, Title, Tooltip, Legend);
 
@@ -227,6 +228,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onSaveExecutiveWorkspace,
   actorLabel
 }) => {
+  const { lang, tx, tr, formatMonth, formatStatus } = useI18n();
   // Per-user column visibility & sticky freeze preference (available to ALL roles)
   const [userHiddenCoreCols, setUserHiddenCoreCols] = useState<string[]>(() => {
     try {
@@ -807,9 +809,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         .slice(0, 3)
         .map((i) => `${i.project.SPK} (${i.deadline.label})`)
         .join(', ');
-      const extra = items.length > 3 ? ` +${items.length - 3} proyek lain` : '';
-      new Notification(`Pengingat Target Design (${items.length} Proyek)`, {
-        body: `Mendekati batas Target Design (≤3 hari): ${preview}${extra}`,
+      const extra = items.length > 3 ? ` +${items.length - 3} ${tr('proyek lain', 'more projects', '件の他案件')}` : '';
+      new Notification(`${tr('Pengingat Target Design', 'Target Design Reminder', '設計期限リマインダー')} (${items.length} ${tr('Proyek', 'Projects', '案件')})`, {
+        body: `${tr('Mendekati batas Target Design (≤3 hari)', 'Approaching Target Design deadline (≤3 days)', '設計目標期限間近（3日以内）')}: ${preview}${extra}`,
         tag: 'engineering-target-design-reminder'
       });
       localStorage.setItem('eng_deadline_notif_last_sig', sig);
@@ -832,12 +834,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       } catch {
         // Ignore storage error
       }
-      setNotifFeedback('Notifikasi browser dimatikan. Badge pengingat tetap tampil di daftar proyek.');
+      setNotifFeedback(tr(
+        'Notifikasi browser dimatikan. Badge pengingat tetap tampil di daftar proyek.',
+        'Browser notifications turned off. Reminder badges remain visible in the project list.',
+        'ブラウザ通知をオフにしました。案件一覧のリマインダーバッジは引き続き表示されます。'
+      ));
       return;
     }
 
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      setNotifFeedback('Browser tidak mendukung Notification API. Gunakan badge pengingat di daftar proyek.');
+      setNotifFeedback(tr(
+        'Browser tidak mendukung Notification API. Gunakan badge pengingat di daftar proyek.',
+        'Browser does not support Notification API. Use reminder badges in the project list.',
+        'このブラウザは通知APIに非対応です。一覧のリマインダーバッジをご利用ください。'
+      ));
       return;
     }
 
@@ -847,15 +857,27 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         localStorage.setItem('eng_deadline_notif_enabled', 'true');
         if (dueSoonProjects.length > 0) {
           sendLocalDeadlineNotification(dueSoonProjects, true);
-          setNotifFeedback(`Notifikasi lokal aktif (${dueSoonProjects.length} proyek Target Design ≤3 hari).`);
+          setNotifFeedback(tr(
+            `Notifikasi lokal aktif (${dueSoonProjects.length} proyek Target Design ≤3 hari).`,
+            `Local notifications active (${dueSoonProjects.length} projects Target Design ≤3 days).`,
+            `ローカル通知が有効です（設計目標3日以内：${dueSoonProjects.length}件）。`
+          ));
         } else {
-          setNotifFeedback('Notifikasi lokal aktif. Anda akan diingatkan saat ada Target Design ≤3 hari.');
+          setNotifFeedback(tr(
+            'Notifikasi lokal aktif. Anda akan diingatkan saat ada Target Design ≤3 hari.',
+            'Local notifications active. You will be alerted when Target Design is ≤3 days away.',
+            'ローカル通知が有効です。設計目標3日以内の案件がある際に通知されます。'
+          ));
         }
         return;
       }
 
       if (Notification.permission === 'denied') {
-        setNotifFeedback('Izin notifikasi diblokir oleh browser. Aktifkan izin situs atau pantau badge H-3 di tabel/kartu.');
+        setNotifFeedback(tr(
+          'Izin notifikasi diblokir oleh browser. Aktifkan izin situs atau pantau badge H-3 di tabel/kartu.',
+          'Notification permission is blocked by browser. Enable site permission or monitor H-3 badges.',
+          'ブラウザで通知許可がブロックされています。サイト許可を有効にするかH-3バッジをご確認ください。'
+        ));
         return;
       }
 
@@ -865,15 +887,31 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         localStorage.setItem('eng_deadline_notif_enabled', 'true');
         if (dueSoonProjects.length > 0) {
           sendLocalDeadlineNotification(dueSoonProjects, true);
-          setNotifFeedback(`Notifikasi lokal aktif (${dueSoonProjects.length} proyek Target Design ≤3 hari).`);
+          setNotifFeedback(tr(
+            `Notifikasi lokal aktif (${dueSoonProjects.length} proyek Target Design ≤3 hari).`,
+            `Local notifications active (${dueSoonProjects.length} projects Target Design ≤3 days).`,
+            `ローカル通知が有効です（設計目標3日以内：${dueSoonProjects.length}件）。`
+          ));
         } else {
-          setNotifFeedback('Notifikasi lokal aktif untuk Target Design ≤3 hari.');
+          setNotifFeedback(tr(
+            'Notifikasi lokal aktif untuk Target Design ≤3 hari.',
+            'Local notifications active for Target Design ≤3 days.',
+            '設計目標3日以内のローカル通知を有効にしました。'
+          ));
         }
       } else {
-        setNotifFeedback('Izin notifikasi browser tidak diaktifkan. Badge H-3 tetap tampil di daftar proyek.');
+        setNotifFeedback(tr(
+          'Izin notifikasi browser tidak diaktifkan. Badge H-3 tetap tampil di daftar proyek.',
+          'Browser notification permission was not enabled. H-3 badges remain visible in the list.',
+          'ブラウザ通知が許可されませんでした。案件一覧のH-3バッジは引き続き表示されます。'
+        ));
       }
     } catch {
-      setNotifFeedback('Notifikasi browser dibatasi pada tampilan iframe ini; gunakan badge H-3 di daftar proyek.');
+      setNotifFeedback(tr(
+        'Notifikasi browser dibatasi pada tampilan iframe ini; gunakan badge H-3 di daftar proyek.',
+        'Browser notifications are restricted in this iframe view; use H-3 badges in the project list.',
+        'この表示環境ではブラウザ通知が制限されています。案件一覧のH-3バッジをご利用ください。'
+      ));
     }
   };
 
@@ -939,13 +977,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       labels: Object.keys(customerQtyMap),
       series: [
         {
-          name: 'Total Qty Drawing',
+          name: tr('Total Qty Drawing', 'Total Drawing Qty', '総図面枚数'),
           color: '#2563eb',
           data: Object.values(customerQtyMap)
         }
       ]
     };
-  }, [filteredProjects]);
+  }, [filteredProjects, lang]);
 
   const chart2Data3D = useMemo(() => {
     const customerSpkMap: Record<string, number> = {};
@@ -957,13 +995,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       labels: Object.keys(customerSpkMap),
       series: [
         {
-          name: 'Jumlah SPK Project',
+          name: tr('Jumlah SPK Project', 'SPK Project Count', 'SPK案件数'),
           color: '#059669',
           data: Object.values(customerSpkMap)
         }
       ]
     };
-  }, [filteredProjects]);
+  }, [filteredProjects, lang]);
 
   const chart3Data3D = useMemo(() => {
     const allMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -983,26 +1021,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     });
 
     return {
-      labels: activeMonths,
+      labels: activeMonths.map((m) => formatMonth(m)),
       series: [
         {
-          name: 'Customer Aktif',
+          name: tr('Customer Aktif', 'Active Customers', 'アクティブ顧客'),
           color: '#3b82f6',
           data: activeMonths.map((m) => monthAgg[m].customers.size)
         },
         {
-          name: 'Permintaan SPK',
+          name: tr('Permintaan SPK', 'SPK Requests', 'SPK依頼数'),
           color: '#10b981',
           data: activeMonths.map((m) => monthAgg[m].permintaan)
         },
         {
-          name: 'Total Qty Drawing',
+          name: tr('Total Qty Drawing', 'Total Drawing Qty', '総図面枚数'),
           color: '#8b5cf6',
           data: activeMonths.map((m) => monthAgg[m].qty)
         }
       ]
     };
-  }, [filteredProjects, filterMonth]);
+  }, [filteredProjects, filterMonth, lang]);
 
   // Synchronize Charts
   useEffect(() => {
@@ -1041,7 +1079,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       }
     });
 
-    const c3Labels = activeMonths;
+    const c3Labels = activeMonths.map((m) => formatMonth(m));
     const c3Cust = activeMonths.map((m) => monthAgg[m].customers.size);
     const c3Permintaan = activeMonths.map((m) => monthAgg[m].permintaan);
     const c3Qty = activeMonths.map((m) => monthAgg[m].qty);
@@ -1053,6 +1091,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
     const paletteC1 = ['#2563eb', '#06b6d4', '#6366f1', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6'];
     const paletteC2 = ['#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#14b8a6', '#6366f1'];
+    const emptyPeriodLabel = tr('Tidak ada data pada periode ini', 'No data in this period', 'この期間のデータがありません');
 
     // Chart 1
     if (chart1Ref.current) {
@@ -1060,9 +1099,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       chartInstancesRef.current.c1 = new ChartJS(chart1Ref.current, {
         type: 'bar',
         data: {
-          labels: c1Labels.length ? c1Labels : ['Tidak ada data pada periode ini'],
+          labels: c1Labels.length ? c1Labels : [emptyPeriodLabel],
           datasets: [{
-            label: 'Qty Drawing',
+            label: tr('Qty Drawing', 'Drawing Qty', '図面枚数'),
             data: c1Values.length ? c1Values : [0],
             backgroundColor: c1Colors,
             borderColor: c1Colors,
@@ -1087,9 +1126,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       chartInstancesRef.current.c2 = new ChartJS(chart2Ref.current, {
         type: 'bar',
         data: {
-          labels: c2Labels.length ? c2Labels : ['Tidak ada data pada periode ini'],
+          labels: c2Labels.length ? c2Labels : [emptyPeriodLabel],
           datasets: [{
-            label: 'Jumlah SPK Marketing',
+            label: tr('Jumlah SPK Marketing', 'Marketing SPK Count', '営業SPK件数'),
             data: c2Values.length ? c2Values : [0],
             backgroundColor: c2Colors,
             borderColor: c2Colors,
@@ -1115,9 +1154,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         data: {
           labels: c3Labels,
           datasets: [
-            { label: 'Customer Unik', data: c3Cust, backgroundColor: 'rgba(139, 92, 246, 0.9)', borderRadius: 5 },
-            { label: 'Permintaan Proyek', data: c3Permintaan, backgroundColor: 'rgba(16, 185, 129, 0.9)', borderRadius: 5 },
-            { label: 'Total Qty Drawing', data: c3Qty, backgroundColor: 'rgba(6, 182, 212, 0.9)', borderRadius: 5 }
+            { label: tr('Customer Unik', 'Unique Customers', 'ユニーク顧客数'), data: c3Cust, backgroundColor: 'rgba(139, 92, 246, 0.9)', borderRadius: 5 },
+            { label: tr('Permintaan Proyek', 'Project Requests', '案件依頼数'), data: c3Permintaan, backgroundColor: 'rgba(16, 185, 129, 0.9)', borderRadius: 5 },
+            { label: tr('Total Qty Drawing', 'Total Drawing Qty', '総図面枚数'), data: c3Qty, backgroundColor: 'rgba(6, 182, 212, 0.9)', borderRadius: 5 }
           ]
         },
         plugins: [chartValueLabelsPlugin],
@@ -1139,7 +1178,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       if (chartInstancesRef.current.c2) chartInstancesRef.current.c2.destroy();
       if (chartInstancesRef.current.c3) chartInstancesRef.current.c3.destroy();
     };
-  }, [filteredProjects, filterMonth, filterYear, rolePermissions.monitoringCharts, activeMonitoringTab]);
+  }, [filteredProjects, filterMonth, filterYear, rolePermissions.monitoringCharts, activeMonitoringTab, lang]);
 
   // Export to PDF
   const handleExportPDF = () => {
@@ -1238,7 +1277,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }`}
             >
               <FolderOpen className="w-4 h-4 shrink-0" />
-              <span className="truncate">Monitoring SPK</span>
+              <span className="truncate">{tr('Monitoring SPK', 'SPK Monitoring', 'SPK監視')}</span>
               <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
                 activeMonitoringTab === 'drawingProjects' ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700 font-semibold'
               }`}>
@@ -1258,7 +1297,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }`}
             >
               <Layers className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'standartPartHandover' ? 'text-white' : 'text-rose-600'}`} />
-              <span className="truncate">Standart Part</span>
+              <span className="truncate">{tr('Standart Part', 'Standard Parts', '標準部品引渡')}</span>
               <span className={`hidden sm:inline text-[10px] px-2 py-0.5 rounded-lg font-mono ${
                 activeMonitoringTab === 'standartPartHandover' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 font-semibold'
               }`}>
@@ -1278,7 +1317,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }`}
             >
               <GitBranch className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'delayAnalysis' ? 'text-amber-300' : 'text-amber-600'}`} />
-              <span className="truncate">Analisa Keterlambatan</span>
+              <span className="truncate">{tx('Analisa Keterlambatan')}</span>
               <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
                 activeMonitoringTab === 'delayAnalysis'
                   ? 'bg-white/20 text-white'
@@ -1302,7 +1341,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }`}
             >
               <ShieldAlert className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'analysis4m1e' ? 'text-amber-300' : 'text-indigo-600'}`} />
-              <span className="truncate">Analisa 4M + 1E</span>
+              <span className="truncate">{tx('Analisa 4M + 1E')}</span>
               <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
                 activeMonitoringTab === 'analysis4m1e'
                   ? 'bg-white/15 text-amber-200'
@@ -1325,7 +1364,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }`}
             >
               <BarChart2 className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'executiveAnalytics' ? 'text-emerald-300' : 'text-emerald-700'}`} />
-              <span className="truncate">Analisa Eksekutif</span>
+              <span className="truncate">{tx('Analisa Eksekutif')}</span>
               <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
                 activeMonitoringTab === 'executiveAnalytics'
                   ? 'bg-white/15 text-emerald-200'
@@ -1340,7 +1379,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
           <span className="font-bold bg-gradient-to-r from-indigo-700 via-blue-700 to-emerald-700 bg-clip-text text-transparent">
-            Departemen Engineering Plant CDR & BTG
+            {tr('Departemen Engineering Plant CDR & BTG', 'Engineering Dept. Plant CDR & BTG', 'CDR・BTG工場 技術部門')}
           </span>
         </div>
       </div>
@@ -1360,7 +1399,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         <DelayAnalysisView
           allProjects={projects}
           periodProjects={filteredProjects}
-          activePeriodLabel={`${filterMonth === 'ALL' ? 'Semua Bulan' : filterMonth}${filterYear ? ` ${filterYear}` : ''}`}
+          activePeriodLabel={`${filterMonth === 'ALL' ? tx('Semua Bulan') : formatMonth(filterMonth)}${filterYear ? ` ${filterYear}` : ''}`}
           activeChecklistKeys={activeChecklistKeys}
           userRole={userRole}
           onEditProject={onEditClick}
@@ -1406,9 +1445,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="h-1.5 w-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600" />
           <div className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Project</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tx('Total Project')}</p>
               <h3 className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{stats.total}</h3>
-              <p className="text-[11px] text-blue-600 font-semibold mt-1">Tahun {filterYear || 'Semua'}</p>
+              <p className="text-[11px] text-blue-600 font-semibold mt-1">{tx('Tahun')} {filterYear || tx('Semua')}</p>
             </div>
             <div className="p-3 bg-gradient-to-br from-cyan-500 to-blue-600 text-white rounded-xl shadow-md shadow-blue-500/20">
               <FolderOpen className="w-5 h-5" />
@@ -1420,9 +1459,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="h-1.5 w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />
           <div className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">On Progress</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('On Progress', 'In Progress', '進行中')}</p>
               <h3 className="text-2xl font-extrabold text-amber-600 mt-1 tabular-nums">{stats.onProgress}</h3>
-              <p className="text-[11px] text-amber-700 font-semibold mt-1">Aktif Desain</p>
+              <p className="text-[11px] text-amber-700 font-semibold mt-1">{tr('Aktif Desain', 'Active Design', '設計作業中')}</p>
             </div>
             <div className="p-3 bg-gradient-to-br from-amber-400 to-orange-500 text-white rounded-xl shadow-md shadow-amber-500/20">
               <RotateCw className="w-5 h-5 animate-spin-slow" />
@@ -1434,9 +1473,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="h-1.5 w-full bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500" />
           <div className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Selesai (Done)</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Selesai (Done)', 'Completed', '完了')}</p>
               <h3 className="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">{stats.done}</h3>
-              <p className="text-[11px] text-emerald-700 font-semibold mt-1">Tuntas Rilis</p>
+              <p className="text-[11px] text-emerald-700 font-semibold mt-1">{tr('Tuntas Rilis', 'Released', '出図完了')}</p>
             </div>
             <div className="p-3 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-xl shadow-md shadow-emerald-500/20">
               <CheckCircle2 className="w-5 h-5" />
@@ -1458,7 +1497,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             });
             setCurrentPage(1);
           }}
-          title="Klik untuk memfilter proyek yang melewati Target Design (Overdue)"
+          title={tr('Klik untuk memfilter proyek yang melewati Target Design (Overdue)', 'Click to filter overdue Target Design projects', '設計目標期限超過の案件を絞り込む')}
           className={`text-left bg-white/95 rounded-2xl shadow-sm border overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all ${
             filterOverdueOnly
               ? 'border-rose-500 ring-2 ring-rose-300'
@@ -1468,10 +1507,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="h-1.5 w-full bg-gradient-to-r from-rose-500 via-pink-500 to-fuchsia-600" />
           <div className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Overdue</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Overdue', 'Overdue', '期限超過')}</p>
               <h3 className="text-2xl font-extrabold text-rose-600 mt-1 tabular-nums">{stats.overdue}</h3>
               <p className="text-[11px] text-rose-700 font-semibold mt-1">
-                {filterOverdueOnly ? 'Filter Aktif' : 'Lewat Target'}
+                {filterOverdueOnly ? tr('Filter Aktif', 'Filter Active', 'フィルター中') : tr('Lewat Target', 'Past Target', '目標超過')}
               </p>
             </div>
             <div className={`p-3 bg-gradient-to-br from-rose-500 to-pink-600 text-white rounded-xl shadow-md shadow-rose-500/20 ${stats.overdue > 0 ? 'animate-pulse' : ''}`}>
@@ -1484,9 +1523,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="h-1.5 w-full bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-600" />
           <div className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Revisi / Menunggu</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Revisi / Menunggu', 'Revision / Waiting', '修正・待機中')}</p>
               <h3 className="text-2xl font-extrabold text-violet-600 mt-1 tabular-nums">{stats.revisi}</h3>
-              <p className="text-[11px] text-violet-700 font-semibold mt-1">Feedback Loop</p>
+              <p className="text-[11px] text-violet-700 font-semibold mt-1">{tr('Feedback Loop', 'Feedback Loop', '修正対応')}</p>
             </div>
             <div className="p-3 bg-gradient-to-br from-violet-500 to-indigo-600 text-white rounded-xl shadow-md shadow-violet-500/20">
               <Clock3 className="w-5 h-5" />
@@ -1498,9 +1537,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="h-1.5 w-full bg-slate-400" />
           <div className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Batal</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{formatStatus('Batal')}</p>
               <h3 className="text-2xl font-extrabold text-slate-700 mt-1 tabular-nums">{stats.batal}</h3>
-              <p className="text-[11px] text-slate-500 font-semibold mt-1">Dibatalkan</p>
+              <p className="text-[11px] text-slate-500 font-semibold mt-1">{tr('Dibatalkan', 'Cancelled', '中止済み')}</p>
             </div>
             <div className="p-3 bg-slate-600 text-white rounded-xl shadow-sm">
               <XCircle className="w-5 h-5" />
@@ -1514,7 +1553,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         <AIInsightsSection
           userRole={userRole}
           contextType="monitoring"
-          period={`${filterMonth === 'ALL' ? 'Semua Bulan (Januari - Desember)' : filterMonth} ${filterYear ? `Tahun ${filterYear}` : ''}`}
+          period={`${filterMonth === 'ALL' ? tr('Semua Bulan (Januari - Desember)', 'All Months (Jan - Dec)', '全月 (1月〜12月)') : formatMonth(filterMonth)} ${filterYear ? `${tx('Tahun')} ${filterYear}` : ''}`}
           dataSummary={monitoringSummary}
           hasPermission={rolePermissions.aiInsights}
         />
@@ -1530,10 +1569,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Analitik & Performa Drawing Engineering
+                {tr('Analitik & Performa Drawing Engineering', 'Engineering Drawing Analytics & Performance', '技術図面分析・パフォーマンス')}
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-500">
-                Visualisasi real-time permintaan gambar, beban kerja per customer & kuartal
+                {tr('Visualisasi real-time permintaan gambar, beban kerja per customer & kuartal', 'Real-time visualization of drawing requests, workload per customer & quarter', '図面依頼・顧客別負荷・四半期実績のリアルタイム可視化')}
               </p>
             </div>
           </div>
@@ -1556,7 +1595,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 }`}
               >
                 <BarChart2 className="w-3.5 h-3.5" />
-                <span>2D Standar</span>
+                <span>{tr('2D Standar', '2D Standard', '2D標準')}</span>
               </button>
               <button
                 type="button"
@@ -1590,26 +1629,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 }}
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 sm:px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-slate-700 w-full sm:w-auto"
               >
-                <option value="ALL">Semua Bulan</option>
-                <optgroup label="Kuartal">
-                  <option value="Q1">Q1 (Jan - Mar)</option>
-                  <option value="Q2">Q2 (Apr - Jun)</option>
-                  <option value="Q3">Q3 (Jul - Sep)</option>
-                  <option value="Q4">Q4 (Okt - Des)</option>
+                <option value="ALL">{tx('Semua Bulan')}</option>
+                <optgroup label={tr('Kuartal', 'Quarter', '四半期')}>
+                  <option value="Q1">Q1 ({formatMonth('Jan')} - {formatMonth('Mar')})</option>
+                  <option value="Q2">Q2 ({formatMonth('Apr')} - {formatMonth('Jun')})</option>
+                  <option value="Q3">Q3 ({formatMonth('Jul')} - {formatMonth('Sep')})</option>
+                  <option value="Q4">Q4 ({formatMonth('Okt')} - {formatMonth('Des')})</option>
                 </optgroup>
-                <optgroup label="Bulan">
-                  <option value="Januari">Januari</option>
-                  <option value="Februari">Februari</option>
-                  <option value="Maret">Maret</option>
-                  <option value="April">April</option>
-                  <option value="Mei">Mei</option>
-                  <option value="Juni">Juni</option>
-                  <option value="Juli">Juli</option>
-                  <option value="Agustus">Agustus</option>
-                  <option value="September">September</option>
-                  <option value="Oktober">Oktober</option>
-                  <option value="November">November</option>
-                  <option value="Desember">Desember</option>
+                <optgroup label={tx('Bulan')}>
+                  <option value="Januari">{formatMonth('Januari')}</option>
+                  <option value="Februari">{formatMonth('Februari')}</option>
+                  <option value="Maret">{formatMonth('Maret')}</option>
+                  <option value="April">{formatMonth('April')}</option>
+                  <option value="Mei">{formatMonth('Mei')}</option>
+                  <option value="Juni">{formatMonth('Juni')}</option>
+                  <option value="Juli">{formatMonth('Juli')}</option>
+                  <option value="Agustus">{formatMonth('Agustus')}</option>
+                  <option value="September">{formatMonth('September')}</option>
+                  <option value="Oktober">{formatMonth('Oktober')}</option>
+                  <option value="November">{formatMonth('November')}</option>
+                  <option value="Desember">{formatMonth('Desember')}</option>
                 </optgroup>
               </select>
 
@@ -1621,7 +1660,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 }}
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 sm:px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-blue-600 w-full sm:w-auto"
               >
-                <option value="">Semua Tahun</option>
+                <option value="">{tx('Semua Tahun')}</option>
                 {availableProjectYears.map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
@@ -1640,15 +1679,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <div>
                 <h3 className="text-xs sm:text-sm font-bold text-slate-800 flex items-center space-x-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0"></span>
-                  <span>1. Grafik Customer vs Qty Drawing</span>
+                  <span>{tr('1. Grafik Customer vs Qty Drawing', '1. Customer vs Drawing Qty Chart', '1. 顧客別 図面枚数グラフ')}</span>
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Total akumulasi lembar drawing per customer • <span className="font-semibold text-blue-600">{filterMonth === 'ALL' ? 'Semua Bulan' : filterMonth} {filterYear ? `(${filterYear})` : ''}</span>
+                  {tr('Total akumulasi lembar drawing per customer', 'Cumulative drawing sheets per customer', '顧客別の累計図面シート数')} • <span className="font-semibold text-blue-600">{filterMonth === 'ALL' ? tx('Semua Bulan') : formatMonth(filterMonth)} {filterYear ? `(${filterYear})` : ''}</span>
                 </p>
               </div>
               <div className="flex items-center space-x-2">
                 <span className="hidden sm:inline-block text-[10px] bg-blue-100 text-blue-700 font-semibold px-2.5 py-1 rounded-full border border-blue-200">
-                  {filterMonth === 'ALL' ? 'Semua Periode' : filterMonth} {filterYear ? `(${filterYear})` : ''}
+                  {filterMonth === 'ALL' ? tr('Semua Periode', 'All Periods', '全期間') : formatMonth(filterMonth)} {filterYear ? `(${filterYear})` : ''}
                 </span>
 
                 {/* Per-chart 2D / 3D pill toggle */}
@@ -1682,10 +1721,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             {chart1Dim === '3D' && (
               <div className="w-full animate-in fade-in duration-200">
                 <ThreeDChart
-                  title="Grafik Customer vs Qty Drawing (3D WebGL)"
+                  title={tr('Grafik Customer vs Qty Drawing (3D WebGL)', 'Customer vs Drawing Qty (3D WebGL)', '顧客別 図面枚数 (3D WebGL)')}
                   labels={chart1Data3D.labels}
                   series={chart1Data3D.series}
-                  unit="lembar"
+                  unit={tr('lembar', 'sheets', '枚')}
                   height={360}
                 />
               </div>
@@ -1698,15 +1737,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <div>
                 <h3 className="text-xs sm:text-sm font-bold text-slate-800 flex items-center space-x-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
-                  <span>2. Grafik Permintaan Drawing (Customer vs SPK)</span>
+                  <span>{tr('2. Grafik Permintaan Drawing (Customer vs SPK)', '2. Drawing Requests (Customer vs SPK)', '2. 図面依頼数（顧客別 SPK件数）')}</span>
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Jumlah nomor SPK aktif per customer • <span className="font-semibold text-emerald-600">{filterMonth === 'ALL' ? 'Semua Bulan' : filterMonth} {filterYear ? `(${filterYear})` : ''}</span>
+                  {tr('Jumlah nomor SPK aktif per customer', 'Active SPK count per customer', '顧客別の有効SPK件数')} • <span className="font-semibold text-emerald-600">{filterMonth === 'ALL' ? tx('Semua Bulan') : formatMonth(filterMonth)} {filterYear ? `(${filterYear})` : ''}</span>
                 </p>
               </div>
               <div className="flex items-center space-x-2">
                 <span className="hidden sm:inline-block text-[10px] bg-emerald-100 text-emerald-700 font-semibold px-2.5 py-1 rounded-full border border-emerald-200">
-                  {filterMonth === 'ALL' ? 'Semua Periode' : filterMonth} {filterYear ? `(${filterYear})` : ''}
+                  {filterMonth === 'ALL' ? tr('Semua Periode', 'All Periods', '全期間') : formatMonth(filterMonth)} {filterYear ? `(${filterYear})` : ''}
                 </span>
 
                 {/* Per-chart 2D / 3D pill toggle */}
@@ -1740,7 +1779,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             {chart2Dim === '3D' && (
               <div className="w-full animate-in fade-in duration-200">
                 <ThreeDChart
-                  title="Grafik Permintaan Drawing (Customer vs SPK) (3D WebGL)"
+                  title={tr('Grafik Permintaan Drawing (Customer vs SPK) (3D WebGL)', 'Drawing Requests (Customer vs SPK) (3D WebGL)', '顧客別 図面依頼数 (3D WebGL)')}
                   labels={chart2Data3D.labels}
                   series={chart2Data3D.series}
                   unit="SPK"
@@ -1756,15 +1795,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <div>
                 <h3 className="text-xs sm:text-sm font-bold text-slate-800 flex items-center space-x-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-purple-600 shrink-0"></span>
-                  <span>3. Grafik Rekap Engineering Bulanan & Kuartal</span>
+                  <span>{tr('3. Grafik Rekap Engineering Bulanan & Kuartal', '3. Monthly & Quarterly Engineering Recap', '3. 月次・四半期 技術実績サマリー')}</span>
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Tren kuantitas drawing & project per bulan • <span className="font-semibold text-purple-600">{filterMonth === 'ALL' ? 'Jan - Des' : filterMonth} {filterYear ? `(${filterYear})` : ''}</span>
+                  {tr('Tren kuantitas drawing & project per bulan', 'Monthly drawing quantity & project trends', '月別の図面枚数・案件数の推移')} • <span className="font-semibold text-purple-600">{filterMonth === 'ALL' ? `${formatMonth('Jan')} - ${formatMonth('Des')}` : formatMonth(filterMonth)} {filterYear ? `(${filterYear})` : ''}</span>
                 </p>
               </div>
               <div className="flex items-center space-x-2">
                 <span className="hidden sm:inline-block text-[10px] bg-purple-100 text-purple-700 font-semibold px-2.5 py-1 rounded-full border border-purple-200">
-                  {filterMonth === 'ALL' ? 'Jan - Des' : filterMonth} {filterYear ? `(${filterYear})` : ''}
+                  {filterMonth === 'ALL' ? `${formatMonth('Jan')} - ${formatMonth('Des')}` : formatMonth(filterMonth)} {filterYear ? `(${filterYear})` : ''}
                 </span>
 
                 {/* Per-chart 2D / 3D pill toggle */}
@@ -1798,7 +1837,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             {chart3Dim === '3D' && (
               <div className="w-full animate-in fade-in duration-200">
                 <ThreeDChart
-                  title="Grafik Rekap Engineering Bulanan & Kuartal (3D WebGL Multi-Series)"
+                  title={tr('Grafik Rekap Engineering Bulanan & Kuartal (3D WebGL Multi-Series)', 'Monthly & Quarterly Engineering Recap (3D WebGL)', '月次・四半期 技術実績 (3D WebGL)')}
                   labels={chart3Data3D.labels}
                   series={chart3Data3D.series}
                   unit=""
@@ -1848,7 +1887,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 className="min-h-[42px] theme-btn-primary font-bold text-xs px-3 sm:px-4 py-2 rounded-xl transition flex items-center justify-center space-x-1.5"
               >
                 <Plus className="w-4 h-4 shrink-0" />
-                <span className="truncate">Tambah Data</span>
+                <span className="truncate">{tx('Tambah Data')}</span>
               </button>
             )}
 
@@ -1857,7 +1896,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               className="min-h-[42px] bg-gradient-to-r from-slate-800 to-indigo-900 hover:from-slate-700 hover:to-indigo-800 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5"
             >
               <RotateCw className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="truncate">Sinkron Cloud</span>
+              <span className="truncate">{tr('Sinkron Cloud', 'Sync Cloud', 'クラウド同期')}</span>
             </button>
 
             {rolePermissions.cadDriveLink && (
@@ -1877,7 +1916,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   className="min-h-[42px] bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <FileDown className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Cetak PDF</span>
+                  <span className="truncate">{tx('Cetak PDF')}</span>
                 </button>
 
                 <button
@@ -1885,7 +1924,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   className="min-h-[42px] bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Ekspor Excel</span>
+                  <span className="truncate">{tr('Ekspor Excel', 'Export Excel', 'Excel出力')}</span>
                 </button>
               </>
             )}
@@ -1895,10 +1934,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 type="button"
                 onClick={() => setActiveMonitoringTab('standartPartHandover')}
                 className="min-h-[42px] bg-gradient-to-r from-[#8B2635] via-rose-700 to-pink-600 hover:from-[#721f2b] hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md shadow-rose-900/20 transition flex items-center justify-center space-x-1.5"
-                title="Buka Form Serah Terima Standart Part (KMIL/FM-ENG/01-004)"
+                title={tr('Buka Form Serah Terima Standart Part (KMIL/FM-ENG/01-004)', 'Open Standard Part Handover Form (KMIL/FM-ENG/01-004)', '標準部品引渡フォームを開く (KMIL/FM-ENG/01-004)')}
               >
                 <Layers className="w-4 h-4 text-amber-200 shrink-0" />
-                <span className="truncate">Standart Part</span>
+                <span className="truncate">{tr('Standart Part', 'Standard Parts', '標準部品')}</span>
               </button>
             )}
 
@@ -1910,14 +1949,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
-              title="Aktifkan/matikan notifikasi browser lokal untuk Target Design ≤ 3 hari"
+              title={tr('Aktifkan/matikan notifikasi browser lokal untuk Target Design ≤ 3 hari', 'Toggle local browser notifications for Target Design ≤ 3 days', '設計目標3日以内のローカルブラウザ通知を切り替え')}
             >
               {deadlineNotifEnabled ? (
                 <BellRing className="w-4 h-4 text-amber-600 shrink-0" />
               ) : (
                 <Bell className="w-4 h-4 text-slate-500 shrink-0" />
               )}
-              <span className="truncate">{deadlineNotifEnabled ? 'Notif H-3 Aktif' : 'Notif H-3'}</span>
+              <span className="truncate">{deadlineNotifEnabled ? tr('Notif H-3 Aktif', 'D-3 Alert On', 'H-3通知オン') : tr('Notif H-3', 'D-3 Alert', 'H-3通知')}</span>
               {dueSoonProjects.length > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold tabular-nums">
                   {dueSoonProjects.length}
@@ -1930,10 +1969,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 type="button"
                 onClick={() => setIsColumnManagerOpen(true)}
                 className="min-h-[42px] bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
-                title="Tambah kolom baru (mis. APPROVAL KASTAMER), sembunyikan, urutkan, atau hapus kolom tabel"
+                title={tr('Tambah kolom baru (mis. APPROVAL KASTAMER), sembunyikan, urutkan, atau hapus kolom tabel', 'Add new columns, hide, reorder, or remove table columns', '列の追加・非表示・並び替え・削除を管理')}
               >
                 <Columns3 className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span className="truncate">Kelola Kolom</span>
+                <span className="truncate">{tx('Kelola Kolom')}</span>
                 <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-cyan-200 text-[10px] font-mono font-bold tabular-nums">
                   {visibleColumns.length}
                 </span>
@@ -1953,7 +1992,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari SPK, Customer, atau Nama Project..."
+              placeholder={tr('Cari SPK, Customer, atau Nama Project...', 'Search SPK, Customer, or Project...', 'SPK・顧客・案件名を検索...')}
               className="text-base bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-9 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
             {searchQuery && (
@@ -1963,7 +2002,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   setSearchQuery('');
                   setCurrentPage(1);
                 }}
-                aria-label="Hapus pencarian"
+                aria-label={tr('Hapus pencarian', 'Clear search', '検索をクリア')}
                 className="absolute right-2.5 top-2.5 p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
               >
                 <X className="w-4 h-4" />
@@ -1980,7 +2019,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             }`}
           >
             <Filter className="w-4 h-4" />
-            <span>Filter</span>
+            <span>{tx('Filter')}</span>
           </button>
         </div>
 
@@ -1989,11 +2028,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <div className="hidden sm:block sm:col-span-3">
             <div className="flex items-center justify-between gap-2 mb-1">
               <label className="block text-[10px] font-bold text-slate-500">
-                Pencarian (SPK, Customer, Nama Project, PO, PIC)
+                {tr('Pencarian (SPK, Customer, Nama Project, PO, PIC)', 'Search (SPK, Customer, Project Name, PO, PIC)', '検索 (SPK・顧客・案件名・PO・担当者)')}
               </label>
               {searchQuery.trim() && (
                 <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded">
-                  {filteredProjects.length} hasil disorot
+                  {filteredProjects.length} {tr('hasil disorot', 'highlighted results', '件ヒット')}
                 </span>
               )}
             </div>
@@ -2006,7 +2045,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                placeholder="Cari No. SPK, nama customer, nama project, No. PO, atau PIC..."
+                placeholder={tr('Cari No. SPK, nama customer, nama project, No. PO, atau PIC...', 'Search SPK No., customer, project name, PO No., or PIC...', 'SPK番号・顧客名・案件名・PO番号・担当者を検索...')}
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg pl-8 pr-8 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
               {searchQuery && (
@@ -2016,7 +2055,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     setSearchQuery('');
                     setCurrentPage(1);
                   }}
-                  aria-label="Hapus pencarian"
+                  aria-label={tr('Hapus pencarian', 'Clear search', '検索をクリア')}
                   className="absolute right-2 top-1.5 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -2026,7 +2065,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-1">Tahun Proyek</label>
+            <label className="block text-[10px] font-bold text-slate-500 mb-1">{tr('Tahun Proyek', 'Project Year', '案件年')}</label>
             <select
               value={filterYear}
               onChange={(e) => {
@@ -2035,17 +2074,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }}
               className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-blue-600"
             >
-              <option value="">Semua Tahun</option>
+              <option value="">{tx('Semua Tahun')}</option>
               {availableProjectYears.map((yr) => (
                 <option key={yr} value={yr}>
-                  Tahun {yr}
+                  {tx('Tahun')} {yr}
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-1">Status Desain</label>
+            <label className="block text-[10px] font-bold text-slate-500 mb-1">{tr('Status Desain', 'Design Status', '設計ステータス')}</label>
             <select
               value={filterStatus}
               onChange={(e) => {
@@ -2054,16 +2093,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }}
               className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
             >
-              <option value="">Semua Status</option>
-              <option value="Selesai">Selesai</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Revisi">Revisi</option>
-              <option value="Batal">Batal</option>
+              <option value="">{tx('Semua Status')}</option>
+              <option value="Selesai">{formatStatus('Selesai')}</option>
+              <option value="In Progress">{formatStatus('In Progress')}</option>
+              <option value="Revisi">{formatStatus('Revisi')}</option>
+              <option value="Batal">{formatStatus('Batal')}</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-1">Filter Bulan / Kuartal</label>
+            <label className="block text-[10px] font-bold text-slate-500 mb-1">{tr('Filter Bulan / Kuartal', 'Month / Quarter Filter', '月・四半期フィルター')}</label>
             <select
               value={filterMonth}
               onChange={(e) => {
@@ -2074,26 +2113,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               }}
               className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
             >
-              <option value="ALL">Semua Bulan</option>
-              <optgroup label="Kuartal">
-                <option value="Q1">Q1 (Jan - Mar)</option>
-                <option value="Q2">Q2 (Apr - Jun)</option>
-                <option value="Q3">Q3 (Jul - Sep)</option>
-                <option value="Q4">Q4 (Okt - Des)</option>
+              <option value="ALL">{tx('Semua Bulan')}</option>
+              <optgroup label={tr('Kuartal', 'Quarter', '四半期')}>
+                <option value="Q1">Q1 ({formatMonth('Jan')} - {formatMonth('Mar')})</option>
+                <option value="Q2">Q2 ({formatMonth('Apr')} - {formatMonth('Jun')})</option>
+                <option value="Q3">Q3 ({formatMonth('Jul')} - {formatMonth('Sep')})</option>
+                <option value="Q4">Q4 ({formatMonth('Okt')} - {formatMonth('Des')})</option>
               </optgroup>
-              <optgroup label="Bulan">
-                <option value="Januari">Januari</option>
-                <option value="Februari">Februari</option>
-                <option value="Maret">Maret</option>
-                <option value="April">April</option>
-                <option value="Mei">Mei</option>
-                <option value="Juni">Juni</option>
-                <option value="Juli">Juli</option>
-                <option value="Agustus">Agustus</option>
-                <option value="September">September</option>
-                <option value="Oktober">Oktober</option>
-                <option value="November">November</option>
-                <option value="Desember">Desember</option>
+              <optgroup label={tx('Bulan')}>
+                <option value="Januari">{formatMonth('Januari')}</option>
+                <option value="Februari">{formatMonth('Februari')}</option>
+                <option value="Maret">{formatMonth('Maret')}</option>
+                <option value="April">{formatMonth('April')}</option>
+                <option value="Mei">{formatMonth('Mei')}</option>
+                <option value="Juni">{formatMonth('Juni')}</option>
+                <option value="Juli">{formatMonth('Juli')}</option>
+                <option value="Agustus">{formatMonth('Agustus')}</option>
+                <option value="September">{formatMonth('September')}</option>
+                <option value="Oktober">{formatMonth('Oktober')}</option>
+                <option value="November">{formatMonth('November')}</option>
+                <option value="Desember">{formatMonth('Desember')}</option>
               </optgroup>
             </select>
           </div>
@@ -2107,7 +2146,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <AlertTriangle className="w-3.5 h-3.5" />
               </div>
               <span className="font-semibold">
-                Peringatan Milestone: <strong className="tabular-nums text-rose-700">{overdueProjects.length}</strong> proyek melewati <strong>Target Design</strong>:
+                {tr('Peringatan Milestone:', 'Milestone Warning:', 'マイルストーン警告：')} <strong className="tabular-nums text-rose-700">{overdueProjects.length}</strong> {tr('proyek melewati', 'projects past', '件が超過：')} <strong>Target Design</strong>:
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {overdueProjects.slice(0, 4).map(({ project, milestone }) => (
@@ -2132,7 +2171,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   ))}
                   {overdueProjects.length > 4 && (
                     <span className="text-[11px] font-semibold text-rose-700">
-                      +{overdueProjects.length - 4} lainnya
+                      +{overdueProjects.length - 4} {tr('lainnya', 'more', '件他')}
                     </span>
                   )}
                 </div>
@@ -2157,7 +2196,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-100'
               }`}
             >
-              {filterOverdueOnly ? 'Tampilkan Semua' : 'Filter Overdue'}
+              {filterOverdueOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Overdue', 'Filter Overdue', '超過のみ表示')}
             </button>
           </div>
         </div>
@@ -2171,9 +2210,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <History className="w-3.5 h-3.5" />
               </div>
               <span className="font-semibold">
-                Carry-Over Bulan Lalu:{' '}
-                <strong className="tabular-nums text-indigo-800">{carryOverPendingProjects.length}</strong> pekerjaan
-                dari bulan sebelumnya belum selesai:
+                {tr('Carry-Over Bulan Lalu:', 'Previous Month Carry-Over:', '前月からの繰越：')}{' '}
+                <strong className="tabular-nums text-indigo-800">{carryOverPendingProjects.length}</strong> {tr('pekerjaan dari bulan sebelumnya belum selesai:', 'unfinished tasks from previous months:', '件の未完了繰越案件：')}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {carryOverPendingProjects.slice(0, 4).map((project) => (
@@ -2188,16 +2226,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       setFilterPendingNotesOnly(false);
                       setCurrentPage(1);
                     }}
-                    title={`${project['Nama Project']} • Bulan ${project.Bulan} (${project.Status})`}
+                    title={`${project['Nama Project']} • ${tx('Bulan')} ${formatMonth(project.Bulan)} (${formatStatus(project.Status)})`}
                     className="px-2 py-0.5 rounded-md bg-white hover:bg-indigo-100/70 border border-indigo-200 text-[11px] font-mono font-bold text-indigo-900 transition"
                   >
                     {project.SPK}{' '}
-                    <span className="text-indigo-600 font-sans">({project.Bulan})</span>
+                    <span className="text-indigo-600 font-sans">({formatMonth(project.Bulan)})</span>
                   </button>
                 ))}
                 {carryOverPendingProjects.length > 4 && (
                   <span className="text-[11px] font-semibold text-indigo-700">
-                    +{carryOverPendingProjects.length - 4} lainnya
+                    +{carryOverPendingProjects.length - 4} {tr('lainnya', 'more', '件他')}
                   </span>
                 )}
               </div>
@@ -2209,14 +2247,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       setIncludeCarryOver((v) => !v);
                       setCurrentPage(1);
                     }}
-                    title="Otomatis tampilkan pekerjaan bulan sebelumnya yang belum selesai di tabel bulan aktif"
+                    title={tr('Otomatis tampilkan pekerjaan bulan sebelumnya yang belum selesai di tabel bulan aktif', 'Automatically include unfinished tasks from prior months in the active month table', '前月以前の未完了案件を当月一覧に自動統合')}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                       includeCarryOver
                         ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                         : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
                     }`}
                   >
-                    {includeCarryOver ? 'Auto-Gabung: Aktif' : 'Auto-Gabung: Mati'}
+                    {includeCarryOver ? tr('Auto-Gabung: Aktif', 'Auto-Merge: On', '自動統合: オン') : tr('Auto-Gabung: Mati', 'Auto-Merge: Off', '自動統合: オフ')}
                   </button>
                 )}
                 <button
@@ -2239,7 +2277,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
                   }`}
                 >
-                  {filterCarryOverOnly ? 'Tampilkan Semua' : 'Filter Carry-Over'}
+                  {filterCarryOverOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Carry-Over', 'Filter Carry-Over', '繰越のみ表示')}
                 </button>
               </div>
             </div>
@@ -2254,9 +2292,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <ClipboardList className="w-3.5 h-3.5" />
               </div>
               <span className="font-semibold">
-                Catatan Pending Lintas Bulan:{' '}
-                <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> proyek ({' '}
-                <strong className="tabular-nums text-amber-900">{totalOpenPendingNotesCount}</strong> item terbuka) butuh tindak lanjut:
+                {tr('Catatan Pending Lintas Bulan:', 'Cross-Month Pending Notes:', '月跨ぎ保留メモ：')}{' '}
+                <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> {tr('proyek', 'projects', '案件')} ({' '}
+                <strong className="tabular-nums text-amber-900">{totalOpenPendingNotesCount}</strong> {tr('item terbuka) butuh tindak lanjut:', 'open items) need follow-up:', '件の未解決事項）要フォロー：')}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {projectsWithOpenPendingNotes.slice(0, 4).map((project) => {
@@ -2266,17 +2304,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       key={project.SPK}
                       type="button"
                       onClick={() => openPendingNotesModal(project)}
-                      title={`Buka & tandai selesai catatan pending ${project.SPK} (${project['Nama Project']})`}
+                      title={`${tr('Buka & tandai selesai catatan pending', 'Open & resolve pending notes', '保留メモを開いて完了マーク')} ${project.SPK} (${project['Nama Project']})`}
                       className="px-2 py-0.5 rounded-md bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-mono font-bold text-amber-950 transition"
                     >
                       {project.SPK}{' '}
-                      <span className="text-amber-700 font-sans">({openCount} pending)</span>
+                      <span className="text-amber-700 font-sans">({openCount} {tr('pending', 'pending', '保留')})</span>
                     </button>
                   );
                 })}
                 {projectsWithOpenPendingNotes.length > 4 && (
                   <span className="text-[11px] font-semibold text-amber-800">
-                    +{projectsWithOpenPendingNotes.length - 4} lainnya
+                    +{projectsWithOpenPendingNotes.length - 4} {tr('lainnya', 'more', '件他')}
                   </span>
                 )}
               </div>
@@ -2300,7 +2338,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
                 }`}
               >
-                {filterPendingNotesOnly ? 'Tampilkan Semua' : 'Filter Catatan Pending'}
+                {filterPendingNotesOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Catatan Pending', 'Filter Pending Notes', '保留メモのみ')}
               </button>
             </div>
           </div>
@@ -2313,7 +2351,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-amber-900 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 flex-1 min-w-[240px]">
                 <Clock3 className="w-4 h-4 text-amber-600 shrink-0" />
                 <span className="font-semibold">
-                  <strong className="tabular-nums">{dueSoonProjects.length}</strong> proyek mendekati <strong>Target Design</strong> (≤3 hari):
+                  <strong className="tabular-nums">{dueSoonProjects.length}</strong> {tr('proyek mendekati', 'projects approaching', '件が期限間近：')} <strong>Target Design</strong> ({tr('≤3 hari', '≤3 days', '3日以内')}):
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {dueSoonProjects.slice(0, 3).map(({ project, deadline }) => (
@@ -2337,7 +2375,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   ))}
                   {dueSoonProjects.length > 3 && (
                     <span className="text-[11px] font-semibold text-amber-700">
-                      +{dueSoonProjects.length - 3} lainnya
+                      +{dueSoonProjects.length - 3} {tr('lainnya', 'more', '件他')}
                     </span>
                   )}
                 </div>
@@ -2362,7 +2400,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
                   }`}
                 >
-                  {filterDueSoonOnly ? 'Tampilkan Semua' : 'Filter ≤3 Hari'}
+                  {filterDueSoonOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter ≤3 Hari', 'Filter ≤3 Days', '3日以内のみ')}
                 </button>
               </div>
             ) : (
@@ -2377,7 +2415,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   type="button"
                   onClick={() => setNotifFeedback(null)}
                   className="text-slate-400 hover:text-slate-700"
-                  aria-label="Tutup pesan notifikasi"
+                  aria-label={tr('Tutup pesan notifikasi', 'Close notification message', '通知メッセージを閉じる')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2397,11 +2435,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </div>
               <div>
                 <h3 className="text-xs sm:text-sm font-extrabold text-amber-950">
-                  Pengajuan Pengaturan Checklist Wajib Menunggu Persetujuan Manager ({pendingChecklistApprovals.length})
+                  {tr('Pengajuan Pengaturan Checklist Wajib Menunggu Persetujuan Manager', 'Required Checklist Configuration Requests Pending Manager Approval', 'マネージャー承認待ちの必須チェックリスト設定申請')} ({pendingChecklistApprovals.length})
                 </h3>
                 <p className="text-[11px] text-amber-800">
                   {userRole === 'Manager'
-                    ? 'Supervisor mengajukan perubahan item checklist wajib. Setujui untuk menerapkan atau tolak jika perlu revisi.'
+                    ? tr('Supervisor mengajukan perubahan item checklist wajib. Setujui untuk menerapkan atau tolak jika perlu revisi.', 'Supervisor requested required checklist changes. Approve to apply or reject for revision.', 'スーパーバイザーが必須チェックリスト変更を申請しました。承認して適用するか、修正のため却下してください。')
                     : 'Pengajuan pengaturan checklist Anda sedang menunggu peninjauan dan persetujuan dari Manager.'}
                 </p>
               </div>
@@ -2417,20 +2455,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <div className="space-y-1 flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
-                      Checklist Wajib SPK
+                      {tr('Checklist Wajib SPK', 'SPK Required Checklist', 'SPK必須チェックリスト')}
                     </span>
                     <span className="text-xs font-bold text-slate-900 truncate">{req.targetLabel}</span>
                     <span className="text-[11px] text-slate-500">
-                      • oleh <strong className="text-slate-700">{req.requestedBy}</strong> ({req.requestedAt})
+                      • {tr('oleh', 'by', '申請者')} <strong className="text-slate-700">{req.requestedBy}</strong> ({req.requestedAt})
                     </span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] pt-1">
                     <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600">
-                      <span className="font-semibold text-slate-400 block text-[10px]">Saat Ini:</span>
+                      <span className="font-semibold text-slate-400 block text-[10px]">{tr('Saat Ini:', 'Current:', '現在：')}</span>
                       <span className="break-words">{req.summaryOld}</span>
                     </div>
                     <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-950 font-semibold">
-                      <span className="font-semibold text-emerald-700 block text-[10px]">Usulan Baru Supervisor:</span>
+                      <span className="font-semibold text-emerald-700 block text-[10px]">{tr('Usulan Baru Supervisor:', 'Supervisor Proposal:', 'スーパーバイザー提案：')}</span>
                       <span className="break-words">{req.summaryNew}</span>
                     </div>
                   </div>
@@ -2444,7 +2482,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           type="text"
                           value={rejectReasonInput}
                           onChange={(e) => setRejectReasonInput(e.target.value)}
-                          placeholder="Alasan penolakan (opsional)..."
+                          placeholder={tr('Alasan penolakan (opsional)...', 'Rejection reason (optional)...', '却下理由（任意）...')}
                           className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 w-44 focus:outline-none focus:ring-2 focus:ring-rose-500"
                           autoFocus
                         />
@@ -2459,7 +2497,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           }}
                           className="min-h-[36px] px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold"
                         >
-                          Konfirmasi Tolak
+                          {tr('Konfirmasi Tolak', 'Confirm Reject', '却下を確定')}
                         </button>
                         <button
                           type="button"
@@ -2469,7 +2507,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           }}
                           className="min-h-[36px] px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-semibold"
                         >
-                          Batal
+                          {tx('Batal')}
                         </button>
                       </div>
                     ) : (
@@ -2480,7 +2518,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>Setujui & Terapkan</span>
+                          <span>{tr('Setujui & Terapkan', 'Approve & Apply', '承認して適用')}</span>
                         </button>
                         <button
                           type="button"
@@ -2491,7 +2529,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition"
                         >
                           <XCircle className="w-3.5 h-3.5" />
-                          <span>Tolak</span>
+                          <span>{tx('Tolak')}</span>
                         </button>
                       </>
                     )
@@ -2510,7 +2548,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       {/* Mobile View Switcher (Kartu Mobile vs Tabel Lengkap) */}
       <div className="flex md:hidden items-center justify-between gap-2 bg-white/95 rounded-2xl px-3.5 py-2.5 border border-indigo-100 shadow-xs">
         <div className="text-xs font-bold text-slate-700">
-          Daftar Proyek <span className="text-blue-600 tabular-nums">({filteredProjects.length})</span>
+          {tr('Daftar Proyek', 'Project List', '案件一覧')} <span className="text-blue-600 tabular-nums">({filteredProjects.length})</span>
         </div>
         <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
           <button
@@ -2521,7 +2559,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Kartu</span>
+            <span>{tr('Kartu', 'Cards', 'カード')}</span>
           </button>
           <button
             type="button"
@@ -2531,7 +2569,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             }`}
           >
             <Table2 className="w-3.5 h-3.5" />
-            <span>Tabel</span>
+            <span>{tr('Tabel', 'Table', '表')}</span>
           </button>
         </div>
       </div>
@@ -2543,8 +2581,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <div className="bg-white rounded-2xl p-8 text-center text-slate-500 border border-slate-200 text-xs space-y-2.5">
               <p className="italic">
                 {filterMonth !== 'ALL'
-                  ? `Belum ada proyek pada filter bulan ${filterMonth}.`
-                  : 'Tidak ada proyek yang sesuai dengan kriteria filter.'}
+                  ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
+                  : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
               </p>
               {filterMonth !== 'ALL' && (
                 <button
@@ -2557,7 +2595,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
                 >
-                  Tampilkan Semua Bulan
+                  {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
                 </button>
               )}
             </div>
@@ -2615,11 +2653,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           <HighlightedText text={item.SPK} query={searchQuery} />
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
-                          {item.Bulan}
+                          {formatMonth(item.Bulan)}
                         </span>
                         {isCarryOver && (
                           <span className="text-[10px] font-bold text-indigo-700">
-                            · Lanjutan dari {item.Bulan}
+                            · {tr('Lanjutan dari', 'Carry-over from', '繰越元：')} {formatMonth(item.Bulan)}
                           </span>
                         )}
                       </div>
@@ -2627,13 +2665,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
                         {(isOverdue || isLate) && (
                           <span
-                            title={isOverdue ? milestoneStatus.warningMessage : 'Selesai melewati Target Design'}
+                            title={isOverdue ? milestoneStatus.warningMessage : tr('Selesai melewati Target Design', 'Completed past Target Design', '設計目標期限超過後に完了')}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold ${
                               milestoneStatus.severity === 'critical' ? 'animate-pulse' : ''
                             }`}
                           >
                             <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-                            <span>{isOverdue ? milestoneStatus.badgeLabel : 'Late'}</span>
+                            <span>{isOverdue ? milestoneStatus.badgeLabel : tr('Late', 'Late', '遅延')}</span>
                           </span>
                         )}
                         {isDueSoon && deadlineInfo && (
@@ -2660,7 +2698,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               : 'bg-rose-100 text-rose-800'
                           }`}
                         >
-                          {item.Status}
+                          {formatStatus(item.Status)}
                         </span>
                       </div>
                     </div>
@@ -2679,7 +2717,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenCustomerBarcode(item.Customer)}
-                              title={`Buka Barcode & Rekam Jejak ${item.Customer}`}
+                              title={`${tr('Buka Barcode & Rekam Jejak', 'Open Barcode & Track Record', 'バーコード・履歴を開く')} ${item.Customer}`}
                               className="p-1 rounded-md text-indigo-600 hover:bg-indigo-50 inline-flex items-center"
                             >
                               <QrCode className="w-3.5 h-3.5" />
@@ -2687,12 +2725,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           )}
                         </span>
                         <span>
-                          • PIC:{' '}
+                          • {tx('PIC')}:{' '}
                           <strong className="text-slate-800">
                             <HighlightedText text={item.PIC} query={searchQuery} />
                           </strong>
                         </span>
-                        <span>• Qty: <strong className="text-blue-700 tabular-nums">{item['Qty Drawing']}</strong></span>
+                        <span>• {tr('Qty', 'Qty', '枚数')}: <strong className="text-blue-700 tabular-nums">{item['Qty Drawing']}</strong></span>
                       </div>
                       {item['Nomor PO'] && (
                         <p className="text-[10px] font-mono text-slate-500 mt-0.5">
@@ -2701,7 +2739,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       )}
                       {item.lastModifiedBy && (
                         <p className="text-[10px] text-indigo-700 font-semibold mt-1">
-                          Diubah oleh: {item.lastModifiedBy}
+                          {tr('Diubah oleh:', 'Modified by:', '更新者：')} {item.lastModifiedBy}
                           {item.lastModifiedAt ? ` • ${item.lastModifiedAt}` : ''}
                         </p>
                       )}
@@ -2710,7 +2748,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     {/* Key Dates Strip */}
                     <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
                       <div>
-                        <span className="text-[10px] text-slate-500 block">Target Design</span>
+                        <span className="text-[10px] text-slate-500 block">{tx('Target Design')}</span>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`font-mono font-bold tabular-nums ${isOverdue ? 'text-rose-700' : 'text-slate-800'}`}>
                             {item['Target Design'] || '-'}
@@ -2739,13 +2777,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         </div>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-500 block">Delivery Time</span>
+                        <span className="text-[10px] text-slate-500 block">{tx('Delivery Time')}</span>
                         <span className="font-mono font-bold text-slate-800 tabular-nums">
                           {item['Delivery Time'] || '-'}
                         </span>
                       </div>
                       <div className="col-span-2">
-                        <span className="text-[10px] text-slate-500 block">Tanggal Penyelesaian</span>
+                        <span className="text-[10px] text-slate-500 block">{tx('Tanggal Penyelesaian')}</span>
                         <span className="font-mono font-semibold text-slate-700 tabular-nums">
                           {item['Tanggal Penyelesaian'] || '-'}
                         </span>
@@ -2764,9 +2802,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           <span className="text-[11px] font-bold text-amber-950 inline-flex items-center gap-1.5">
                             <ClipboardList className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                             <span>
-                              Catatan Tindak Lanjut ·{' '}
+                              {tr('Catatan Tindak Lanjut', 'Follow-Up Notes', 'フォローメモ')} ·{' '}
                               <span className="tabular-nums">
-                                {openPendingNotes.length} Pending
+                                {openPendingNotes.length} {tr('Pending', 'Pending', '保留')}
                               </span>
                             </span>
                           </span>
@@ -2775,7 +2813,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             onClick={() => openPendingNotesModal(item)}
                             className="px-2 py-0.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 transition shrink-0"
                           >
-                            {isReadOnly ? 'Lihat' : allPendingNotes.length > 0 ? 'Kelola' : '+ Catatan'}
+                            {isReadOnly ? tx('Lihat') : allPendingNotes.length > 0 ? tr('Kelola', 'Manage', '管理') : `+ ${tr('Catatan', 'Note', 'メモ')}`}
                           </button>
                         </div>
                         {openPendingNotes.length > 0 && (
@@ -2788,7 +2826,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             ))}
                             {openPendingNotes.length > 2 && (
                               <p className="text-[10px] font-semibold text-amber-800">
-                                +{openPendingNotes.length - 2} catatan pending lainnya
+                                +{openPendingNotes.length - 2} {tr('catatan pending lainnya', 'more pending notes', '件の保留メモ')}
                               </p>
                             )}
                           </div>
@@ -2803,7 +2841,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           const displayVal = rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '' ? String(rawVal) : '-';
                           return (
                             <div key={col.id} className="min-w-0">
-                              <span className="text-[10px] text-slate-500 block truncate">{col.label}</span>
+                              <span className="text-[10px] text-slate-500 block truncate">{tx(col.label)}</span>
                               <span className="font-semibold text-slate-800 block truncate tabular-nums">
                                 <HighlightedText text={displayVal} query={searchQuery} />
                               </span>
@@ -2824,7 +2862,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           <div className="flex items-center gap-1.5 min-w-0">
                             <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
                             <span className="truncate">
-                              Checklist ({completedChecklists}/{totalRequiredChecklists})
+                              {tr('Checklist', 'Checklist', 'チェック')} ({completedChecklists}/{totalRequiredChecklists})
                             </span>
                             {isCustomChecklist && (
                               <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-extrabold shrink-0">
@@ -2833,7 +2871,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             )}
                             {pendingSpkApprovalMap.has(item.SPK) && (
                               <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold shrink-0">
-                                Pending ACC
+                                {tr('Pending ACC', 'Pending Approval', '承認待ち')}
                               </span>
                             )}
                           </div>
@@ -2851,13 +2889,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             onClick={() => openChecklistScopeModal(item)}
                             title={
                               userRole === 'Manager'
-                                ? 'Atur item checklist yang wajib dikerjakan (Manager)'
+                                ? tr('Atur item checklist yang wajib dikerjakan (Manager)', 'Configure required checklist items (Manager)', '必須チェックリスト項目を設定（マネージャー）')
                                 : 'Ajukan perubahan item checklist wajib (Butuh ACC Manager)'
                             }
                             className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold flex items-center gap-1 shrink-0 transition"
                           >
                             <SlidersHorizontal className="w-3 h-3" />
-                            <span>Atur</span>
+                            <span>{tr('Atur', 'Setup', '設定')}</span>
                           </button>
                         )}
                       </div>
@@ -2878,9 +2916,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             if (!isRequired) {
                               return (
                                 <div key={ck} className="pt-2 first:pt-0 flex items-center justify-between gap-2 min-h-[38px] opacity-60">
-                                  <span className="text-xs text-slate-400 line-through truncate pl-1">{ck}</span>
+                                  <span className="text-xs text-slate-400 line-through truncate pl-1">{tx(ck)}</span>
                                   <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold shrink-0">
-                                    N/A (Tidak Wajib)
+                                    {tr('N/A (Tidak Wajib)', 'N/A (Optional)', 'N/A (任意)')}
                                   </span>
                                 </div>
                               );
@@ -2896,7 +2934,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 shrink-0"
                                   />
                                   <span className={`text-xs truncate ${isChecked ? 'font-bold text-slate-900' : 'text-slate-600'}`}>
-                                    {ck}
+                                    {tx(ck)}
                                   </span>
                                 </label>
                                 <input
@@ -2950,20 +2988,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             type="button"
                             onClick={() => onUploadClick(item.SPK)}
                             className="min-h-[42px] px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center justify-center gap-1"
-                            title="Upload File"
+                            title={tx('Upload')}
                           >
                             <CloudUpload className="w-4 h-4" />
-                            <span>Upload</span>
+                            <span>{tx('Upload')}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => onEditClick(item)}
                             className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-xs"
-                            title="Edit Data"
+                            title={tx('Edit')}
                           >
                             <PenSquare className="w-4 h-4" />
-                            <span>Edit</span>
+                            <span>{tx('Edit')}</span>
                           </button>
 
                           {userRole === 'Manager' && (
@@ -2971,7 +3009,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               type="button"
                               onClick={() => onDeleteClick(item.SPK)}
                               className="min-h-[42px] min-w-[42px] p-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-xs"
-                              title="Hapus Data"
+                              title={tx('Hapus')}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -2988,7 +3026,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           {/* Mobile Pagination */}
           <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
             <div className="text-xs text-slate-500 text-center">
-              Menampilkan <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> dari <strong className="text-slate-800">{filteredProjects.length}</strong> proyek
+              {tr('Menampilkan', 'Showing', '表示中')} <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> {tr('dari', 'of', '／')} <strong className="text-slate-800">{filteredProjects.length}</strong> {tr('proyek', 'projects', '案件')}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -2996,14 +3034,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 disabled={currentPage === 1}
                 className="min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold hover:bg-slate-100 disabled:opacity-40 transition"
               >
-                Sebelumnya
+                {tr('Sebelumnya', 'Previous', '前へ')}
               </button>
               <button
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages || filteredProjects.length === 0}
                 className="min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold hover:bg-slate-100 disabled:opacity-40 transition"
               >
-                Berikutnya ({currentPage}/{totalPages})
+                {tr('Berikutnya', 'Next', '次へ')} ({currentPage}/{totalPages})
               </button>
             </div>
           </div>
@@ -3018,7 +3056,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             {/* Quick Individual Toggle Buttons (Opsi 1) */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-bold text-slate-600 mr-0.5 whitespace-nowrap">
-                Kolom Identitas:
+                {tr('Kolom Identitas:', 'Identity Columns:', '基本列表示：')}
               </span>
               {availableToggleCoreCols.map((tc) => {
                 const isHidden = userHiddenCoreColSet.has(tc.key);
@@ -3030,8 +3068,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     aria-pressed={!isHidden}
                     title={
                       isHidden
-                        ? `Klik untuk memunculkan kolom ${tc.label}`
-                        : `Klik untuk menyembunyikan kolom ${tc.label}`
+                        ? `${tr('Klik untuk memunculkan kolom', 'Click to show column', '列を表示：')} ${tx(tc.label)}`
+                        : `${tr('Klik untuk menyembunyikan kolom', 'Click to hide column', '列を非表示：')} ${tx(tc.label)}`
                     }
                     className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition whitespace-nowrap ${
                       isHidden
@@ -3044,7 +3082,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     ) : (
                       <Eye className="w-3 h-3 text-blue-600 shrink-0" />
                     )}
-                    <span className={isHidden ? 'line-through' : ''}>{tc.shortLabel}</span>
+                    <span className={isHidden ? 'line-through' : ''}>{tx(tc.shortLabel)}</span>
                   </button>
                 );
               })}
@@ -3055,7 +3093,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   onClick={() => applyUserColumnPreset('all')}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white transition whitespace-nowrap"
                 >
-                  Tampilkan Semua
+                  {tr('Tampilkan Semua', 'Show All', 'すべて表示')}
                 </button>
               )}
             </div>
@@ -3064,7 +3102,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <div
                 className="flex items-center p-0.5 bg-slate-200/75 rounded-lg border border-slate-200"
-                title="Atur mode tempel (freeze) kolom kiri saat geser ke kanan"
+                title={tr('Atur mode tempel (freeze) kolom kiri saat geser ke kanan', 'Configure left column freeze mode during horizontal scroll', '横スクロール時の左列固定モードを設定')}
               >
                 <button
                   type="button"
@@ -3076,24 +3114,24 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   }`}
                 >
                   <Pin className="w-3 h-3 shrink-0" />
-                  <span>Freeze Penuh</span>
+                  <span>{tr('Freeze Penuh', 'Full Freeze', '全固定')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setFreezeMode('compact')}
-                  title="Hanya SPK & Nama Project yang menempel di kiri saat digeser ke kanan"
+                  title={tr('Hanya SPK & Nama Project yang menempel di kiri saat digeser ke kanan', 'Only SPK & Project Name stay frozen when scrolling horizontally', 'SPK・案件名のみ左端に固定')}
                   className={`px-2 py-1 rounded-md text-[10px] font-bold transition whitespace-nowrap ${
                     freezeMode === 'compact'
                       ? 'bg-white text-slate-900 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Ringkas
+                  {tr('Ringkas', 'Compact', '簡易')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setFreezeMode('none')}
-                  title="Lepas semua freeze kiri agar seluruh tabel bebas digeser"
+                  title={tr('Lepas semua freeze kiri agar seluruh tabel bebas digeser', 'Unfreeze all left columns for free scrolling', 'すべての固定を解除')}
                   className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition whitespace-nowrap ${
                     freezeMode === 'none'
                       ? 'bg-white text-slate-900 shadow-2xs'
@@ -3101,7 +3139,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   }`}
                 >
                   <PinOff className="w-3 h-3 shrink-0" />
-                  <span>Lepas Freeze</span>
+                  <span>{tr('Lepas Freeze', 'Unfreeze', '固定解除')}</span>
                 </button>
               </div>
 
@@ -3117,7 +3155,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                   <span className="tabular-nums">
-                    Tampilan ({availableToggleCoreCols.length - availableToggleCoreCols.filter((c) => userHiddenCoreColSet.has(c.key)).length}/{availableToggleCoreCols.length})
+                    {tr('Tampilan', 'View', '表示')} ({availableToggleCoreCols.length - availableToggleCoreCols.filter((c) => userHiddenCoreColSet.has(c.key)).length}/{availableToggleCoreCols.length})
                   </span>
                   <ChevronDown className="w-3 h-3 shrink-0" />
                 </button>
@@ -3126,7 +3164,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   <div className="absolute right-0 mt-1.5 w-64 bg-white rounded-xl border border-slate-200 shadow-xl z-40 p-3 space-y-2.5 text-xs">
                     <div className="space-y-1">
                       <p className="text-[11px] font-extrabold text-slate-800">
-                        Preset Cepat Tampilan Saya
+                        {tr('Preset Cepat Tampilan Saya', 'My Quick View Presets', 'クイック表示プリセット')}
                       </p>
                       <div className="grid grid-cols-1 gap-1">
                         <button
@@ -3137,7 +3175,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           }}
                           className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-semibold text-slate-700 transition"
                         >
-                          Tampilkan Semua (Lengkap)
+                          {tr('Tampilkan Semua (Lengkap)', 'Show All (Complete)', 'すべて表示（完全）')}
                         </button>
                         <button
                           type="button"
@@ -3147,7 +3185,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           }}
                           className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-semibold text-slate-700 transition"
                         >
-                          Ringkas (SPK, Customer, Status, Project)
+                          {tr('Ringkas (SPK, Customer, Status, Project)', 'Compact (SPK, Customer, Status, Project)', '簡易表示（SPK・顧客・状態・案件）')}
                         </button>
                         <button
                           type="button"
@@ -3157,14 +3195,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           }}
                           className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-semibold text-slate-700 transition"
                         >
-                          Fokus Checklist (SPK &amp; Project Saja)
+                          {tr('Fokus Checklist (SPK & Project Saja)', 'Checklist Focus (SPK & Project Only)', 'チェック集中（SPK・案件名のみ）')}
                         </button>
                       </div>
                     </div>
 
                     <div className="border-t border-slate-100 pt-2 space-y-1">
                       <p className="text-[11px] font-extrabold text-slate-800 mb-1">
-                        Centang Kolom yang Ditampilkan
+                        {tr('Centang Kolom yang Ditampilkan', 'Select Columns to Display', '表示する列を選択')}
                       </p>
                       {availableToggleCoreCols.map((tc) => {
                         const checked = !userHiddenCoreColSet.has(tc.key);
@@ -3173,7 +3211,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             key={tc.key}
                             className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 cursor-pointer"
                           >
-                            <span className="font-semibold text-slate-700">{tc.label}</span>
+                            <span className="font-semibold text-slate-700">{tx(tc.label)}</span>
                             <input
                               type="checkbox"
                               checked={checked}
@@ -3226,9 +3264,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         <div
                           onClick={() => setSortSpkAsc(!sortSpkAsc)}
                           className="flex items-center justify-between cursor-pointer select-none group"
-                          title="Klik untuk urutkan SPK Asc/Desc"
+                          title={tr('Klik untuk urutkan SPK Asc/Desc', 'Click to sort SPK Asc/Desc', 'SPK昇順/降順を切替')}
                         >
-                          <span>{col.label}</span>
+                          <span>{tx(col.label)}</span>
                           {sortSpkAsc ? (
                             <ArrowUp className="w-3.5 h-3.5 text-blue-400" />
                           ) : (
@@ -3247,7 +3285,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         sticky || isActionCol ? 'font-bold' : ''
                       } ${stickyClass}`}
                     >
-                      {col.label}
+                      {tx(col.label)}
                     </th>
                   );
                 })}
@@ -3261,8 +3299,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     <div className="flex flex-col items-center justify-center gap-2.5">
                       <span className="italic">
                         {filterMonth !== 'ALL'
-                          ? `Belum ada proyek pada filter bulan ${filterMonth}.`
-                          : 'Tidak ada proyek yang sesuai dengan kriteria filter.'}
+                          ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
+                          : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
                       </span>
                       {filterMonth !== 'ALL' && (
                         <button
@@ -3275,7 +3313,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           }}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
                         >
-                          Tampilkan Semua Bulan
+                          {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
                         </button>
                       )}
                     </div>
@@ -3342,7 +3380,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             return (
                               <td key={col.id} className={`p-3 text-center bg-slate-50/70 ${firstColIndicator}`}>
                                 <span
-                                  title="Item checklist tidak diwajibkan oleh Manager untuk project ini"
+                                  title={tr('Item checklist tidak diwajibkan oleh Manager untuk project ini', 'Checklist item not required by Manager for this project', 'この案件では必須外のチェック項目')}
                                   className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200 text-[10px] font-bold select-none"
                                 >
                                   N/A
@@ -3453,7 +3491,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               }}
                               title={
                                 !isReadOnly && onCustomFieldChange
-                                  ? `Klik untuk mengisi/ubah ${col.label}`
+                                  ? `${tr('Klik untuk mengisi/ubah', 'Click to enter/edit', 'クリックして入力・編集：')} ${tx(col.label)}`
                                   : String(rawVal || '')
                               }
                               className={`p-3 max-w-[180px] truncate ${
@@ -3495,13 +3533,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 className={`p-3 text-center font-semibold text-indigo-700 ${stickyClass} ${firstColIndicator}`}
                               >
                                 <div className="flex flex-col items-center leading-tight">
-                                  <span>{item.Bulan}</span>
+                                  <span>{formatMonth(item.Bulan)}</span>
                                   {isCarryOver && (
                                     <span
-                                      title={`Pekerjaan lanjutan dari bulan ${item.Bulan} yang belum selesai`}
+                                      title={tr(`Pekerjaan lanjutan dari bulan ${item.Bulan} yang belum selesai`, `Unfinished carry-over work from ${formatMonth(item.Bulan)}`, `${formatMonth(item.Bulan)}からの未完了繰越案件`)}
                                       className="mt-0.5 text-[9px] font-bold text-indigo-600 whitespace-nowrap"
                                     >
-                                      Lanjutan · Carry-over
+                                      {tr('Lanjutan · Carry-over', 'Carry-over', '繰越案件')}
                                     </span>
                                   )}
                                 </div>
@@ -3561,7 +3599,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onOpenCustomerBarcode(item.Customer)}
-                                      title={`Buka Barcode & Rekam Jejak ${item.Customer}`}
+                                      title={`${tr('Buka Barcode & Rekam Jejak', 'Open Barcode & Track Record', 'バーコード・履歴を開く')} ${item.Customer}`}
                                       className="p-1 rounded hover:bg-indigo-100 text-indigo-600 shrink-0 transition"
                                     >
                                       <QrCode className="w-3.5 h-3.5" />
@@ -3589,16 +3627,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                         : 'bg-rose-100 text-rose-800'
                                     }`}
                                   >
-                                    {item.Status}
+                                    {formatStatus(item.Status)}
                                   </span>
                                   {openPendingNotes.length > 0 && (
                                     <button
                                       type="button"
                                       onClick={() => openPendingNotesModal(item)}
-                                      title={`${openPendingNotes.length} catatan tindak lanjut masih pending — klik untuk kelola`}
+                                      title={tr(`${openPendingNotes.length} catatan tindak lanjut masih pending — klik untuk kelola`, `${openPendingNotes.length} follow-up notes still pending — click to manage`, `保留フォローメモ ${openPendingNotes.length}件 — クリックして管理`)}
                                       className="text-[10px] font-bold text-amber-700 hover:text-amber-900 hover:underline whitespace-nowrap tabular-nums"
                                     >
-                                      {openPendingNotes.length} Pending
+                                      {openPendingNotes.length} {tr('Pending', 'Pending', '保留')}
                                     </button>
                                   )}
                                 </div>
@@ -3712,7 +3750,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     <button
                                       onClick={() => onUploadClick(item.SPK)}
                                       className="p-1 rounded bg-sky-50 text-sky-600 hover:bg-sky-100 border border-sky-200 transition"
-                                      title="Upload File CAD atau Dokumen PDF Drawing"
+                                      title={tr('Upload File CAD atau Dokumen PDF Drawing', 'Upload CAD File or PDF Drawing Document', 'CADファイルまたはPDF図面をアップロード')}
                                     >
                                       <CloudUpload className="w-3.5 h-3.5" />
                                     </button>
@@ -3737,8 +3775,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                           }`}
                                           title={
                                             isPdfDoc
-                                              ? `Buka File Drawing PDF (${item.SPK})`
-                                              : `Buka File di Drive (${item.SPK})`
+                                              ? tr(`Buka File Drawing PDF (${item.SPK})`, `Open PDF Drawing (${item.SPK})`, `PDF図面を開く (${item.SPK})`)
+                                              : tr(`Buka File di Drive (${item.SPK})`, `Open File in Drive (${item.SPK})`, `Driveでファイルを開く (${item.SPK})`)
                                           }
                                         >
                                           {isPdfDoc ? (
@@ -3755,7 +3793,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                   <button
                                     onClick={() => onOpenCadViewer(item.SPK, item['Nama Project'], item.Customer)}
                                     className="p-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 transition"
-                                    title="Buka 3D CAD .STEP Viewer"
+                                    title={tr('Buka 3D CAD .STEP Viewer', 'Open 3D CAD .STEP Viewer', '3D CAD .STEP ビューアーを開く')}
                                   >
                                     <Box className="w-3.5 h-3.5" />
                                   </button>
@@ -3775,18 +3813,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     </span>
                                     {isCustom && (
                                       <span
-                                        title="Checklist wajib disesuaikan oleh Manager"
+                                        title={tr('Checklist wajib disesuaikan oleh Manager', 'Required checklist customized by Manager', 'マネージャーにより必須チェックリストを調整済み')}
                                         className="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-extrabold"
                                       >
-                                        Custom
+                                        {tr('Custom', 'Custom', 'カスタム')}
                                       </span>
                                     )}
                                     {pendingSpkApprovalMap.has(item.SPK) && (
                                       <span
-                                        title="Ada pengajuan perubahan checklist dari Supervisor menunggu ACC Manager"
+                                        title={tr('Ada pengajuan perubahan checklist dari Supervisor menunggu ACC Manager', 'Supervisor checklist change proposal awaiting Manager approval', 'スーパーバイザーからのチェックリスト変更申請が承認待ちです')}
                                         className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold"
                                       >
-                                        Pending ACC
+                                        {tr('Pending ACC', 'Pending ACC', '承認待ち')}
                                       </span>
                                     )}
                                   </div>
@@ -3802,13 +3840,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                       onClick={() => openChecklistScopeModal(item)}
                                       title={
                                         userRole === 'Manager'
-                                          ? 'Atur item checklist wajib untuk project ini'
-                                          : 'Atur usulan checklist wajib (memerlukan persetujuan Manager)'
+                                          ? tr('Atur item checklist wajib untuk project ini', 'Configure required checklist items for this project', 'この案件の必須チェックリストを設定')
+                                          : tr('Atur usulan checklist wajib (memerlukan persetujuan Manager)', 'Propose required checklist (requires Manager approval)', '必須チェックリスト案を設定（マネージャー承認要）')
                                       }
                                       className="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
                                     >
                                       <SlidersHorizontal className="w-2.5 h-2.5" />
-                                      <span>Atur Wajib</span>
+                                      <span>{tr('Atur Wajib', 'Set Required', '必須設定')}</span>
                                     </button>
                                   )}
                                 </div>
@@ -3828,10 +3866,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => openPendingNotesModal(item)}
-                                    title="Klik untuk melihat & menandai selesai catatan pending"
+                                    title={tr('Klik untuk melihat & menandai selesai catatan pending', 'Click to view & resolve pending notes', 'クリックして保留メモを確認・完了にする')}
                                     className="mt-1 text-left w-full text-[10px] text-amber-800 hover:text-amber-950 font-semibold truncate block"
                                   >
-                                    Pending ({openPendingNotes.length}): {openPendingNotes[0].category} · {openPendingNotes[0].note}
+                                    {tr('Pending', 'Pending', '保留')} ({openPendingNotes.length}): {openPendingNotes[0].category} · {openPendingNotes[0].note}
                                   </button>
                                 )}
                                 {rolePermissions.pendingNotes && openPendingNotes.length === 0 && allPendingNotes.length > 0 && (
@@ -3840,15 +3878,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     onClick={() => openPendingNotesModal(item)}
                                     className="mt-1 text-left text-[10px] text-emerald-700 hover:underline font-semibold block"
                                   >
-                                    {allPendingNotes.length} catatan beres
+                                    {allPendingNotes.length} {tr('catatan beres', 'notes resolved', '件のメモ完了')}
                                   </button>
                                 )}
                                 {item.lastModifiedBy && (
                                   <div
                                     className="text-[10px] text-indigo-600 font-semibold truncate mt-0.5"
-                                    title={`Terakhir diubah oleh ${item.lastModifiedBy} (${item.lastModifiedAt || ''})`}
+                                    title={tr(`Terakhir diubah oleh ${item.lastModifiedBy} (${item.lastModifiedAt || ''})`, `Last modified by ${item.lastModifiedBy} (${item.lastModifiedAt || ''})`, `最終更新者: ${item.lastModifiedBy} (${item.lastModifiedAt || ''})`)}
                                   >
-                                    Diubah: {item.lastModifiedBy}
+                                    {tr('Diubah:', 'Updated:', '更新:')} {item.lastModifiedBy}
                                   </div>
                                 )}
                               </td>
@@ -3869,8 +3907,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                         }`}
                                         title={
                                           openPendingNotes.length > 0
-                                            ? `Kelola ${openPendingNotes.length} Catatan Pending`
-                                            : 'Catatan Pending / Tindak Lanjut'
+                                            ? tr(`Kelola ${openPendingNotes.length} Catatan Pending`, `Manage ${openPendingNotes.length} Pending Notes`, `${openPendingNotes.length}件の保留メモを管理`)
+                                            : tr('Catatan Pending / Tindak Lanjut', 'Pending / Follow-Up Notes', '保留・フォローアップメモ')
                                         }
                                       >
                                         <ClipboardList className="w-3.5 h-3.5" />
@@ -3883,8 +3921,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                         className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
                                         title={
                                           userRole === 'Manager'
-                                            ? 'Atur Checklist Wajib (Manager)'
-                                            : 'Atur Usulan Checklist Wajib (Persetujuan Manager)'
+                                            ? tr('Atur Checklist Wajib (Manager)', 'Set Required Checklist (Manager)', '必須チェックリスト設定（マネージャー）')
+                                            : tr('Atur Usulan Checklist Wajib (Persetujuan Manager)', 'Propose Required Checklist (Manager Approval)', '必須チェックリスト案設定（マネージャー承認）')
                                         }
                                       >
                                         <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -3893,7 +3931,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     <button
                                       onClick={() => onEditClick(item)}
                                       className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
-                                      title="Edit Data"
+                                      title={tr('Edit Data', 'Edit Data', 'データを編集')}
                                     >
                                       <PenSquare className="w-3.5 h-3.5" />
                                     </button>
@@ -3901,14 +3939,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                       <button
                                         onClick={() => onDeleteClick(item.SPK)}
                                         className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
-                                        title="Hapus Data (Manager Only)"
+                                        title={tr('Hapus Data (Manager Only)', 'Delete Data (Manager Only)', 'データ削除（マネージャー専用）')}
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
                                     )}
                                   </div>
                                 ) : (
-                                  <span className="text-[10px] text-slate-400 italic">Read-Only</span>
+                                  <span className="text-[10px] text-slate-400 italic">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
                                 )}
                               </td>
                             );
@@ -3931,7 +3969,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         {/* Pagination Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-500">
-            Menampilkan <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> dari <strong className="text-slate-800">{filteredProjects.length}</strong> data proyek
+            {tr('Menampilkan', 'Showing', '表示')} <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> {tr('dari', 'of', '/')} <strong className="text-slate-800">{filteredProjects.length}</strong> {tr('data proyek', 'projects', '件の案件')}
           </div>
 
           <div className="flex items-center space-x-2">
@@ -3940,17 +3978,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               disabled={currentPage === 1}
               className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition"
             >
-              Sebelumnya
+              {tx('Sebelumnya')}
             </button>
             <span className="text-xs font-semibold px-2 text-slate-700">
-              Halaman {currentPage} dari {totalPages}
+              {tx('Halaman')} {currentPage} {tx('dari')} {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages || filteredProjects.length === 0}
               className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition"
             >
-              Berikutnya
+              {tx('Berikutnya')}
             </button>
           </div>
         </div>
@@ -3976,8 +4014,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <div className="min-w-0">
                   <h3 className="text-sm font-extrabold truncate">
                     {userRole === 'Manager'
-                      ? `Atur Checklist Wajib — ${checklistScopeProject.SPK}`
-                      : `Ajukan Pengaturan Checklist — ${checklistScopeProject.SPK}`}
+                      ? `${tr('Atur Checklist Wajib', 'Set Required Checklist', '必須チェックリスト設定')} — ${checklistScopeProject.SPK}`
+                      : `${tr('Ajukan Pengaturan Checklist', 'Propose Checklist Setup', 'チェックリスト設定申請')} — ${checklistScopeProject.SPK}`}
                   </h3>
                   <p className="text-[11px] text-indigo-100 truncate">
                     {checklistScopeProject['Nama Project']} • {checklistScopeProject.Customer}
@@ -4005,10 +4043,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-slate-600">
-                  Pilih item checklist yang berlaku untuk project ini. Item yang tidak dipilih otomatis ditandai <strong className="text-slate-800">N/A</strong>.
+                  {tr(
+                    'Pilih item checklist yang berlaku untuk project ini. Item yang tidak dipilih otomatis ditandai',
+                    'Select the checklist items that apply to this project. Unselected items are automatically marked',
+                    'この案件に適用するチェックリスト項目を選択してください。未選択項目は自動的に'
+                  )}{' '}
+                  <strong className="text-slate-800">N/A</strong>
+                  {lang === 'ja' ? ' になります。' : '.'}
                 </p>
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-extrabold tabular-nums">
-                  {scopeDraftKeys.length} / {activeChecklistKeys.length} Aktif
+                  {scopeDraftKeys.length} / {activeChecklistKeys.length} {tr('Aktif', 'Active', '有効')}
                 </span>
               </div>
 
@@ -4027,14 +4071,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       key={preset.id}
                       type="button"
                       onClick={() => setScopeDraftKeys([...presetKeys])}
-                      title={preset.description}
+                      title={tx(preset.description)}
                       className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
                         isSame
                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                           : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-indigo-50'
                       }`}
                     >
-                      {preset.id === 'full' ? `Full ${activeChecklistKeys.length} Item` : preset.label}
+                      {preset.id === 'full' ? `${tr('Full', 'Full', '全')} ${activeChecklistKeys.length} ${tr('Item', 'Items', '項目')}` : tx(preset.label)}
                     </button>
                   );
                 })}
@@ -4047,7 +4091,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       : 'bg-slate-50 text-slate-500 border-slate-300 hover:bg-slate-100'
                   }`}
                 >
-                  Tanpa Checklist
+                  {tr('Tanpa Checklist', 'No Checklist', 'チェックリストなし')}
                 </button>
               </div>
 
@@ -4074,10 +4118,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       }`}
                     >
                       <div className="min-w-0">
-                        <span className="block truncate">{ck}</span>
+                        <span className="block truncate">{tx(ck)}</span>
                         {alreadyHasDate && (
                           <span className="text-[10px] font-mono text-emerald-700">
-                            Terisi: {checklistScopeProject[ck]}
+                            {tr('Terisi:', 'Filled:', '入力済:')} {checklistScopeProject[ck]}
                           </span>
                         )}
                       </div>
@@ -4102,7 +4146,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 onClick={() => setChecklistScopeProject(null)}
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition"
               >
-                Batal
+                {tx('Batal')}
               </button>
               <button
                 type="button"
@@ -4115,8 +4159,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <Check className="w-4 h-4" />
                 <span>
                   {userRole === 'Manager'
-                    ? 'Simpan Pengaturan Checklist'
-                    : 'Ajukan Persetujuan ke Manager'}
+                    ? tr('Simpan Pengaturan Checklist', 'Save Checklist Settings', 'チェックリスト設定を保存')
+                    : tr('Ajukan Persetujuan ke Manager', 'Submit to Manager Approval', 'マネージャー承認へ申請')}
                 </span>
               </button>
             </div>
@@ -4141,10 +4185,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm font-extrabold truncate">
-                    Catatan Pending — {pendingNotesModalProject.SPK}
+                    {tr('Catatan Pending', 'Pending Notes', '保留メモ')} — {pendingNotesModalProject.SPK}
                   </h3>
                   <p className="text-[11px] text-indigo-100 truncate">
-                    {pendingNotesModalProject['Nama Project']} · {pendingNotesModalProject.Customer} · Status: {pendingNotesModalProject.Status}
+                    {pendingNotesModalProject['Nama Project']} · {pendingNotesModalProject.Customer} · {tx('Status')}: {formatStatus(pendingNotesModalProject.Status)}
                   </p>
                 </div>
               </div>
@@ -4159,7 +4203,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
             <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
               <p className="text-xs text-slate-600">
-                Centang item di bawah saat sudah beres (misalnya part material yang tertunda sudah dipesan atau dokumen sudah lengkap). Status utama proyek (<strong className="text-slate-800">{pendingNotesModalProject.Status}</strong>) dan KPI tetap aman.
+                {tr(
+                  'Centang item di bawah saat sudah beres (misalnya part material yang tertunda sudah dipesan atau dokumen sudah lengkap). Status utama proyek',
+                  'Check items below once resolved (e.g., delayed material parts ordered or documents completed). Main project status',
+                  '解決した項目にチェックを入れてください（例：遅延部材の発注完了や書類の完備）。案件のメインステータス'
+                )}{' '}
+                (<strong className="text-slate-800">{formatStatus(pendingNotesModalProject.Status)}</strong>){' '}
+                {tr('dan KPI tetap aman.', 'and KPI stay intact.', 'とKPIはそのまま維持されます。')}
               </p>
 
               {!isReadOnly && onUpdatePendingNotes && (
@@ -4186,7 +4236,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   >
                     {noteCategories.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {tx(cat)}
                       </option>
                     ))}
                   </select>
@@ -4194,7 +4244,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     type="text"
                     value={quickNoteText}
                     onChange={(e) => setQuickNoteText(e.target.value)}
-                    placeholder="Tambah catatan item yang masih pending..."
+                    placeholder={tr('Tambah catatan item yang masih pending...', 'Add a pending item note...', '保留中の項目メモを追加...')}
                     className="flex-1 text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                   />
                   <button
@@ -4203,7 +4253,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     className="min-h-[38px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Tambah</span>
+                    <span>{tx('Tambah')}</span>
                   </button>
                 </form>
               )}
@@ -4213,7 +4263,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 if (notes.length === 0) {
                   return (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                      Belum ada catatan pending untuk proyek ini.
+                      {tr('Belum ada catatan pending untuk proyek ini.', 'No pending notes for this project yet.', 'この案件の保留メモはまだありません。')}
                     </div>
                   );
                 }
@@ -4223,14 +4273,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs text-slate-600">
                       <span className="font-semibold">
-                        Daftar Catatan ({notes.length})
+                        {tr('Daftar Catatan', 'Notes List', 'メモ一覧')} ({notes.length})
                       </span>
                       <span className="tabular-nums font-semibold">
                         <span className={openCount > 0 ? 'text-amber-700 font-bold' : ''}>
-                          {openCount} Pending
+                          {openCount} {tr('Pending', 'Pending', '保留')}
                         </span>
                         <span aria-hidden="true"> · </span>
-                        <span className="text-emerald-700">{resolvedCount} Beres</span>
+                        <span className="text-emerald-700">{resolvedCount} {tr('Beres', 'Resolved', '完了')}</span>
                       </span>
                     </div>
                     <div className="space-y-2">
@@ -4274,10 +4324,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               }}
                               title={
                                 isReadOnly
-                                  ? 'Mode Read-Only'
+                                  ? tr('Mode Read-Only', 'Read-Only Mode', '閲覧専用モード')
                                   : isResolved
-                                  ? 'Buka kembali sebagai Pending'
-                                  : 'Tandai catatan ini sudah beres'
+                                  ? tr('Buka kembali sebagai Pending', 'Reopen as Pending', '保留として再開')
+                                  : tr('Tandai catatan ini sudah beres', 'Mark this note as resolved', 'このメモを完了にする')
                               }
                               className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition disabled:opacity-50 ${
                                 isResolved
@@ -4289,16 +4339,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             </button>
                             <div className="flex-1 min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                <span className="font-bold text-slate-900">{pn.category}</span>
+                                <span className="font-bold text-slate-900">{tx(pn.category)}</span>
                                 <span aria-hidden="true" className="text-slate-400">·</span>
                                 <span className={isResolved ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
-                                  {isResolved ? 'Beres' : 'Pending'}
+                                  {isResolved ? tr('Beres', 'Resolved', '完了') : tr('Pending', 'Pending', '保留')}
                                 </span>
                                 {pn.createdAt && (
                                   <>
                                     <span aria-hidden="true" className="text-slate-400">·</span>
                                     <span className="text-slate-500 tabular-nums">
-                                      Dibuat {formatPendingNoteTimestamp(pn.createdAt)}
+                                      {tr('Dibuat', 'Created', '作成')} {formatPendingNoteTimestamp(pn.createdAt)}
                                     </span>
                                   </>
                                 )}
@@ -4306,7 +4356,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                   <>
                                     <span aria-hidden="true" className="text-slate-400">·</span>
                                     <span className="text-emerald-700 tabular-nums">
-                                      Selesai {formatPendingNoteTimestamp(pn.resolvedAt)}
+                                      {tr('Selesai', 'Resolved', '完了')} {formatPendingNoteTimestamp(pn.resolvedAt)}
                                     </span>
                                   </>
                                 )}
@@ -4322,7 +4372,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                   const next = notes.filter((itemNote) => itemNote.id !== pn.id);
                                   onUpdatePendingNotes(pendingNotesModalProject.SPK, next);
                                 }}
-                                title="Hapus catatan"
+                                title={tr('Hapus catatan', 'Delete note', 'メモを削除')}
                                 className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -4343,7 +4393,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 onClick={() => setPendingNotesModalSpk(null)}
                 className="min-h-[42px] px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
               >
-                Tutup
+                {tx('Tutup')}
               </button>
             </div>
           </div>

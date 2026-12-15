@@ -12,6 +12,7 @@ import {
   RoleViewPermissions
 } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
+import { useI18n } from '../utils/i18n';
 import { PartAttachmentPreviewModal } from './PartAttachmentPreviewModal';
 import { formatFileSize } from '../utils/partAttachmentUtils';
 import { MONTH_FULL_NAMES, getProjectChecklistProgress, getCurrentIndonesianMonthName } from '../data/initialData';
@@ -105,6 +106,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   columns,
   rolePermissions = ALL_PERMISSIONS_ENABLED
 }) => {
+  const { tr, tx, formatMonth, formatStatus, formatRole, lang } = useI18n();
   const activeChecklistKeys = useMemo(() => getActiveChecklistKeys(columns), [columns]);
   const [barcodeViewMode, setBarcodeViewMode] = useState<'customers' | 'spk'>('customers');
   const [searchQuery, setSearchQuery] = useState('');
@@ -167,13 +169,27 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       setBarcodeViewMode('customers');
       setSelectedCustomerKey(found.key);
       setDossierTab('projects');
-      showToast(`Rekam jejak kastamer "${found.customerName}" (${found.barcodeId}) dibuka.`, 'success');
+      showToast(
+        tr(
+          `Rekam jejak kastamer "${found.customerName}" (${found.barcodeId}) dibuka.`,
+          `Customer dossier "${found.customerName}" (${found.barcodeId}) opened.`,
+          `顧客履歴「${found.customerName}」(${found.barcodeId})を開きました。`
+        ),
+        'success'
+      );
     } else {
       setSearchQuery(raw);
-      showToast(`Barcode "${raw}" tidak ditemukan secara eksak, menampilkan hasil pencarian.`, 'info');
+      showToast(
+        tr(
+          `Barcode "${raw}" tidak ditemukan secara eksak, menampilkan hasil pencarian.`,
+          `Barcode "${raw}" not found exactly, showing search results.`,
+          `バーコード「${raw}」の完全一致が見つかりませんでした。検索結果を表示します。`
+        ),
+        'info'
+      );
     }
     if (onClearInitialLookup) onClearInitialLookup();
-  }, [initialLookupQuery, customerRecords, onClearInitialLookup, showToast]);
+  }, [initialLookupQuery, customerRecords, onClearInitialLookup, showToast, tr]);
 
   // Auto-open specific SPK Progress & Checklist modal when navigated via ?spk_barcode=...
   useEffect(() => {
@@ -188,13 +204,27 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     setBarcodeViewMode('spk');
     if (found) {
       setSelectedSpkProjectSpk(found.SPK);
-      showToast(`Progress SPK ${found.SPK} (${found['Nama Project']}) dibuka.`, 'success');
+      showToast(
+        tr(
+          `Progress SPK ${found.SPK} (${found['Nama Project']}) dibuka.`,
+          `SPK ${found.SPK} progress (${found['Nama Project']}) opened.`,
+          `SPK ${found.SPK} (${found['Nama Project']}) の進捗を開きました。`
+        ),
+        'success'
+      );
     } else {
       setSearchQuery(raw);
-      showToast(`Barcode SPK "${raw}" tidak ditemukan secara eksak, menampilkan pencarian.`, 'info');
+      showToast(
+        tr(
+          `Barcode SPK "${raw}" tidak ditemukan secara eksak, menampilkan pencarian.`,
+          `SPK Barcode "${raw}" not found exactly, showing search.`,
+          `SPKバーコード「${raw}」の完全一致が見つかりません。検索を表示します。`
+        ),
+        'info'
+      );
     }
     if (onClearInitialSpkLookup) onClearInitialSpkLookup();
-  }, [initialSpkLookup, projects, onClearInitialSpkLookup, showToast]);
+  }, [initialSpkLookup, projects, onClearInitialSpkLookup, showToast, tr]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -621,12 +651,26 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     if (res.type === 'spk') {
       setBarcodeViewMode('spk');
       setSelectedSpkProjectSpk(res.project.SPK);
-      showToast(`Barcode SPK terdeteksi! Membuka progres ${res.project.SPK} (${res.project['Nama Project']}).`, 'success');
+      showToast(
+        tr(
+          `Barcode SPK terdeteksi! Membuka progres ${res.project.SPK} (${res.project['Nama Project']}).`,
+          `SPK Barcode detected! Opening ${res.project.SPK} (${res.project['Nama Project']}) progress.`,
+          `SPKバーコードを検出！ ${res.project.SPK} (${res.project['Nama Project']}) の進捗を開きます。`
+        ),
+        'success'
+      );
     } else {
       setBarcodeViewMode('customers');
       setSelectedCustomerKey(res.customer.key);
       setDossierTab('projects');
-      showToast(`Barcode terdeteksi! Membuka data ${res.customer.customerName}.`, 'success');
+      showToast(
+        tr(
+          `Barcode terdeteksi! Membuka data ${res.customer.customerName}.`,
+          `Barcode detected! Opening ${res.customer.customerName} records.`,
+          `バーコードを検出！ ${res.customer.customerName} の履歴を開きます。`
+        ),
+        'success'
+      );
     }
   };
 
@@ -656,7 +700,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
     const startCamera = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setScannerError('Kamera tidak tersedia pada browser ini. Gunakan pencarian manual atau pilih kastamer di bawah.');
+        setScannerError(
+          tr(
+            'Kamera tidak tersedia pada browser ini. Gunakan pencarian manual atau pilih kastamer di bawah.',
+            'Camera is unavailable on this browser. Use manual search or select a customer below.',
+            'このブラウザではカメラを利用できません。手動入力または下の顧客リストをご利用ください。'
+          )
+        );
         return;
       }
       try {
@@ -702,8 +752,16 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         if (!cancelled) {
           setScannerError(
             err?.name === 'NotAllowedError'
-              ? 'Izin kamera ditolak. Berikan akses kamera atau gunakan input kode manual di bawah.'
-              : 'Kamera tidak dapat diakses pada perangkat ini. Gunakan input kode manual di bawah.'
+              ? tr(
+                  'Izin kamera ditolak. Berikan akses kamera atau gunakan input kode manual di bawah.',
+                  'Camera permission denied. Allow camera access or use manual code entry below.',
+                  'カメラの許可が拒否されました。カメラアクセスを許可するか下のコード入力をご利用ください。'
+                )
+              : tr(
+                  'Kamera tidak dapat diakses pada perangkat ini. Gunakan input kode manual di bawah.',
+                  'Camera cannot be accessed on this device. Use manual code entry below.',
+                  'このデバイスではカメラにアクセスできません。下のコード入力をご利用ください。'
+                )
           );
         }
       }
@@ -722,7 +780,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       if (matched) {
         applyScannedResolution(matched);
       } else {
-        showToast(`Tidak ada kastamer atau SPK dengan kode/nama "${searchQuery}".`, 'info');
+        showToast(
+          tr(
+            `Tidak ada kastamer atau SPK dengan kode/nama "${searchQuery}".`,
+            `No customer or SPK matching "${searchQuery}".`,
+            `「${searchQuery}」に一致する顧客またはSPKが見つかりません。`
+          ),
+          'info'
+        );
       }
     }
   };
@@ -732,10 +797,24 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     try {
       await navigator.clipboard.writeText(url);
       setCopiedKey(rec.key);
-      showToast(`Link barcode ${rec.customerName} disalin ke clipboard!`, 'success');
+      showToast(
+        tr(
+          `Link barcode ${rec.customerName} disalin ke clipboard!`,
+          `Barcode link for ${rec.customerName} copied to clipboard!`,
+          `${rec.customerName} のバーコードリンクをコピーしました！`
+        ),
+        'success'
+      );
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      showToast('Gagal menyalin link. Gunakan tombol unduh stiker atau PDF.', 'error');
+      showToast(
+        tr(
+          'Gagal menyalin link. Gunakan tombol unduh stiker atau PDF.',
+          'Failed to copy link. Use sticker PNG or PDF download instead.',
+          'リンクのコピーに失敗しました。PNGまたはPDFダウンロードをご利用ください。'
+        ),
+        'error'
+      );
     }
   };
 
@@ -746,9 +825,17 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       barcodeId: rec.barcodeId,
       customerName: rec.customerName,
       qrValue,
-      subtitle: `${rec.totalProjects} SPK · ${rec.totalQtyDrawing} Drawing · ${rec.totalStandartPartHandovers} Std Part`
+      subtitle: `${rec.totalProjects} SPK · ${rec.totalQtyDrawing} ${tr('Drawing', 'Drawings', '図面')} · ${rec.totalStandartPartHandovers} ${tr('Std Part', 'Std Parts', '標準部品')}`,
+      lang
     });
-    showToast(`Stiker barcode ${rec.barcodeId} berhasil diunduh.`, 'success');
+    showToast(
+      tr(
+        `Stiker barcode ${rec.barcodeId} berhasil diunduh.`,
+        `Barcode sticker ${rec.barcodeId} downloaded successfully.`,
+        `バーコードステッカー ${rec.barcodeId} をダウンロードしました。`
+      ),
+      'success'
+    );
   };
 
   const handleCopySpkLink = async (project: EngineeringProject) => {
@@ -757,10 +844,24 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     try {
       await navigator.clipboard.writeText(url);
       setCopiedKey(`spk:${spkId}`);
-      showToast(`Link progress SPK ${spkId} disalin ke clipboard!`, 'success');
+      showToast(
+        tr(
+          `Link progress SPK ${spkId} disalin ke clipboard!`,
+          `SPK ${spkId} progress link copied to clipboard!`,
+          `SPK ${spkId} 進捗リンクをコピーしました！`
+        ),
+        'success'
+      );
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      showToast('Gagal menyalin link SPK. Gunakan tombol unduh PNG atau PDF.', 'error');
+      showToast(
+        tr(
+          'Gagal menyalin link SPK. Gunakan tombol unduh PNG atau PDF.',
+          'Failed to copy SPK link. Use PNG or PDF download instead.',
+          'SPKリンクのコピーに失敗しました。PNGまたはPDFをご利用ください。'
+        ),
+        'error'
+      );
     }
   };
 
@@ -773,17 +874,29 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       projectName: project['Nama Project'],
       customerName: project.Customer,
       pic: project.PIC || '-',
-      status: project.Status,
+      status: formatStatus(project.Status),
       targetDesign: project['Target Design'] || '-',
-      progressText: totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : 'Tanpa Checklist',
-      qrValue
+      progressText:
+        totalRequired > 0
+          ? `${completedCount}/${totalRequired} (${percent}%)`
+          : tr('Tanpa Checklist', 'No Checklist', 'チェックリストなし'),
+      qrValue,
+      lang
     });
-    showToast(`Stiker barcode progress SPK ${spkId} berhasil diunduh.`, 'success');
+    showToast(
+      tr(
+        `Stiker barcode progress SPK ${spkId} berhasil diunduh.`,
+        `SPK ${spkId} progress sticker downloaded.`,
+        `SPK ${spkId} 進捗バーコードステッカーをダウンロードしました。`
+      ),
+      'success'
+    );
   };
 
   // Export Single Customer Complete Dossier PDF
   const handleExportCustomerDossierPDF = async (rec: CustomerRecordSummary) => {
     try {
+      const isEn = lang !== 'id';
       const qrVal = buildCustomerBarcodeUrl(rec.customerName, rec.barcodeId);
       const { qrDataUrl, barcodeDataUrl } = await generateBarcodeAssets(rec.barcodeId, qrVal);
 
@@ -796,11 +909,17 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.setTextColor(255, 255, 255);
-      doc.text('DOSSIER & BARCODE RECORD KASTAMER - ENGINEERING', 16, 18);
+      doc.text(isEn ? 'CUSTOMER DOSSIER & BARCODE RECORD - ENGINEERING' : 'DOSSIER & BARCODE RECORD KASTAMER - ENGINEERING', 16, 18);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(203, 213, 225);
-      doc.text(`PT. Kurnia Mustika Indah Lestari · Dicetak: ${new Date().toLocaleDateString('id-ID')}`, 16, 24);
+      doc.text(
+        isEn
+          ? `PT. Kurnia Mustika Indah Lestari · Printed: ${new Date().toLocaleDateString('en-US')}`
+          : `PT. Kurnia Mustika Indah Lestari · Dicetak: ${new Date().toLocaleDateString('id-ID')}`,
+        16,
+        24
+      );
 
       // Barcode Box
       doc.setDrawColor(203, 213, 225);
@@ -948,10 +1067,20 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       });
 
       doc.save(`Dossier_Barcode_${rec.barcodeId}_${rec.customerName.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`);
-      showToast(`PDF Dossier Lengkap "${rec.customerName}" berhasil dicetak.`, 'success');
+      showToast(
+        tr(
+          `PDF Dossier Lengkap "${rec.customerName}" berhasil dicetak.`,
+          `Complete Dossier PDF for "${rec.customerName}" exported.`,
+          `「${rec.customerName}」の完全履歴PDFを出力しました。`
+        ),
+        'success'
+      );
     } catch (err) {
       console.error(err);
-      showToast('Gagal mencetak PDF dossier kastamer.', 'error');
+      showToast(
+        tr('Gagal mencetak PDF dossier kastamer.', 'Failed to export customer dossier PDF.', '顧客履歴PDFの出力に失敗しました。'),
+        'error'
+      );
     }
   };
 
@@ -959,6 +1088,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   const handleExportAllBarcodesPDF = async () => {
     if (filteredRecords.length === 0) return;
     try {
+      const isEn = lang !== 'id';
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = doc.internal.pageSize.getWidth();
       const margin = 12;
@@ -970,11 +1100,17 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(15, 23, 42);
-        doc.text('DAFTAR LABEL BARCODE KASTAMER - ENGINEERING KMIL', margin, 12);
+        doc.text(isEn ? 'CUSTOMER BARCODE LABELS - ENGINEERING KMIL' : 'DAFTAR LABEL BARCODE KASTAMER - ENGINEERING KMIL', margin, 12);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         doc.setTextColor(100, 116, 139);
-        doc.text(`Total ${filteredRecords.length} Kastamer · Scan QR atau Code-128 untuk akses seluruh record kastamer`, margin, 16.5);
+        doc.text(
+          isEn
+            ? `Total ${filteredRecords.length} Customers · Scan QR or Code-128 for full customer record`
+            : `Total ${filteredRecords.length} Kastamer · Scan QR atau Code-128 untuk akses seluruh record kastamer`,
+          margin,
+          16.5
+        );
       };
 
       drawHeader();
@@ -1024,10 +1160,20 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       }
 
       doc.save(`Label_Barcode_Semua_Kastamer_${new Date().toISOString().split('T')[0]}.pdf`);
-      showToast(`Label Barcode PDF (${filteredRecords.length} kastamer) berhasil diunduh.`, 'success');
+      showToast(
+        tr(
+          `Label Barcode PDF (${filteredRecords.length} kastamer) berhasil diunduh.`,
+          `Customer Barcode Labels PDF (${filteredRecords.length} customers) downloaded.`,
+          `顧客バーコードラベルPDF（${filteredRecords.length}社）をダウンロードしました。`
+        ),
+        'success'
+      );
     } catch (err) {
       console.error(err);
-      showToast('Gagal membuat PDF label barcode.', 'error');
+      showToast(
+        tr('Gagal membuat PDF label barcode.', 'Failed to generate barcode labels PDF.', 'バーコードラベルPDFの作成に失敗しました。'),
+        'error'
+      );
     }
   };
 
@@ -1035,6 +1181,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
   const handleExportAllSpkBarcodesPDF = async () => {
     if (filteredSpkProjects.length === 0) return;
     try {
+      const isEn = lang !== 'id';
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = doc.internal.pageSize.getWidth();
       const margin = 12;
@@ -1046,7 +1193,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(15, 23, 42);
-        doc.text('DAFTAR LABEL BARCODE PROGRESS SPK - ENGINEERING KMIL', margin, 12);
+        doc.text(isEn ? 'SPK PROGRESS BARCODE LABELS - ENGINEERING KMIL' : 'DAFTAR LABEL BARCODE PROGRESS SPK - ENGINEERING KMIL', margin, 12);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         doc.setTextColor(100, 116, 139);
@@ -1059,7 +1206,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         ].filter(Boolean);
         const filterSummary = activeFilterParts.length > 0 ? ` [${activeFilterParts.join(' · ')}]` : '';
         doc.text(
-          `Total ${filteredSpkProjects.length} SPK${filterSummary} · Scan QR atau Code-128 untuk cek & update checklist SPK`,
+          isEn
+            ? `Total ${filteredSpkProjects.length} SPKs${filterSummary} · Scan QR or Code-128 to check & update SPK checklist`
+            : `Total ${filteredSpkProjects.length} SPK${filterSummary} · Scan QR atau Code-128 untuk cek & update checklist SPK`,
           margin,
           16.5
         );
@@ -1120,10 +1269,20 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       }
 
       doc.save(`Label_Barcode_SPK_Progress_${new Date().toISOString().split('T')[0]}.pdf`);
-      showToast(`Label Barcode SPK PDF (${filteredSpkProjects.length} SPK) berhasil diunduh.`, 'success');
+      showToast(
+        tr(
+          `Label Barcode SPK PDF (${filteredSpkProjects.length} SPK) berhasil diunduh.`,
+          `SPK Barcode Labels PDF (${filteredSpkProjects.length} SPKs) downloaded.`,
+          `SPKバーコードラベルPDF（${filteredSpkProjects.length}件）をダウンロードしました。`
+        ),
+        'success'
+      );
     } catch (err) {
       console.error(err);
-      showToast('Gagal membuat PDF label barcode SPK.', 'error');
+      showToast(
+        tr('Gagal membuat PDF label barcode SPK.', 'Failed to generate SPK barcode labels PDF.', 'SPKバーコードラベルPDFの作成に失敗しました。'),
+        'error'
+      );
     }
   };
 
@@ -1137,14 +1296,22 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               <QrCode className="w-5 h-5 text-slate-800 shrink-0" />
               <span>
                 {barcodeViewMode === 'spk'
-                  ? 'Barcode Progress per SPK / Project'
-                  : 'Barcode & Rekam Jejak Terpadu Kastamer'}
+                  ? tr('Barcode Progress per SPK / Project', 'Progress Barcode per SPK / Project', 'SPK / 案件別進捗バーコード')
+                  : tr('Barcode & Rekam Jejak Terpadu Kastamer', 'Customer Barcodes & Integrated Dossier', '顧客バーコード・統合履歴')}
               </span>
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               {barcodeViewMode === 'spk'
-                ? 'Setiap SPK/Project memiliki QR Code & Barcode Code-128 tersendiri. Scan stiker di map drawing atau meja kerja untuk membuka progres & update checklist langsung.'
-                : 'Setiap kastamer memiliki kode barcode unik (QR + Code-128) yang mencatat seluruh SPK, checklist drawing, serah terima standart part, feedback kualitas, biaya, dan histori error.'}
+                ? tr(
+                    'Setiap SPK/Project memiliki QR Code & Barcode Code-128 tersendiri. Scan stiker di map drawing atau meja kerja untuk membuka progres & update checklist langsung.',
+                    'Each SPK/Project has its own QR Code & Code-128 Barcode. Scan the sticker on drawing folders or desks to open progress & update checklists directly.',
+                    '各SPK/案件ごとに専用のQRコードとCode-128バーコードがあります。図面フォルダや作業台のステッカーをスキャンして進捗確認とチェックリスト更新が可能です。'
+                  )
+                : tr(
+                    'Setiap kastamer memiliki kode barcode unik (QR + Code-128) yang mencatat seluruh SPK, checklist drawing, serah terima standart part, feedback kualitas, biaya, dan histori error.',
+                    'Each customer has a unique barcode (QR + Code-128) recording all SPKs, drawing checklists, standard part handovers, quality feedback, costs, and error history.',
+                    '各顧客に固有のバーコード（QR＋Code-128）を付与し、全SPK・図面チェックリスト・標準部品引渡し・品質フィードバック・コスト・エラー履歴を一元記録します。'
+                  )}
             </p>
           </div>
 
@@ -1155,7 +1322,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl theme-btn-primary text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap"
             >
               <ScanLine className="w-4 h-4 shrink-0" />
-              <span>Scan Barcode Kamera</span>
+              <span>{tr('Scan Barcode Kamera', 'Camera Barcode Scan', 'カメラでバーコード読取')}</span>
             </button>
 
             {rolePermissions.exportData && (
@@ -1167,7 +1334,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap disabled:opacity-50"
                 >
                   <Printer className="w-4 h-4 shrink-0" />
-                  <span>Cetak Label Kastamer PDF</span>
+                  <span>{tr('Cetak Label Kastamer PDF', 'Print Customer Labels PDF', '顧客ラベルPDF印刷')}</span>
                 </button>
               ) : (
                 <button
@@ -1177,7 +1344,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap disabled:opacity-50"
                 >
                   <Printer className="w-4 h-4 shrink-0" />
-                  <span>Cetak Label SPK PDF</span>
+                  <span>{tr('Cetak Label SPK PDF', 'Print SPK Labels PDF', 'SPKラベルPDF印刷')}</span>
                 </button>
               )
             )}
@@ -1197,7 +1364,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               }`}
             >
               <QrCode className="w-3.5 h-3.5 shrink-0" />
-              <span>Barcode per Kastamer ({customerRecords.length})</span>
+              <span>{tr('Barcode per Kastamer', 'Barcodes by Customer', '顧客別バーコード')} ({customerRecords.length})</span>
             </button>
             <button
               type="button"
@@ -1210,7 +1377,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
             >
               <ListChecks className="w-3.5 h-3.5 shrink-0" />
               <span>
-                Barcode per SPK / Progress (
+                {tr('Barcode per SPK / Progress', 'Barcodes by SPK / Progress', 'SPK / 進捗別バーコード')} (
                 {barcodeViewMode === 'spk' && activeSpkFilterCount > 0
                   ? `${filteredSpkProjects.length}/${projects.length}`
                   : projects.length}
@@ -1232,31 +1399,31 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  {st === 'ALL' ? 'Semua Status' : st}
+                  {st === 'ALL' ? tx('Semua Status') : formatStatus(st)}
                 </button>
               ))}
               <select
                 value={spkSortBy}
                 onChange={(e) => setSpkSortBy(e.target.value as 'spk' | 'progress' | 'target')}
-                aria-label="Urutkan SPK berdasarkan"
+                aria-label={tr('Urutkan SPK berdasarkan', 'Sort SPK by', 'SPKの並び替え基準')}
                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
               >
-                <option value="spk">Urut: No. SPK</option>
-                <option value="progress">Urut: Progress %</option>
-                <option value="target">Urut: Target Design</option>
+                <option value="spk">{tr('Urut: No. SPK', 'Sort: SPK No.', '並び: SPK番号')}</option>
+                <option value="progress">{tr('Urut: Progress %', 'Sort: Progress %', '並び: 進捗率 %')}</option>
+                <option value="target">{tr('Urut: Target Design', 'Sort: Target Design', '並び: 設計目標日')}</option>
               </select>
               <button
                 type="button"
                 onClick={() => setSpkSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
-                title="Ubah arah urutan"
+                title={tr('Ubah arah urutan', 'Toggle sort direction', '並び順を反転')}
               >
                 {spkSortOrder === 'asc' ? (
                   <ArrowUp className="w-3 h-3 text-blue-600" />
                 ) : (
                   <ArrowDown className="w-3 h-3 text-blue-600" />
                 )}
-                <span>{spkSortOrder === 'asc' ? 'Naik' : 'Turun'}</span>
+                <span>{spkSortOrder === 'asc' ? tr('Naik', 'Asc', '昇順') : tr('Turun', 'Desc', '降順')}</span>
               </button>
             </div>
           )}
@@ -1273,8 +1440,16 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               onKeyDown={handleSearchKeyDown}
               placeholder={
                 barcodeViewMode === 'spk'
-                  ? 'Scan barcode SPK atau cari nomor SPK, nama project, PIC, kastamer, PO...'
-                  : 'Scan barcode gun atau cari nama kastamer, kode KMI-..., SPK, Nomor PO...'
+                  ? tr(
+                      'Scan barcode SPK atau cari nomor SPK, nama project, PIC, kastamer, PO...',
+                      'Scan SPK barcode or search SPK no., project name, PIC, customer, PO...',
+                      'SPKバーコードをスキャン、またはSPK番号・案件名・担当・顧客・POを検索...'
+                    )
+                  : tr(
+                      'Scan barcode gun atau cari nama kastamer, kode KMI-..., SPK, Nomor PO...',
+                      'Scan barcode or search customer name, KMI-... code, SPK, PO number...',
+                      'バーコードスキャンまたは顧客名・KMI-...コード・SPK・PO番号を検索...'
+                    )
               }
               className="w-full min-h-[44px] sm:min-h-[40px] pl-10 pr-10 py-2 bg-slate-50 border border-slate-300 rounded-xl text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
@@ -1282,7 +1457,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Hapus pencarian"
+                aria-label={tr('Hapus pencarian', 'Clear search', '検索をクリア')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -1302,7 +1477,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                 }`}
               >
                 <Filter className="w-3.5 h-3.5" />
-                <span>Filter{activeSpkFilterCount > 0 ? ` (${activeSpkFilterCount})` : ''}</span>
+                <span>{tx('Filter')}{activeSpkFilterCount > 0 ? ` (${activeSpkFilterCount})` : ''}</span>
               </button>
             )}
 
@@ -1314,7 +1489,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   qrMode === 'url' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {barcodeViewMode === 'spk' ? 'QR Link Progress SPK' : 'QR Link Dossier'}
+                {barcodeViewMode === 'spk'
+                  ? tr('QR Link Progress SPK', 'QR SPK Progress Link', 'SPK進捗QRリンク')
+                  : tr('QR Link Dossier', 'QR Dossier Link', '顧客履歴QRリンク')}
               </button>
               <button
                 type="button"
@@ -1323,7 +1500,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   qrMode === 'offline' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                QR Teks Ringkas
+                {tr('QR Teks Ringkas', 'QR Compact Text', '簡易テキストQR')}
               </button>
             </div>
           </div>
@@ -1335,10 +1512,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
                 <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                <span>Filter SPK (Bulan, Tahun, PIC, Kastamer &amp; Progres)</span>
+                <span>{tr('Filter SPK (Bulan, Tahun, PIC, Kastamer & Progres)', 'SPK Filters (Month, Year, PIC, Customer & Progress)', 'SPKフィルター（月・年・担当・顧客・進捗）')}</span>
                 {activeSpkFilterCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums">
-                    {activeSpkFilterCount} aktif
+                    {activeSpkFilterCount} {tr('aktif', 'active', '適用')}
                   </span>
                 )}
               </div>
@@ -1350,7 +1527,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Reset Semua Filter</span>
+                  <span>{tr('Reset Semua Filter', 'Reset All Filters', '全フィルター解除')}</span>
                 </button>
               )}
             </div>
@@ -1358,24 +1535,24 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Bulan / Kuartal
+                  {tr('Bulan / Kuartal', 'Month / Quarter', '月 / 四半期')}
                 </label>
                 <select
                   value={spkMonthFilter}
                   onChange={(e) => setSpkMonthFilter(e.target.value)}
                   className="w-full min-h-[38px] text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-medium focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 >
-                  <option value="ALL">Semua Bulan</option>
-                  <optgroup label="Kuartal">
-                    <option value="Q1">Q1 (Jan - Mar)</option>
-                    <option value="Q2">Q2 (Apr - Jun)</option>
-                    <option value="Q3">Q3 (Jul - Sep)</option>
-                    <option value="Q4">Q4 (Okt - Des)</option>
+                  <option value="ALL">{tx('Semua Bulan')}</option>
+                  <optgroup label={tr('Kuartal', 'Quarter', '四半期')}>
+                    <option value="Q1">{tr('Q1 (Jan - Mar)', 'Q1 (Jan - Mar)', 'Q1 (1月 - 3月)')}</option>
+                    <option value="Q2">{tr('Q2 (Apr - Jun)', 'Q2 (Apr - Jun)', 'Q2 (4月 - 6月)')}</option>
+                    <option value="Q3">{tr('Q3 (Jul - Sep)', 'Q3 (Jul - Sep)', 'Q3 (7月 - 9月)')}</option>
+                    <option value="Q4">{tr('Q4 (Okt - Des)', 'Q4 (Oct - Dec)', 'Q4 (10月 - 12月)')}</option>
                   </optgroup>
-                  <optgroup label="Bulan">
+                  <optgroup label={tx('Bulan')}>
                     {Object.values(MONTH_FULL_NAMES).map((fullMonth) => (
                       <option key={fullMonth} value={fullMonth}>
-                        {fullMonth}
+                        {formatMonth(fullMonth)}
                       </option>
                     ))}
                   </optgroup>
@@ -1384,17 +1561,17 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Tahun
+                  {tx('Tahun')}
                 </label>
                 <select
                   value={spkYearFilter}
                   onChange={(e) => setSpkYearFilter(e.target.value)}
                   className="w-full min-h-[38px] text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-medium focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 >
-                  <option value="ALL">Semua Tahun</option>
+                  <option value="ALL">{tx('Semua Tahun')}</option>
                   {spkFilterOptions.years.map((yr) => (
                     <option key={yr} value={yr}>
-                      Tahun {yr}
+                      {tr(`Tahun ${yr}`, `Year ${yr}`, `${yr}年`)}
                     </option>
                   ))}
                 </select>
@@ -1402,14 +1579,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  PIC Engineering
+                  {tr('PIC Engineering', 'Engineering PIC', '設計担当者(PIC)')}
                 </label>
                 <select
                   value={spkPicFilter}
                   onChange={(e) => setSpkPicFilter(e.target.value)}
                   className="w-full min-h-[38px] text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-medium focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 >
-                  <option value="ALL">Semua PIC ({spkFilterOptions.pics.length})</option>
+                  <option value="ALL">{tx('Semua PIC')} ({spkFilterOptions.pics.length})</option>
                   {spkFilterOptions.pics.map((pic) => (
                     <option key={pic} value={pic}>
                       {pic}
@@ -1420,14 +1597,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Kastamer
+                  {tx('Customer')}
                 </label>
                 <select
                   value={spkCustomerFilter}
                   onChange={(e) => setSpkCustomerFilter(e.target.value)}
                   className="w-full min-h-[38px] text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-medium focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 >
-                  <option value="ALL">Semua Kastamer ({spkFilterOptions.customers.length})</option>
+                  <option value="ALL">{tx('Semua Customer')} ({spkFilterOptions.customers.length})</option>
                   {spkFilterOptions.customers.map((cust) => (
                     <option key={cust} value={cust}>
                       {cust}
@@ -1438,7 +1615,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Progres &amp; Target Design
+                  {tr('Progres & Target Design', 'Progress & Target Design', '進捗・設計目標')}
                 </label>
                 <select
                   value={spkProgressFilter}
@@ -1449,11 +1626,11 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   }
                   className="w-full min-h-[38px] text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-medium focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 >
-                  <option value="ALL">Semua Kondisi</option>
-                  <option value="overdue">Overdue (Lewat Target)</option>
-                  <option value="due_soon">Mendekati Target (≤3 Hari)</option>
-                  <option value="incomplete">Checklist Belum 100%</option>
-                  <option value="complete_100">Checklist Sudah 100%</option>
+                  <option value="ALL">{tr('Semua Kondisi', 'All Conditions', '全状態')}</option>
+                  <option value="overdue">{tr('Overdue (Lewat Target)', 'Overdue (Past Target)', '期限超過')}</option>
+                  <option value="due_soon">{tr('Mendekati Target (≤3 Hari)', 'Due Soon (≤3 Days)', '期限間近（3日以内）')}</option>
+                  <option value="incomplete">{tr('Checklist Belum 100%', 'Checklist Incomplete (<100%)', 'チェックリスト未完了 (<100%)')}</option>
+                  <option value="complete_100">{tr('Checklist Sudah 100%', 'Checklist 100% Done', 'チェックリスト100%完了')}</option>
                 </select>
               </div>
             </div>
@@ -1466,7 +1643,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Kastamer Terdaftar</p>
+              <p className="text-xs font-medium text-slate-500">{tr('Kastamer Terdaftar', 'Registered Customers', '登録顧客数')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{globalStats.totalCustomers}</p>
             </div>
             <QrCode className="w-6 h-6 text-slate-400 shrink-0" />
@@ -1474,7 +1651,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Total Proyek & SPK</p>
+              <p className="text-xs font-medium text-slate-500">{tr('Total Proyek & SPK', 'Total Projects & SPKs', '総案件・SPK数')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{globalStats.totalProjects}</p>
             </div>
             <FolderOpen className="w-6 h-6 text-blue-600 shrink-0" />
@@ -1482,7 +1659,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Serah Terima Std Part</p>
+              <p className="text-xs font-medium text-slate-500">{tr('Serah Terima Std Part', 'Std Part Handovers', '標準部品引渡し件数')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{globalStats.totalHandovers}</p>
             </div>
             <PackageCheck className="w-6 h-6 text-emerald-600 shrink-0" />
@@ -1490,7 +1667,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Kasus Revisi & Error</p>
+              <p className="text-xs font-medium text-slate-500">{tr('Kasus Revisi & Error', 'Revision & Error Cases', '修正・エラー件数')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{globalStats.totalErrors}</p>
             </div>
             <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0" />
@@ -1501,7 +1678,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">
-                {activeSpkFilterCount > 0 || searchQuery ? 'SPK Terfilter' : 'Total Barcode SPK'}
+                {activeSpkFilterCount > 0 || searchQuery
+                  ? tr('SPK Terfilter', 'Filtered SPKs', '抽出SPK数')
+                  : tr('Total Barcode SPK', 'Total SPK Barcodes', '総SPKバーコード数')}
               </p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
                 {spkStats.total}
@@ -1515,7 +1694,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Rata-Rata Progress</p>
+              <p className="text-xs font-medium text-slate-500">{tr('Rata-Rata Progress', 'Average Progress', '平均進捗率')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{spkStats.avgPct}%</p>
             </div>
             <ListChecks className="w-6 h-6 text-blue-600 shrink-0" />
@@ -1523,7 +1702,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">SPK Selesai</p>
+              <p className="text-xs font-medium text-slate-500">{tr('SPK Selesai', 'Completed SPKs', '完了SPK数')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{spkStats.done}</p>
             </div>
             <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
@@ -1531,14 +1710,18 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Aktif / Overdue</p>
+              <p className="text-xs font-medium text-slate-500">{tr('Aktif / Overdue', 'Active / Overdue', '進行中 / 遅延')}</p>
               <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
                 {spkStats.active}
                 {spkStats.overdue > 0 && (
-                  <span className="text-xs font-bold text-rose-600 ml-1.5">({spkStats.overdue} telat)</span>
+                  <span className="text-xs font-bold text-rose-600 ml-1.5">
+                    ({spkStats.overdue} {tr('telat', 'late', '遅延')})
+                  </span>
                 )}
                 {spkStats.cancelled > 0 && (
-                  <span className="text-xs font-semibold text-slate-500 ml-1.5">· {spkStats.cancelled} batal</span>
+                  <span className="text-xs font-semibold text-slate-500 ml-1.5">
+                    · {spkStats.cancelled} {tr('batal', 'cancelled', '中止')}
+                  </span>
                 )}
               </p>
             </div>
@@ -1552,15 +1735,15 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         filteredRecords.length === 0 ? (
           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
             <QrCode className="w-10 h-10 text-slate-300 mx-auto" />
-            <p className="text-sm font-semibold text-slate-700">Tidak ada kastamer yang cocok dengan pencarian</p>
-            <p className="text-xs text-slate-500">Coba bersihkan kata kunci atau tambahkan proyek baru untuk kastamer terkait.</p>
+            <p className="text-sm font-semibold text-slate-700">{tr('Tidak ada kastamer yang cocok dengan pencarian', 'No matching customers found', '該当する顧客が見つかりません')}</p>
+            <p className="text-xs text-slate-500">{tr('Coba bersihkan kata kunci atau tambahkan proyek baru untuk kastamer terkait.', 'Try clearing keywords or adding a new project for this customer.', 'キーワードをクリアするか、該当顧客の新規案件を追加してください。')}</p>
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="mt-2 min-h-[40px] px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold"
               >
-                Reset Pencarian
+                {tr('Reset Pencarian', 'Reset Search', '検索をリセット')}
               </button>
             )}
           </div>
@@ -1591,9 +1774,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 mt-1 tabular-nums">
                         <span>{rec.totalProjects} SPK</span>
                         <span aria-hidden="true">·</span>
-                        <span>{rec.totalQtyDrawing} Drawing</span>
+                        <span>{rec.totalQtyDrawing} {tr('Drawing', 'Drawings', '図面')}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{rec.totalStandartPartHandovers} Std Part</span>
+                        <span>{rec.totalStandartPartHandovers} {tr('Std Part', 'Std Parts', '標準部品')}</span>
                       </div>
                     </div>
 
@@ -1608,24 +1791,24 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     {/* Tabular Metrics Strip */}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-2 border-t border-slate-100 text-xs">
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Proyek Selesai</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('Proyek Selesai', 'Completed Projects', '完了案件')}</span>
                         <span className="font-semibold text-slate-900 font-mono tabular-nums">
-                          {rec.doneProjects} / {rec.totalProjects} ({rec.avgChecklistPct}% checklist)
+                          {rec.doneProjects} / {rec.totalProjects} ({rec.avgChecklistPct}% {tr('checklist', 'checklist', 'チェック')})
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Quality & Error</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('Quality & Error', 'Quality & Errors', '品質・エラー')}</span>
                         <span
                           className={`font-semibold font-mono tabular-nums ${
                             rec.totalErrorCases > 0 ? 'text-amber-700' : 'text-emerald-700'
                           }`}
                         >
-                          {rec.totalErrorCases} revisi ({rec.errorRatePct.toFixed(1)}%)
+                          {rec.totalErrorCases} {tr('revisi', 'revisions', '修正')} ({rec.errorRatePct.toFixed(1)}%)
                         </span>
                       </div>
                       {rolePermissions.reviewCost && (
                         <div className="col-span-2">
-                          <span className="text-slate-500 block text-[11px]">Realisasi Biaya Engineering</span>
+                          <span className="text-slate-500 block text-[11px]">{tr('Realisasi Biaya Engineering', 'Engineering Cost Realization', '設計コスト実績')}</span>
                           <span className="font-semibold text-slate-900 font-mono tabular-nums">
                             Rp {rec.totalPengeluaran.toLocaleString('id-ID')} / Rp {rec.totalAnggaran.toLocaleString('id-ID')}
                             {rec.costEfficiencyPct !== null ? ` (${rec.costEfficiencyPct.toFixed(1)}%)` : ''}
@@ -1646,13 +1829,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       className={`${rolePermissions.exportData ? 'col-span-2' : 'col-span-3'} min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition`}
                     >
                       <FileText className="w-3.5 h-3.5 shrink-0" />
-                      <span>Buka Rekam</span>
+                      <span>{tr('Buka Rekam', 'Open Record', '履歴を開く')}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleDownloadSticker(rec)}
-                      title="Unduh Stiker PNG"
+                      title={tr('Unduh Stiker PNG', 'Download PNG Sticker', 'PNGステッカーを保存')}
                       className="min-h-[42px] px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1 transition"
                     >
                       <Download className="w-3.5 h-3.5 shrink-0" />
@@ -1663,7 +1846,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleExportCustomerDossierPDF(rec)}
-                        title="Cetak Dossier PDF"
+                        title={tr('Cetak Dossier PDF', 'Print Dossier PDF', '履歴PDFを印刷')}
                         className="min-h-[42px] px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1 transition"
                       >
                         <Printer className="w-3.5 h-3.5 shrink-0" />
@@ -1683,15 +1866,15 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         filteredSpkProjects.length === 0 ? (
           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
             <ListChecks className="w-10 h-10 text-slate-300 mx-auto" />
-            <p className="text-sm font-semibold text-slate-700">Tidak ada SPK yang cocok dengan filter atau pencarian</p>
-            <p className="text-xs text-slate-500">Ubah filter bulan, tahun, PIC, kastamer, status, atau kata kunci pencarian.</p>
+            <p className="text-sm font-semibold text-slate-700">{tr('Tidak ada SPK yang cocok dengan filter atau pencarian', 'No SPKs match the current filter or search', '条件に一致するSPKが見つかりません')}</p>
+            <p className="text-xs text-slate-500">{tr('Ubah filter bulan, tahun, PIC, kastamer, status, atau kata kunci pencarian.', 'Change the month, year, PIC, customer, status filter, or search keywords.', '月・年・担当者・顧客・ステータスまたは検索キーワードを変更してください。')}</p>
             {(searchQuery || activeSpkFilterCount > 0) && (
               <button
                 type="button"
                 onClick={resetAllSpkFilters}
                 className="mt-2 min-h-[40px] px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold"
               >
-                Reset Filter SPK
+                {tr('Reset Filter SPK', 'Reset SPK Filters', 'SPKフィルターをリセット')}
               </button>
             )}
           </div>
@@ -1722,7 +1905,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500">
                             <span className="font-bold text-slate-900">{spkId}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{p.Bulan}</span>
+                            <span>{formatMonth(p.Bulan)}</span>
                           </div>
                           <h3 className={`text-sm sm:text-base font-bold leading-snug mt-0.5 line-clamp-2 ${p.Status === 'Batal' ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-900'}`}>
                             {p['Nama Project']}
@@ -1741,7 +1924,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                 : 'bg-amber-50 text-amber-700 border-amber-200'
                             }`}
                           >
-                            {p.Status}
+                            {formatStatus(p.Status)}
                           </span>
                           {milestoneStatus.isOverdue && (
                             <span
@@ -1766,7 +1949,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 mt-1">
                         <span className="font-semibold text-slate-700 truncate max-w-[180px]">{p.Customer}</span>
                         <span aria-hidden="true">·</span>
-                        <span>PIC: {p.PIC || '-'}</span>
+                        <span>{tr('PIC', 'PIC', '担当')}: {p.PIC || '-'}</span>
                       </div>
                     </div>
 
@@ -1783,15 +1966,15 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     <div className="space-y-1.5 pt-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-slate-600 flex items-center gap-1.5">
-                          <span>Progress Checklist</span>
+                          <span>{tr('Progress Checklist', 'Checklist Progress', 'チェックリスト進捗')}</span>
                           {isCustom && (
                             <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">
-                              Custom
+                              {tr('Custom', 'Custom', 'カスタム')}
                             </span>
                           )}
                         </span>
                         <span className="font-mono font-bold text-slate-900 tabular-nums">
-                          {totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : 'Tanpa Checklist'}
+                          {totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : tr('Tanpa Checklist', 'No Checklist', '項目なし')}
                         </span>
                       </div>
                       <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
@@ -1808,9 +1991,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       </div>
                       <div className="flex items-center justify-between text-[11px] font-mono">
                         <span className={milestoneStatus.isOverdue ? 'text-rose-700 font-bold' : 'text-slate-500'}>
-                          Target: {p['Target Design'] || '-'}
+                          {tr('Target', 'Target', '目標')}: {p['Target Design'] || '-'}
                         </span>
-                        <span className="text-slate-500">Qty: {p['Qty Drawing'] || 0} pcs</span>
+                        <span className="text-slate-500">{tr('Qty', 'Qty', '数量')}: {p['Qty Drawing'] || 0} {tr('pcs', 'pcs', '枚')}</span>
                       </div>
                     </div>
                   </div>
@@ -1823,13 +2006,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       className="col-span-2 min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
                     >
                       <ListChecks className="w-3.5 h-3.5 shrink-0" />
-                      <span>Buka Progress</span>
+                      <span>{tr('Buka Progress', 'Open Progress', '進捗を開く')}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleDownloadSpkSticker(p)}
-                      title="Unduh Stiker PNG SPK"
+                      title={tr('Unduh Stiker PNG SPK', 'Download SPK PNG Sticker', 'SPK PNGステッカーを保存')}
                       className="min-h-[42px] px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1 transition"
                     >
                       <Download className="w-3.5 h-3.5 shrink-0" />
@@ -1839,7 +2022,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCopySpkLink(p)}
-                      title="Salin Link Progress SPK"
+                      title={tr('Salin Link Progress SPK', 'Copy SPK Progress Link', 'SPK進捗リンクをコピー')}
                       className="min-h-[42px] px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1 transition"
                     >
                       {copiedKey === `spk:${spkId}` ? (
@@ -1847,7 +2030,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       ) : (
                         <Copy className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span>Link</span>
+                      <span>{tr('Link', 'Link', 'リンク')}</span>
                     </button>
                   </div>
                 </div>
@@ -1869,7 +2052,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   <span aria-hidden="true">·</span>
                   <span>{selectedCustomer.totalProjects} SPK</span>
                   <span aria-hidden="true">·</span>
-                  <span>{selectedCustomer.totalQtyDrawing} Qty Drawing</span>
+                  <span>{selectedCustomer.totalQtyDrawing} {tr('Qty Drawing', 'Drawing Qty', '図面枚数')}</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 truncate">
                   {selectedCustomer.customerName}
@@ -1879,7 +2062,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedCustomerKey(null)}
-                aria-label="Tutup dossier kastamer"
+                aria-label={tr('Tutup dossier kastamer', 'Close customer dossier', '顧客履歴を閉じる')}
                 className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 flex items-center justify-center shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -1899,7 +2082,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               >
                 <FolderOpen className="w-3.5 h-3.5" />
                 <span>
-                  Proyek & Drawing (
+                  {tr('Proyek & Drawing', 'Projects & Drawings', '案件・図面')} (
                   {dossierSearch.trim()
                     ? `${filteredDossier.projects.length}/${selectedCustomer.projects.length}`
                     : selectedCustomer.projects.length}
@@ -1918,7 +2101,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               >
                 <Layers className="w-3.5 h-3.5" />
                 <span>
-                  Standart Part (
+                  {tr('Standart Part', 'Standard Parts', '標準部品')} (
                   {dossierSearch.trim()
                     ? `${filteredDossier.standartParts.length}/${selectedCustomer.standartParts.length}`
                     : selectedCustomer.standartParts.length}
@@ -1937,7 +2120,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               >
                 <DollarSign className="w-3.5 h-3.5" />
                 <span>
-                  KPI, Cost & Error (
+                  {tr('KPI, Cost & Error', 'KPI, Cost & Errors', 'KPI・コスト・エラー')} (
                   {dossierSearch.trim()
                     ? `${filteredDossier.feedbacks.length + filteredDossier.reviewCosts.length + filteredDossier.reviewErrors.length}/${
                         selectedCustomer.feedbacks.length +
@@ -1961,7 +2144,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                 }`}
               >
                 <QrCode className="w-3.5 h-3.5" />
-                <span>Kartu Barcode & Cetak</span>
+                <span>{tr('Kartu Barcode & Cetak', 'Barcode Card & Print', 'バーコードカード・印刷')}</span>
               </button>
             </div>
 
@@ -1974,14 +2157,18 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     type="text"
                     value={dossierSearch}
                     onChange={(e) => setDossierSearch(e.target.value)}
-                    placeholder="Cari dalam rekaman: SPK, No PO, nama project, PIC, part, status, bulan, feedback, error..."
+                    placeholder={tr(
+                      'Cari dalam rekaman: SPK, No PO, nama project, PIC, part, status, bulan, feedback, error...',
+                      'Search record: SPK, PO No., project name, PIC, part, status, month, feedback, error...',
+                      '履歴内を検索：SPK・注文番号・案件名・担当・部品・ステータス・月・FB・エラー...'
+                    )}
                     className="w-full min-h-[40px] sm:min-h-[36px] pl-9 pr-9 py-1.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                   {dossierSearch && (
                     <button
                       type="button"
                       onClick={() => setDossierSearch('')}
-                      aria-label="Hapus pencarian rekaman"
+                      aria-label={tr('Hapus pencarian rekaman', 'Clear record search', '検索をクリア')}
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[30px] min-h-[30px] rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center"
                     >
                       <X className="w-4 h-4" />
@@ -1995,8 +2182,8 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     onClick={() => setDossierSpkSort((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
                     title={
                       dossierSpkSort === 'asc'
-                        ? 'Sedang urut SPK menaik (kecil ke besar). Klik untuk membalik.'
-                        : 'Sedang urut SPK menurun (besar ke kecil). Klik untuk membalik.'
+                        ? tr('Sedang urut SPK menaik (kecil ke besar). Klik untuk membalik.', 'Sorted SPK ascending. Click to reverse.', '現在SPK昇順。クリックで反転。')
+                        : tr('Sedang urut SPK menurun (besar ke kecil). Klik untuk membalik.', 'Sorted SPK descending. Click to reverse.', '現在SPK降順。クリックで反転。')
                     }
                     className="min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition"
                   >
@@ -2005,13 +2192,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     ) : (
                       <ArrowDown className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                     )}
-                    <span>{dossierSpkSort === 'asc' ? 'Urut SPK: A→Z' : 'Urut SPK: Z→A'}</span>
+                    <span>{dossierSpkSort === 'asc' ? tr('Urut SPK: A→Z', 'Sort SPK: A→Z', 'SPK順: 昇順') : tr('Urut SPK: Z→A', 'Sort SPK: Z→A', 'SPK順: 降順')}</span>
                   </button>
 
                   {dossierSearch.trim() && (
                     <div className="flex items-center gap-2 text-[11px] text-slate-600">
                       <span className="font-semibold">
-                        Ditemukan:{' '}
+                        {tr('Ditemukan:', 'Found:', '一致:')}{' '}
                         <strong className="text-slate-900 tabular-nums">
                           {filteredDossier.projects.length +
                             filteredDossier.standartParts.length +
@@ -2019,14 +2206,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                             filteredDossier.reviewCosts.length +
                             filteredDossier.reviewErrors.length}
                         </strong>{' '}
-                        item
+                        {tr('item', 'items', '件')}
                       </span>
                       <button
                         type="button"
                         onClick={() => setDossierSearch('')}
                         className="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold transition"
                       >
-                        Reset
+                        {tr('Reset', 'Reset', 'リセット')}
                       </button>
                     </div>
                   )}
@@ -2053,30 +2240,30 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                 <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-3">
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Status Proyek</span>
+                      <span className="text-slate-500 block text-[11px]">{tr('Status Proyek', 'Project Status', '案件ステータス')}</span>
                       <span className="font-bold text-slate-900 font-mono tabular-nums">
-                        {selectedCustomer.doneProjects} Selesai · {selectedCustomer.inProgressProjects} Proses · {selectedCustomer.revisiProjects} Revisi
-                        {selectedCustomer.cancelledProjects > 0 ? ` · ${selectedCustomer.cancelledProjects} Batal` : ''}
+                        {selectedCustomer.doneProjects} {tr('Selesai', 'Done', '完了')} · {selectedCustomer.inProgressProjects} {tr('Proses', 'In Progress', '進行中')} · {selectedCustomer.revisiProjects} {tr('Revisi', 'Revision', '修正')}
+                        {selectedCustomer.cancelledProjects > 0 ? ` · ${selectedCustomer.cancelledProjects} ${tr('Batal', 'Cancelled', '中止')}` : ''}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block text-[11px]">PIC Engineering</span>
+                      <span className="text-slate-500 block text-[11px]">{tr('PIC Engineering', 'Engineering PIC', '技術担当')}</span>
                       <span className="font-semibold text-slate-900 truncate block">
                         {selectedCustomer.pics.join(', ') || '-'}
                       </span>
                     </div>
                     {rolePermissions.reviewCost && (
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Total Anggaran / Cost</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('Total Anggaran / Cost', 'Total Budget / Cost', '総予算 / コスト')}</span>
                         <span className="font-bold text-slate-900 font-mono tabular-nums">
                           Rp {selectedCustomer.totalPengeluaran.toLocaleString('id-ID')} / Rp {selectedCustomer.totalAnggaran.toLocaleString('id-ID')}
                         </span>
                       </div>
                     )}
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Design Quality & Error</span>
+                      <span className="text-slate-500 block text-[11px]">{tr('Design Quality & Error', 'Design Quality & Errors', '設計品質・エラー')}</span>
                       <span className="font-bold text-slate-900 font-mono tabular-nums">
-                        {selectedCustomer.approvedFeedbackCount} Approve · {selectedCustomer.totalErrorCases} Error
+                        {selectedCustomer.approvedFeedbackCount} {tr('Approve', 'Approved', '承認')} · {selectedCustomer.totalErrorCases} {tr('Error', 'Errors', 'エラー')}
                       </span>
                     </div>
                   </div>
@@ -2092,7 +2279,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>Salin Link</span>
+                      <span>{tr('Salin Link', 'Copy Link', 'リンクコピー')}</span>
                     </button>
 
                     <button
@@ -2101,7 +2288,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center justify-center gap-1 transition"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Stiker PNG</span>
+                      <span>{tr('Stiker PNG', 'PNG Sticker', 'PNGステッカー')}</span>
                     </button>
 
                     {rolePermissions.exportData && (
@@ -2111,7 +2298,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                         className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1 transition"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>Cetak PDF</span>
+                        <span>{tr('Cetak PDF', 'Print PDF', 'PDF印刷')}</span>
                       </button>
                     )}
                   </div>
@@ -2122,16 +2309,16 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               {dossierTab === 'projects' && (
                 <div className="space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Daftar SPK, Drawing & Checklist Engineering ({filteredDossier.projects.length}
-                    {dossierSearch.trim() ? ` dari ${selectedCustomer.projects.length}` : ''})
+                    {tr('Daftar SPK, Drawing & Checklist Engineering', 'SPK List, Drawings & Engineering Checklist', 'SPK・図面・エンジニアリングチェックリスト一覧')} ({filteredDossier.projects.length}
+                    {dossierSearch.trim() ? ` ${tr('dari', 'of', '/')} ${selectedCustomer.projects.length}` : ''})
                   </h4>
 
                   {filteredDossier.projects.length === 0 ? (
                     <div className="p-6 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs text-slate-500 space-y-2">
                       <p>
                         {dossierSearch.trim()
-                          ? `Tidak ada SPK atau proyek yang cocok dengan "${dossierSearch}".`
-                          : 'Belum ada proyek monitoring drawing yang tercatat untuk kastamer ini.'}
+                          ? tr(`Tidak ada SPK atau proyek yang cocok dengan "${dossierSearch}".`, `No SPK or project matches "${dossierSearch}".`, `「${dossierSearch}」に一致するSPK・案件がありません。`)
+                          : tr('Belum ada proyek monitoring drawing yang tercatat untuk kastamer ini.', 'No drawing monitoring projects recorded for this customer yet.', 'この顧客の図面モニタリング案件はまだ登録されていません。')}
                       </p>
                       {dossierSearch.trim() && (
                         <button
@@ -2139,7 +2326,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           onClick={() => setDossierSearch('')}
                           className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                         >
-                          Reset Pencarian
+                          {tr('Reset Pencarian', 'Reset Search', '検索をリセット')}
                         </button>
                       )}
                     </div>
@@ -2164,7 +2351,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                   <span aria-hidden="true">·</span>
                                   <span>PO: {p['Nomor PO'] || '-'}</span>
                                   <span aria-hidden="true">·</span>
-                                  <span>{p.Bulan}</span>
+                                  <span>{formatMonth(p.Bulan)}</span>
                                 </div>
                                 <h5 className="text-sm font-bold text-slate-900 mt-0.5">{p['Nama Project']}</h5>
                               </div>
@@ -2180,25 +2367,25 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}
                               >
-                                {p.Status}
+                                {formatStatus(p.Status)}
                               </span>
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                               <div>
-                                <span className="text-[11px] text-slate-500 block">PIC Engineer</span>
+                                <span className="text-[11px] text-slate-500 block">{tr('PIC Engineer', 'Engineer PIC', '担当エンジニア')}</span>
                                 <span className="font-semibold text-slate-800">{p.PIC || '-'}</span>
                               </div>
                               <div>
-                                <span className="text-[11px] text-slate-500 block">Qty Drawing</span>
-                                <span className="font-semibold font-mono text-slate-800 tabular-nums">{p['Qty Drawing'] || 0} pcs</span>
+                                <span className="text-[11px] text-slate-500 block">{tr('Qty Drawing', 'Drawing Qty', '図面枚数')}</span>
+                                <span className="font-semibold font-mono text-slate-800 tabular-nums">{p['Qty Drawing'] || 0} {tr('pcs', 'pcs', '枚')}</span>
                               </div>
                               <div>
-                                <span className="text-[11px] text-slate-500 block">Target Design</span>
+                                <span className="text-[11px] text-slate-500 block">{tr('Target Design', 'Design Target', '設計予定日')}</span>
                                 <span className="font-mono text-slate-800">{p['Target Design'] || '-'}</span>
                               </div>
                               <div>
-                                <span className="text-[11px] text-slate-500 block">Aktual Selesai</span>
+                                <span className="text-[11px] text-slate-500 block">{tr('Aktual Selesai', 'Actual Finish', '実績完了日')}</span>
                                 <span className="font-mono text-slate-800">
                                   {p['Tanggal Penyelesaian'] || p['Aktual Engineering'] || '-'}
                                 </span>
@@ -2211,19 +2398,19 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                 <span className="font-semibold text-slate-600 flex items-center gap-1.5">
                                   <span>
                                     {isCustom
-                                      ? `Progres Checklist Wajib (${totalRequired} Item)`
-                                      : 'Progres 14 Item Checklist Engineering'}
+                                      ? tr(`Progres Checklist Wajib (${totalRequired} Item)`, `Required Checklist Progress (${totalRequired} Items)`, `必須チェック進捗 (${totalRequired}項目)`)
+                                      : tr('Progres 14 Item Checklist Engineering', '14-Item Engineering Checklist Progress', '14項目設計チェックリスト進捗')}
                                   </span>
                                   {isCustom && (
                                     <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">
-                                      Custom Manager
+                                      {tr('Custom Manager', 'Manager Custom', 'マネージャーカスタム')}
                                     </span>
                                   )}
                                 </span>
                                 <span className="font-mono font-bold text-slate-900 tabular-nums">
                                   {totalRequired > 0
                                     ? `${completedCount}/${totalRequired} (${pct}%)`
-                                    : 'Tanpa Checklist'}
+                                    : tr('Tanpa Checklist', 'No Checklist', '項目なし')}
                                 </span>
                               </div>
                               <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
@@ -2244,10 +2431,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                 {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                                 <span>
                                   {isExpanded
-                                    ? 'Tutup Checklist'
+                                    ? tr('Tutup Checklist', 'Hide Checklist', 'チェックリストを閉じる')
                                     : isCustom
-                                    ? `Lihat Checklist (${totalRequired} Wajib)`
-                                    : 'Lihat 14 Checklist'}
+                                    ? tr(`Lihat Checklist (${totalRequired} Wajib)`, `View Checklist (${totalRequired} Req)`, `チェックリスト表示 (${totalRequired}必須)`)
+                                    : tr('Lihat 14 Checklist', 'View 14 Checklist', '14項目を表示')}
                                 </span>
                               </button>
 
@@ -2257,7 +2444,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                 className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                               >
                                 <QrCode className="w-3.5 h-3.5" />
-                                <span>Barcode SPK</span>
+                                <span>{tr('Barcode SPK', 'SPK Barcode', 'SPKバーコード')}</span>
                               </button>
 
                               {rolePermissions.cadDriveLink && (
@@ -2268,7 +2455,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                     className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                                   >
                                     <Box className="w-3.5 h-3.5" />
-                                    <span>3D CAD Viewer</span>
+                                    <span>{tr('3D CAD Viewer', '3D CAD Viewer', '3D CADビューア')}</span>
                                   </button>
 
                                   {p['File CAD Drive'] && (
@@ -2279,7 +2466,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                       className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                                     >
                                       <ExternalLink className="w-3.5 h-3.5" />
-                                      <span>Drive CAD</span>
+                                      <span>{tr('Drive CAD', 'CAD Drive', 'CADドライブ')}</span>
                                     </a>
                                   )}
                                 </>
@@ -2292,7 +2479,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                   className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition ml-auto"
                                 >
                                   <PenSquare className="w-3.5 h-3.5" />
-                                  <span>Edit Proyek</span>
+                                  <span>{tr('Edit Proyek', 'Edit Project', '案件を編集')}</span>
                                 </button>
                               )}
                             </div>
@@ -2316,10 +2503,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                       }`}
                                     >
                                       <span className={`font-medium truncate ${!isRequired ? 'line-through' : ''}`}>
-                                        {key}
+                                        {tx(key)}
                                       </span>
                                       <span className="font-mono text-[11px] shrink-0">
-                                        {!isRequired ? 'N/A' : done ? String(dateVal) : 'Belum'}
+                                        {!isRequired ? 'N/A' : done ? String(dateVal) : tr('Belum', 'Pending', '未完了')}
                                       </span>
                                     </div>
                                   );
@@ -2338,16 +2525,16 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               {dossierTab === 'standartPart' && (
                 <div className="space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Riwayat Serah Terima Standart Part ({filteredDossier.standartParts.length}
-                    {dossierSearch.trim() ? ` dari ${selectedCustomer.standartParts.length}` : ''})
+                    {tr('Riwayat Serah Terima Standart Part', 'Standard Part Handover History', '標準部品引渡履歴')} ({filteredDossier.standartParts.length}
+                    {dossierSearch.trim() ? ` ${tr('dari', 'of', '/')} ${selectedCustomer.standartParts.length}` : ''})
                   </h4>
 
                   {filteredDossier.standartParts.length === 0 ? (
                     <div className="p-6 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs text-slate-500 space-y-2">
                       <p>
                         {dossierSearch.trim()
-                          ? `Tidak ada serah terima standart part yang cocok dengan "${dossierSearch}".`
-                          : 'Belum ada catatan serah terima standart part untuk kastamer ini.'}
+                          ? tr(`Tidak ada serah terima standart part yang cocok dengan "${dossierSearch}".`, `No standard part handovers match "${dossierSearch}".`, `「${dossierSearch}」に一致する標準部品引渡がありません。`)
+                          : tr('Belum ada catatan serah terima standart part untuk kastamer ini.', 'No standard part handover records for this customer yet.', 'この顧客の標準部品引渡記録はまだありません。')}
                       </p>
                       {dossierSearch.trim() && (
                         <button
@@ -2355,7 +2542,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           onClick={() => setDossierSearch('')}
                           className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                         >
-                          Reset Pencarian
+                          {tr('Reset Pencarian', 'Reset Search', '検索をリセット')}
                         </button>
                       )}
                     </div>
@@ -2366,30 +2553,30 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                               <div className="flex items-center gap-2 text-xs text-slate-500">
-                                <span>Bulan {sp.month || '-'}</span>
+                                <span>{tr('Bulan', 'Month', '月:')} {sp.month ? formatMonth(sp.month) : '-'}</span>
                                 <span aria-hidden="true">·</span>
-                                <span>{sp.division || 'Divisi Workshop'}</span>
+                                <span>{sp.division || tr('Divisi Workshop', 'Workshop Division', 'ワークショップ部門')}</span>
                               </div>
                               <h5 className="text-sm font-bold text-slate-900 mt-0.5">{sp.projectName}</h5>
                             </div>
                             <span className="font-mono text-xs font-semibold text-slate-700">
-                              {sp.distributionDate ? `${sp.distributionDate} ${sp.distributionTime || ''}` : 'Belum dikirim'}
+                              {sp.distributionDate ? `${sp.distributionDate} ${sp.distributionTime || ''}` : tr('Belum dikirim', 'Not delivered yet', '未納品')}
                             </span>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                             <div>
-                              <span className="text-[11px] text-slate-500 block">Prepare Staff</span>
+                              <span className="text-[11px] text-slate-500 block">{tr('Prepare Staff', 'Prepared By', '準備担当')}</span>
                               <span className="font-medium text-slate-800">{sp.prepareStaff?.join(', ') || '-'}</span>
                             </div>
                             <div>
-                              <span className="text-[11px] text-slate-500 block">Penerima / TTD</span>
+                              <span className="text-[11px] text-slate-500 block">{tr('Penerima / TTD', 'Receiver / Sign', '受取人 / 署名')}</span>
                               <span className="font-medium text-slate-800">{sp.signature || '-'}</span>
                             </div>
                           </div>
 
                           <div className="pt-2 border-t border-slate-100">
-                            <span className="text-[11px] text-slate-500 block mb-1">Daftar Part Diserahterimakan:</span>
+                            <span className="text-[11px] text-slate-500 block mb-1">{tr('Daftar Part Diserahterimakan:', 'Handed-Over Parts List:', '引渡部品リスト:')}</span>
                             {sp.partNames && sp.partNames.length > 0 ? (
                               <ul className="space-y-1 text-xs text-slate-800">
                                 {sp.partNames.map((pn, idx) => (
@@ -2400,13 +2587,13 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                 ))}
                               </ul>
                             ) : (
-                              <span className="text-xs italic text-slate-400">Belum ada rincian nama part</span>
+                              <span className="text-xs italic text-slate-400">{tr('Belum ada rincian nama part', 'No part details recorded', '部品名の明細がありません')}</span>
                             )}
 
                             {sp.partAttachments && sp.partAttachments.length > 0 && (
                               <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5">
                                 <span className="text-[11px] text-slate-500 block">
-                                  Lampiran Foto / PDF Part ({sp.partAttachments.length}):
+                                  {tr('Lampiran Foto / PDF Part', 'Part Photo / PDF Attachments', '部品写真・PDF添付')} ({sp.partAttachments.length}):
                                 </span>
                                 <div className="flex flex-wrap gap-2">
                                   {sp.partAttachments.map((att) => (
@@ -2430,7 +2617,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                           {att.fileName}
                                         </span>
                                         <span className="block text-[10px] text-slate-500">
-                                          {att.fileType === 'pdf' ? 'PDF' : 'Foto'} · {formatFileSize(att.sizeBytes)}
+                                          {att.fileType === 'pdf' ? 'PDF' : tr('Foto', 'Photo', '写真')} · {formatFileSize(att.sizeBytes)}
                                           {att.partLabel ? ` · ${att.partLabel}` : ''}
                                         </span>
                                       </div>
@@ -2453,14 +2640,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   {/* Design Quality Feedback */}
                   <div className="space-y-2.5">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      1. Feedback Design Quality ({filteredDossier.feedbacks.length}
-                      {dossierSearch.trim() ? ` dari ${selectedCustomer.feedbacks.length}` : ''})
+                      {tr('1. Feedback Design Quality', '1. Design Quality Feedback', '1. 設計品質フィードバック')} ({filteredDossier.feedbacks.length}
+                      {dossierSearch.trim() ? ` ${tr('dari', 'of', '/')} ${selectedCustomer.feedbacks.length}` : ''})
                     </h4>
                     {filteredDossier.feedbacks.length === 0 ? (
                       <p className="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-200">
                         {dossierSearch.trim()
-                          ? `Tidak ada catatan feedback yang cocok dengan "${dossierSearch}".`
-                          : 'Belum ada catatan feedback desain untuk kastamer ini.'}
+                          ? tr(`Tidak ada catatan feedback yang cocok dengan "${dossierSearch}".`, `No feedback records match "${dossierSearch}".`, `「${dossierSearch}」に一致するフィードバック記録がありません。`)
+                          : tr('Belum ada catatan feedback desain untuk kastamer ini.', 'No design feedback records for this customer yet.', 'この顧客の設計フィードバック記録はまだありません。')}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -2470,14 +2657,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                             <div key={idx} className="p-3 border border-slate-200 rounded-xl text-xs space-y-1">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-bold text-slate-900">
-                                  {fb.projectName} · <span className="font-normal text-slate-500">{fb.month}</span>
+                                  {fb.projectName} · <span className="font-normal text-slate-500">{formatMonth(fb.month)}</span>
                                 </span>
                                 <span className={`font-bold ${isClean ? 'text-emerald-700' : 'text-amber-700'}`}>
-                                  {isClean ? 'Approve' : 'Ada Feedback'}
+                                  {isClean ? tr('Approve', 'Approved', '承認') : tr('Ada Feedback', 'Has Feedback', '指摘あり')}
                                 </span>
                               </div>
-                              <p className="text-slate-600">Produksi: {fb.fbProduksi || '-'}</p>
-                              <p className="text-slate-600">Kastamer: {fb.fbKastamer || '-'}</p>
+                              <p className="text-slate-600">{tr('Produksi', 'Production', '製造')}: {fb.fbProduksi || '-'}</p>
+                              <p className="text-slate-600">{tr('Kastamer', 'Customer', '顧客')}: {fb.fbKastamer || '-'}</p>
                             </div>
                           );
                         })}
@@ -2489,14 +2676,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   {rolePermissions.reviewCost && (
                     <div className="space-y-2.5">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                        2. Anggaran & Pengeluaran Cost Engineering ({filteredDossier.reviewCosts.length}
-                        {dossierSearch.trim() ? ` dari ${selectedCustomer.reviewCosts.length}` : ''})
+                        {tr('2. Anggaran & Pengeluaran Cost Engineering', '2. Engineering Budget & Expense', '2. 設計予算・支出実績')} ({filteredDossier.reviewCosts.length}
+                        {dossierSearch.trim() ? ` ${tr('dari', 'of', '/')} ${selectedCustomer.reviewCosts.length}` : ''})
                       </h4>
                       {filteredDossier.reviewCosts.length === 0 ? (
                         <p className="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-200">
                           {dossierSearch.trim()
-                            ? `Tidak ada catatan anggaran/cost yang cocok dengan "${dossierSearch}".`
-                            : 'Belum ada catatan anggaran atau pengeluaran biaya engineering untuk kastamer ini.'}
+                            ? tr(`Tidak ada catatan anggaran/cost yang cocok dengan "${dossierSearch}".`, `No budget/cost records match "${dossierSearch}".`, `「${dossierSearch}」に一致する予算・コスト記録がありません。`)
+                            : tr('Belum ada catatan anggaran atau pengeluaran biaya engineering untuk kastamer ini.', 'No engineering budget or expense records for this customer yet.', 'この顧客の設計予算・支出記録はまだありません。')}
                         </p>
                       ) : (
                         <div className="space-y-2">
@@ -2507,15 +2694,15 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                               <div key={idx} className="p-3 border border-slate-200 rounded-xl text-xs space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="font-bold text-slate-900">
-                                    {rc.projectName} · <span className="font-normal text-slate-500">{rc.month}</span>
+                                    {rc.projectName} · <span className="font-normal text-slate-500">{formatMonth(rc.month)}</span>
                                   </span>
                                   <span className="font-mono font-bold text-slate-800 tabular-nums">
-                                    Efisiensi: {ratio}{ratio !== '-' ? '%' : ''}
+                                    {tr('Efisiensi', 'Efficiency', '効率')}: {ratio}{ratio !== '-' ? '%' : ''}
                                   </span>
                                 </div>
                                 <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-slate-700 tabular-nums">
-                                  <span>Anggaran: Rp {rc.anggaran.toLocaleString('id-ID')}</span>
-                                  <span>Pengeluaran: Rp {totalExp.toLocaleString('id-ID')}</span>
+                                  <span>{tr('Anggaran', 'Budget', '予算')}: Rp {rc.anggaran.toLocaleString('id-ID')}</span>
+                                  <span>{tr('Pengeluaran', 'Expense', '支出')}: Rp {totalExp.toLocaleString('id-ID')}</span>
                                 </div>
                                 {rc.pengeluaran.length > 0 && (
                                   <ul className="pt-1.5 border-t border-slate-100 space-y-1">
@@ -2538,14 +2725,14 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   {/* Design Error Rate */}
                   <div className="space-y-2.5">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      3. Rekam Jejak Error & Revisi Drawing ({filteredDossier.reviewErrors.reduce((s, r) => s + r.errors.length, 0)} Kasus
-                      {dossierSearch.trim() ? ` dari ${selectedCustomer.totalErrorCases}` : ''})
+                      {tr('3. Rekam Jejak Error & Revisi Drawing', '3. Drawing Error & Revision Log', '3. 図面エラー・修正履歴')} ({filteredDossier.reviewErrors.reduce((s, r) => s + r.errors.length, 0)} {tr('Kasus', 'Cases', '件')}
+                      {dossierSearch.trim() ? ` ${tr('dari', 'of', '/')} ${selectedCustomer.totalErrorCases}` : ''})
                     </h4>
                     {filteredDossier.reviewErrors.length === 0 ? (
                       <p className="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-200">
                         {dossierSearch.trim()
-                          ? `Tidak ada catatan error drawing yang cocok dengan "${dossierSearch}".`
-                          : 'Zero Error — Belum ada kasus error drawing tercatat untuk kastamer ini.'}
+                          ? tr(`Tidak ada catatan error drawing yang cocok dengan "${dossierSearch}".`, `No drawing error records match "${dossierSearch}".`, `「${dossierSearch}」に一致する図面エラー記録がありません。`)
+                          : tr('Zero Error — Belum ada kasus error drawing tercatat untuk kastamer ini.', 'Zero Error — No drawing error cases recorded for this customer yet.', 'ゼロエラー — この顧客の図面エラー記録はありません。')}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -2553,10 +2740,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           <div key={idx} className="p-3 border border-slate-200 rounded-xl text-xs space-y-1.5">
                             <div className="flex justify-between items-center">
                               <span className="font-bold text-slate-900">
-                                {re.projectName} · <span className="font-normal text-slate-500">{re.month}</span>
+                                {re.projectName} · <span className="font-normal text-slate-500">{formatMonth(re.month)}</span>
                               </span>
                               <span className="font-mono font-bold text-rose-700 tabular-nums">
-                                {re.errors.length} kasus
+                                {re.errors.length} {tr('kasus', 'cases', '件')}
                               </span>
                             </div>
                             {re.errors.map((err, eIdx) => (
@@ -2578,10 +2765,10 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                 <div className="space-y-4">
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Pratinjau Label Stiker Map Drawing & Box Pengiriman
+                      {tr('Pratinjau Label Stiker Map Drawing & Box Pengiriman', 'Drawing Folder & Delivery Box Sticker Label Preview', '図面ファイル・出荷箱ステッカーラベルプレビュー')}
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Tempelkan stiker barcode ini pada map gambar fisik, folder proyek, atau rak standart part milik{' '}
+                      {tr('Tempelkan stiker barcode ini pada map gambar fisik, folder proyek, atau rak standart part milik', 'Attach this barcode sticker to physical drawing folders, project binders, or standard part racks for', 'このバーコードステッカーを物理図面ファイル、案件フォルダー、標準部品棚に貼付してください：')}{' '}
                       <strong className="text-slate-800">{selectedCustomer.customerName}</strong>.
                     </p>
                     <CustomerBarcodeGraphic
@@ -2590,7 +2777,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       customerName={selectedCustomer.customerName}
                     />
                     <div className="text-xs space-y-1 pt-2 border-t border-slate-200">
-                      <span className="font-semibold text-slate-600 block">URL Deep-Link Barcode:</span>
+                      <span className="font-semibold text-slate-600 block">{tr('URL Deep-Link Barcode:', 'Barcode Deep-Link URL:', 'バーコードディープリンクURL:')}</span>
                       <code className="block p-2 bg-white border border-slate-200 rounded-lg font-mono text-[11px] text-slate-700 break-all">
                         {buildCustomerBarcodeUrl(selectedCustomer.customerName, selectedCustomer.barcodeId)}
                       </code>
@@ -2628,7 +2815,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     <span aria-hidden="true">·</span>
                     <span>PO: {selectedSpkProject['Nomor PO'] || '-'}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{selectedSpkProject.Bulan}</span>
+                    <span>{formatMonth(selectedSpkProject.Bulan)}</span>
                     <span aria-hidden="true">·</span>
                     <span
                       className={`px-2 py-0.5 rounded font-sans font-bold text-[10px] whitespace-nowrap ${
@@ -2641,21 +2828,21 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}
                     >
-                      {selectedSpkProject.Status}
+                      {formatStatus(selectedSpkProject.Status)}
                     </span>
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 truncate">
                     {selectedSpkProject['Nama Project']}
                   </h3>
                   <p className="text-xs text-slate-600 mt-0.5 truncate">
-                    Kastamer: <strong className="text-slate-900">{selectedSpkProject.Customer}</strong>
+                    {tr('Kastamer', 'Customer', '顧客')}: <strong className="text-slate-900">{selectedSpkProject.Customer}</strong>
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setSelectedSpkProjectSpk(null)}
-                  aria-label="Tutup progress SPK"
+                  aria-label={tr('Tutup progress SPK', 'Close SPK progress', 'SPK進捗を閉じる')}
                   className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 flex items-center justify-center shrink-0"
                 >
                   <X className="w-5 h-5" />
@@ -2678,23 +2865,23 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-3">
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-slate-500 block text-[11px]">PIC Engineer</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('PIC Engineer', 'Engineer PIC', '担当エンジニア')}</span>
                         <span className="font-bold text-slate-900">{selectedSpkProject.PIC || '-'}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Qty Drawing</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('Qty Drawing', 'Drawing Qty', '図面枚数')}</span>
                         <span className="font-bold font-mono text-slate-900 tabular-nums">
-                          {selectedSpkProject['Qty Drawing'] || 0} pcs
+                          {selectedSpkProject['Qty Drawing'] || 0} {tr('pcs', 'pcs', '枚')}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Target Design</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('Target Design', 'Design Target', '設計予定日')}</span>
                         <span className="font-mono font-semibold text-slate-900">
                           {selectedSpkProject['Target Design'] || '-'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Delivery Proyek</span>
+                        <span className="text-slate-500 block text-[11px]">{tr('Delivery Proyek', 'Project Delivery', '案件納期')}</span>
                         <span className="font-mono font-semibold text-slate-900">
                           {selectedSpkProject['Delivery Time'] || '-'}
                         </span>
@@ -2712,7 +2899,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
                         )}
-                        <span>Salin Link</span>
+                        <span>{tr('Salin Link', 'Copy Link', 'リンクコピー')}</span>
                       </button>
 
                       <button
@@ -2721,7 +2908,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                         className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1 transition"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>Stiker PNG</span>
+                        <span>{tr('Stiker PNG', 'PNG Sticker', 'PNGステッカー')}</span>
                       </button>
                     </div>
                   </div>
@@ -2734,25 +2921,25 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       <div className="flex items-center gap-2">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                           {isCustom
-                            ? `Checklist Wajib Project (${totalRequired} Item)`
-                            : '14 Item Checklist Progress Engineering'}
+                            ? tr(`Checklist Wajib Project (${totalRequired} Item)`, `Project Required Checklist (${totalRequired} Items)`, `案件必須チェックリスト (${totalRequired}項目)`)
+                            : tr('14 Item Checklist Progress Engineering', '14-Item Engineering Progress Checklist', '14項目設計進捗チェックリスト')}
                         </h4>
                         {isCustom && (
                           <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                            Custom Manager
+                            {tr('Custom Manager', 'Manager Custom', 'マネージャーカスタム')}
                           </span>
                         )}
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         {canEditChecklist
-                          ? 'Centang atau ubah tanggal checklist langsung dari hasil scan barcode ini (tersinkron real-time ke Firebase).'
-                          : `Mode ${userRole} (Read-Only): Login dengan PIN Staff/Manager untuk memperbarui progres checklist.`}
+                          ? tr('Centang atau ubah tanggal checklist langsung dari hasil scan barcode ini (tersinkron real-time ke Firebase).', 'Check or update checklist dates directly from this barcode scan (synced real-time to Firebase).', 'このバーコードスキャン画面から直接チェックまたは日付変更できます（Firebaseへリアルタイム同期）。')
+                          : tr(`Mode ${formatRole(userRole)} (Read-Only): Login dengan PIN Staff/Manager untuk memperbarui progres checklist.`, `${formatRole(userRole)} Mode (Read-Only): Sign in with Staff/Manager PIN to update checklist progress.`, `${formatRole(userRole)}モード（閲覧専用）：スタッフ・マネージャーPINでログインすると更新できます。`)}
                       </p>
                     </div>
 
                     <div className="text-left sm:text-right shrink-0">
                       <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
-                        {totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : 'Tanpa Checklist'}
+                        {totalRequired > 0 ? `${completedCount}/${totalRequired} (${percent}%)` : tr('Tanpa Checklist', 'No Checklist', '項目なし')}
                       </span>
                     </div>
                   </div>
@@ -2783,7 +2970,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                             key={key}
                             className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 text-xs text-slate-400"
                           >
-                            <span className="font-medium line-through truncate">{key}</span>
+                            <span className="font-medium line-through truncate">{tx(key)}</span>
                             <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/70 text-slate-500 shrink-0">
                               N/A
                             </span>
@@ -2816,7 +3003,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                               }}
                               className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600 disabled:opacity-60 shrink-0"
                             />
-                            <span className="font-semibold truncate">{key}</span>
+                            <span className="font-semibold truncate">{tx(key)}</span>
                           </label>
 
                           {canEditChecklist && onChecklistDateChange ? (
@@ -2830,7 +3017,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                             />
                           ) : (
                             <span className="font-mono text-[11px] shrink-0">
-                              {isDone ? dateVal : 'Belum'}
+                              {isDone ? dateVal : tr('Belum', 'Pending', '未完了')}
                             </span>
                           )}
                         </div>
@@ -2855,7 +3042,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                       >
                         <Box className="w-3.5 h-3.5" />
-                        <span>3D CAD Viewer</span>
+                        <span>{tr('3D CAD Viewer', '3D CAD Viewer', '3D CADビューア')}</span>
                       </button>
 
                       {selectedSpkProject['File CAD Drive'] && (
@@ -2866,7 +3053,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                           className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Buka File Drive CAD</span>
+                          <span>{tr('Buka File Drive CAD', 'Open CAD Drive File', 'CADドライブを開く')}</span>
                         </a>
                       )}
                     </>
@@ -2881,7 +3068,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                       className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition ml-auto"
                     >
                       <PenSquare className="w-3.5 h-3.5" />
-                      <span>Edit Data Proyek</span>
+                      <span>{tr('Edit Data Proyek', 'Edit Project Data', '案件データを編集')}</span>
                     </button>
                   )}
                 </div>
@@ -2899,8 +3086,8 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               <div className="flex items-center gap-2">
                 <Camera className="w-5 h-5 text-slate-900" />
                 <div>
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900">Scanner Barcode Kastamer & SPK</h3>
-                  <p className="text-[11px] text-slate-500">Arahkan kamera ke QR Code atau Barcode Code-128</p>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">{tr('Scanner Barcode Kastamer & SPK', 'Customer & SPK Barcode Scanner', '顧客・SPKバーコードスキャナー')}</h3>
+                  <p className="text-[11px] text-slate-500">{tr('Arahkan kamera ke QR Code atau Barcode Code-128', 'Point camera at QR Code or Code-128 Barcode', 'カメラをQRコードまたはCode-128バーコードに向けてください')}</p>
                 </div>
               </div>
               <button
@@ -2929,7 +3116,11 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
             {!scannerError && !scannerSupported && (
               <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                Browser ini belum mendukung deteksi barcode kamera otomatis (`BarcodeDetector`). Gunakan input kode barcode di bawah atau kamera bawaan HP Anda untuk memindai QR Code.
+                {tr(
+                  'Browser ini belum mendukung deteksi barcode kamera otomatis (`BarcodeDetector`). Gunakan input kode barcode di bawah atau kamera bawaan HP Anda untuk memindai QR Code.',
+                  'This browser does not support automatic camera barcode detection (`BarcodeDetector`). Use the manual code input below or your phone camera app to scan the QR Code.',
+                  'このブラウザは自動カメラバーコード検出（BarcodeDetector）に対応していません。下のコード手入力またはスマートフォンの標準カメラでQRコードを読み取ってください。'
+                )}
               </p>
             )}
 
@@ -2943,34 +3134,41 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                   setManualScanInput('');
                   applyScannedResolution(hit);
                 } else {
-                  showToast(`Kode SPK atau kastamer "${manualScanInput}" tidak ditemukan.`, 'error');
+                  showToast(
+                    tr(
+                      `Kode SPK atau kastamer "${manualScanInput}" tidak ditemukan.`,
+                      `SPK or customer code "${manualScanInput}" was not found.`,
+                      `SPKまたは顧客コード「${manualScanInput}」が見つかりません。`
+                    ),
+                    'error'
+                  );
                 }
               }}
               className="space-y-2.5 pt-2 border-t border-slate-100"
             >
               <label className="block text-xs font-semibold text-slate-700">
-                Input Manual Nomor SPK / Kode KMI / Nama Kastamer:
+                {tr('Input Manual Nomor SPK / Kode KMI / Nama Kastamer:', 'Manual Input: SPK Number / KMI Code / Customer Name:', '手動入力：SPK番号 / KMIコード / 顧客名:')}
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={manualScanInput}
                   onChange={(e) => setManualScanInput(e.target.value)}
-                  placeholder="Cth: SPK-2026-001 atau KMI-ASTRA-..."
+                  placeholder={tr('Cth: SPK-2026-001 atau KMI-ASTRA-...', 'e.g. SPK-2026-001 or KMI-ASTRA-...', '例: SPK-2026-001 または KMI-ASTRA-...')}
                   className="flex-1 min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
                 <button
                   type="submit"
                   className="min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shrink-0"
                 >
-                  Buka
+                  {tr('Buka', 'Open', '開く')}
                 </button>
               </div>
             </form>
 
             {/* Quick Select Customer */}
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold text-slate-500">Pilih Cepat Kastamer Terdaftar:</span>
+              <span className="block text-[11px] font-semibold text-slate-500">{tr('Pilih Cepat Kastamer Terdaftar:', 'Quick Select Registered Customer:', '登録済み顧客からクイック選択:')}</span>
               <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
                 {customerRecords.map((rec) => (
                   <button

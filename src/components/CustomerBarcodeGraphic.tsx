@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
+import { AppLanguage, useI18n } from '../utils/i18n';
 
 interface CustomerBarcodeGraphicProps {
   barcodeId: string;
@@ -49,8 +50,9 @@ export async function downloadCustomerStickerPng(params: {
   customerName: string;
   qrValue: string;
   subtitle: string;
+  lang?: AppLanguage;
 }) {
-  const { barcodeId, customerName, qrValue, subtitle } = params;
+  const { barcodeId, customerName, qrValue, subtitle, lang = 'id' } = params;
   const { qrDataUrl, barcodeDataUrl } = await generateBarcodeAssets(barcodeId, qrValue);
 
   const loadImg = (src: string) =>
@@ -91,7 +93,8 @@ export async function downloadCustomerStickerPng(params: {
   // Right: Customer info + Code-128 Barcode
   ctx.fillStyle = '#475569';
   ctx.font = 'bold 13px monospace';
-  ctx.fillText(`KODE BARCODE: ${barcodeId}`, 260, 108);
+  const codeLabel = lang === 'ja' ? `バーコード: ${barcodeId}` : lang === 'en' ? `BARCODE ID: ${barcodeId}` : `KODE BARCODE: ${barcodeId}`;
+  ctx.fillText(codeLabel, 260, 108);
 
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 26px sans-serif';
@@ -115,7 +118,13 @@ export async function downloadCustomerStickerPng(params: {
   // Footer note
   ctx.fillStyle = '#64748b';
   ctx.font = '12px sans-serif';
-  ctx.fillText('Scan QR / Barcode untuk membuka rekam jejak proyek, std part, & KPI kastamer', 28, 326);
+  const footerNote =
+    lang === 'ja'
+      ? 'QR/バーコードをスキャンして案件・標準部品・KPI履歴を開く'
+      : lang === 'en'
+      ? 'Scan QR / Barcode to open project history, std parts, & customer KPI'
+      : 'Scan QR / Barcode untuk membuka rekam jejak proyek, std part, & KPI kastamer';
+  ctx.fillText(footerNote, 28, 326);
 
   const link = document.createElement('a');
   link.download = `Barcode_${barcodeId}_${customerName.replace(/[^a-zA-Z0-9]+/g, '_')}.png`;
@@ -132,8 +141,9 @@ export async function downloadSpkStickerPng(params: {
   targetDesign: string;
   progressText: string;
   qrValue: string;
+  lang?: AppLanguage;
 }) {
-  const { spk, projectName, customerName, pic, status, targetDesign, progressText, qrValue } = params;
+  const { spk, projectName, customerName, pic, status, targetDesign, progressText, qrValue, lang = 'id' } = params;
   const { qrDataUrl, barcodeDataUrl } = await generateBarcodeAssets(spk, qrValue);
 
   const loadImg = (src: string) =>
@@ -194,7 +204,11 @@ export async function downloadSpkStickerPng(params: {
 
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 14px sans-serif';
-  ctx.fillText(`Progress: ${progressText}  ·  Target: ${targetDesign || '-'}`, 260, 185);
+  const progLine =
+    lang === 'ja'
+      ? `進捗: ${progressText}  ·  目標: ${targetDesign || '-'}`
+      : `Progress: ${progressText}  ·  Target: ${targetDesign || '-'}`;
+  ctx.fillText(progLine, 260, 185);
 
   // Code-128 Linear Barcode
   const barAspect = barImg.width / Math.max(1, barImg.height);
@@ -205,7 +219,13 @@ export async function downloadSpkStickerPng(params: {
   // Footer note
   ctx.fillStyle = '#64748b';
   ctx.font = '12px sans-serif';
-  ctx.fillText('Scan QR / Barcode untuk membuka & update progres checklist SPK ini secara langsung', 28, 326);
+  const spkFooter =
+    lang === 'ja'
+      ? 'QR/バーコードをスキャンしてSPKチェックリスト進捗を直接確認・更新'
+      : lang === 'en'
+      ? 'Scan QR / Barcode to open & update this SPK checklist progress directly'
+      : 'Scan QR / Barcode untuk membuka & update progres checklist SPK ini secara langsung';
+  ctx.fillText(spkFooter, 28, 326);
 
   const link = document.createElement('a');
   link.download = `Barcode_SPK_${spk.replace(/[^a-zA-Z0-9]+/g, '_')}.png`;
@@ -220,6 +240,7 @@ export const CustomerBarcodeGraphic: React.FC<CustomerBarcodeGraphicProps> = ({
   compact = false,
   codePrefixLabel = 'CODE-128'
 }) => {
+  const { tr } = useI18n();
   const [qrUrl, setQrUrl] = useState<string>('');
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -274,7 +295,7 @@ export const CustomerBarcodeGraphic: React.FC<CustomerBarcodeGraphicProps> = ({
         {qrUrl ? (
           <img
             src={qrUrl}
-            alt={`QR Code ${customerName} (${barcodeId})`}
+            alt={`${tr('QR Code', 'QR Code', 'QRコード')} ${customerName} (${barcodeId})`}
             className={compact ? 'w-16 h-16 sm:w-20 sm:h-20 object-contain' : 'w-28 h-28 sm:w-32 sm:h-32 object-contain'}
           />
         ) : (
@@ -289,7 +310,7 @@ export const CustomerBarcodeGraphic: React.FC<CustomerBarcodeGraphicProps> = ({
         <div className="w-full flex justify-center sm:justify-start overflow-hidden mt-1">
           <svg
             ref={svgRef}
-            aria-label={`Barcode ${barcodeId}`}
+            aria-label={`${tr('Barcode', 'Barcode', 'バーコード')} ${barcodeId}`}
             className="max-w-full h-auto"
           />
         </div>

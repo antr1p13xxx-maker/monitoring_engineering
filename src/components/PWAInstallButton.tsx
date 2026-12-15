@@ -12,12 +12,14 @@ import {
   MoreVertical,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useI18n } from '../utils/i18n';
 
 interface PWAInstallButtonProps {
   compactMobile?: boolean;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobile = false }) => {
+  const { tx, tr } = useI18n();
   const { isInstallable, isInstalled, isIOS, isAndroid, isInIframe, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -55,16 +57,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
         onClick={handleClick}
         title={
           isInstallable
-            ? 'Install aplikasi ke PC / HP Anda'
-            : 'Panduan install aplikasi di PC & HP (Android / iOS)'
+            ? tr('Install aplikasi ke PC / HP Anda', 'Install app to your PC / Phone', 'PCやスマホにアプリをインストール')
+            : tr('Panduan install aplikasi di PC & HP', 'App installation guide for PC & Mobile', 'PC・スマホ向けインストール手順')
         }
         className={`${
           compactMobile ? 'px-2.5 py-2 min-h-[38px]' : 'px-3 py-1.5'
         } rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-gradient-to-r from-cyan-500 via-teal-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-white shadow-md shadow-emerald-500/25 cursor-pointer whitespace-nowrap active:scale-95`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className={compactMobile ? 'hidden sm:inline' : ''}>Install App</span>
-        {compactMobile && <span className="sm:hidden text-[11px]">Install</span>}
+        <span className={compactMobile ? 'hidden sm:inline' : ''}>{tx('Install App')}</span>
+        {compactMobile && <span className="sm:hidden text-[11px]">{tx('Install')}</span>}
       </button>
 
       {showGuideModal && (
@@ -78,10 +80,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold">
-                    Install Aplikasi di PC & HP
+                    {tr('Install Aplikasi di PC & HP', 'Install App on PC & Mobile', 'PC・スマホにアプリを導入')}
                   </h3>
                   <p className="text-[11px] text-cyan-200/85">
-                    Akses cepat dari Desktop, Android & iPhone seperti aplikasi native
+                    {tr(
+                      'Akses cepat dari Desktop, Android & iPhone seperti aplikasi native',
+                      'Fast native-like access on Desktop, Android & iPhone',
+                      'デスクトップ、Android、iPhoneからネイティブアプリのように高速起動'
+                    )}
                   </p>
                 </div>
               </div>
@@ -98,10 +104,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
               {isInIframe && (
                 <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-xs text-amber-950 space-y-2">
                   <p className="font-bold">
-                    Aplikasi sedang dibuka di dalam frame preview.
+                    {tr('Aplikasi sedang dibuka di dalam frame preview.', 'App is currently open inside a preview frame.', 'アプリは現在プレビューフレーム内で開かれています。')}
                   </p>
                   <p className="text-[11px] text-amber-800 leading-relaxed">
-                    Untuk memunculkan tombol install otomatis di PC atau HP, buka aplikasi langsung di tab browser baru terlebih dahulu:
+                    {tr(
+                      'Untuk memunculkan tombol install otomatis di PC atau HP, buka aplikasi langsung di tab browser baru terlebih dahulu:',
+                      'To enable automatic installation on PC or Mobile, open the app directly in a new browser tab first:',
+                      'PCやスマホで自動インストールボタンを表示するには、先に新しいブラウザタブで直接開いてください：'
+                    )}
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <a
@@ -111,7 +121,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
                       className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[11px] shadow-sm transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Buka di Tab Baru</span>
+                      <span>{tx('Buka di Tab Baru')}</span>
                     </a>
                     <button
                       type="button"
@@ -121,12 +131,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
                       {copiedUrl ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Link Tersalin</span>
+                          <span>{tx('Link Tersalin')}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span>Salin URL</span>
+                          <span>{tx('Salin URL')}</span>
                         </>
                       )}
                     </button>
@@ -134,41 +144,42 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
                 </div>
               )}
 
-              {/* PC / Desktop Guide */}
               <div className={`p-3.5 rounded-xl border ${!isIOS && !isAndroid ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex items-center space-x-2 mb-2">
                   <div className="p-1.5 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 text-white">
                     <Monitor className="w-4 h-4" />
                   </div>
                   <h4 className="text-xs font-extrabold text-slate-900">
-                    PC / Laptop (Windows, Mac, Linux — Chrome / Edge)
+                    PC / Laptop (Chrome / Edge)
                   </h4>
                 </div>
-                <ol className="text-[11px] text-slate-700 space-y-1.5 list-decimal list-inside leading-relaxed">
-                  <li>Pastikan aplikasi dibuka langsung di tab <strong>Google Chrome</strong> atau <strong>Microsoft Edge</strong>.</li>
-                  <li>Klik tombol <strong>Install App</strong> di header atas, atau klik ikon <strong>Install (⊕ / layar dengan panah)</strong> di sisi kanan address bar browser.</li>
-                  <li>Klik <strong>Install</strong> — shortcut aplikasi akan muncul di Desktop / Start Menu / Dock.</li>
-                </ol>
+                <p className="text-[11px] text-slate-700 leading-relaxed">
+                  {tr(
+                    'Buka aplikasi di Chrome/Edge lalu klik tombol Install App di header atau ikon Install di address bar.',
+                    'Open the app in Chrome/Edge then click Install App in the header or the Install icon in the address bar.',
+                    'ChromeまたはEdgeで開き、ヘッダーの「アプリ導入」またはアドレスバーのインストールアイコンをクリックします。'
+                  )}
+                </p>
               </div>
 
-              {/* Android Guide */}
               <div className={`p-3.5 rounded-xl border ${isAndroid ? 'bg-emerald-50/80 border-emerald-300' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex items-center space-x-2 mb-2">
                   <div className="p-1.5 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white">
                     <Smartphone className="w-4 h-4" />
                   </div>
                   <h4 className="text-xs font-extrabold text-slate-900">
-                    HP Android (Google Chrome)
+                    Android (Google Chrome)
                   </h4>
                 </div>
-                <ol className="text-[11px] text-slate-700 space-y-1.5 list-decimal list-inside leading-relaxed">
-                  <li>Buka link aplikasi di browser <strong>Chrome</strong> pada HP Android.</li>
-                  <li>Ketuk tombol <strong>Install App</strong> di atas, atau ketuk menu titik tiga (<MoreVertical className="w-3 h-3 inline text-slate-600" />) di pojok kanan atas Chrome.</li>
-                  <li>Pilih <strong>Tambahkan ke Layar Utama / Install app</strong>, lalu konfirmasi <strong>Install</strong>.</li>
-                </ol>
+                <p className="text-[11px] text-slate-700 leading-relaxed">
+                  {tr(
+                    'Buka di Chrome Android, ketuk menu titik tiga (⋮) lalu pilih Tambahkan ke Layar Utama / Install app.',
+                    'Open in Android Chrome, tap the three-dot menu (⋮), and choose Add to Home Screen / Install app.',
+                    'Android版Chromeで開き、右上のメニュー(⋮)から「ホーム画面に追加 / アプリをインストール」を選択します。'
+                  )}
+                </p>
               </div>
 
-              {/* iOS Safari Guide */}
               <div className={`p-3.5 rounded-xl border ${isIOS ? 'bg-indigo-50/80 border-indigo-300' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex items-center space-x-2 mb-2">
                   <div className="p-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
@@ -178,11 +189,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
                     iPhone / iPad (Safari)
                   </h4>
                 </div>
-                <ol className="text-[11px] text-slate-700 space-y-1.5 list-decimal list-inside leading-relaxed">
-                  <li>Buka aplikasi menggunakan browser <strong>Safari</strong> di iPhone/iPad.</li>
-                  <li>Ketuk tombol <strong>Bagikan / Share</strong> (<Share className="w-3 h-3 inline text-blue-600" />) di bilah bawah Safari.</li>
-                  <li>Gulir ke bawah lalu ketuk <strong>Tambah ke Layar Utama / Add to Home Screen</strong> (<PlusSquare className="w-3 h-3 inline text-indigo-600" />), lalu ketuk <strong>Tambah</strong>.</li>
-                </ol>
+                <p className="text-[11px] text-slate-700 leading-relaxed flex flex-wrap items-center gap-1">
+                  {tr(
+                    'Buka di Safari, ketuk Share lalu pilih Add to Home Screen / Tambah ke Layar Utama.',
+                    'Open in Safari, tap Share, and select Add to Home Screen.',
+                    'Safariで開き、共有ボタンから「ホーム画面に追加」を選択してください。'
+                  )}
+                  <Share className="w-3 h-3 inline text-blue-600" />
+                  <PlusSquare className="w-3 h-3 inline text-indigo-600" />
+                  <MoreVertical className="w-3 h-3 hidden" />
+                </p>
               </div>
             </div>
 
@@ -192,7 +208,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compactMobil
                 onClick={() => setShowGuideModal(false)}
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-slate-800 to-indigo-900 hover:from-slate-700 hover:to-indigo-800 text-white text-xs font-bold transition"
               >
-                Tutup
+                {tx('Tutup')}
               </button>
             </div>
           </div>

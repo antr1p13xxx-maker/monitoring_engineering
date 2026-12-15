@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StandartPartAttachment } from '../types/engineering';
+import { useI18n } from '../utils/i18n';
 import {
   dataUrlToBlobUrl,
   downloadAttachment,
@@ -25,6 +26,7 @@ export const PartAttachmentPreviewModal: React.FC<PartAttachmentPreviewModalProp
   onClose,
   onDelete
 }) => {
+  const { lang, tr } = useI18n();
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export const PartAttachmentPreviewModal: React.FC<PartAttachmentPreviewModalProp
               </h3>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300 mt-0.5">
                 <span className="uppercase font-bold">
-                  {isPdf ? 'Dokumen PDF' : 'Foto Standart Part'}
+                  {isPdf ? tr('Dokumen PDF', 'PDF Document', 'PDF文書') : tr('Foto Standart Part', 'Standard Part Photo', '標準部品写真')}
                 </span>
                 <span>•</span>
                 <span className="tabular-nums">{formatFileSize(attachment.sizeBytes)}</span>
@@ -88,7 +90,7 @@ export const PartAttachmentPreviewModal: React.FC<PartAttachmentPreviewModalProp
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pratinjau"
+            aria-label={tr('Tutup pratinjau', 'Close preview', 'プレビューを閉じる')}
             className="min-w-[40px] min-h-[40px] rounded-xl text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center shrink-0 transition"
           >
             <X className="w-5 h-5" />
@@ -109,12 +111,18 @@ export const PartAttachmentPreviewModal: React.FC<PartAttachmentPreviewModalProp
                 <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">
                   <FileText className="w-10 h-10 text-rose-500 mx-auto" />
                   <p className="text-xs font-semibold text-slate-700">
-                    Pratinjau PDF tidak didukung langsung di browser ini.
+                    {tr('Pratinjau PDF tidak didukung langsung di browser ini.', 'Direct PDF preview is not supported in this browser.', 'このブラウザではPDFの直接プレビューに対応していません。')}
                   </p>
                 </div>
               )}
               <p className="text-[11px] text-slate-500 text-center">
-                Jika PDF tidak tampil di browser HP, ketuk tombol <strong>Unduh File</strong> di bawah untuk membukanya.
+                {lang === 'en' ? (
+                  <>If the PDF does not display on mobile, tap <strong>Download File</strong> below to open it.</>
+                ) : lang === 'ja' ? (
+                  <>モバイル画面でPDFが表示されない場合は、下の <strong>ファイルをダウンロード</strong> をタップして開いてください。</>
+                ) : (
+                  <>Jika PDF tidak tampil di browser HP, ketuk tombol <strong>Unduh File</strong> di bawah untuk membukanya.</>
+                )}
               </p>
             </div>
           ) : (
@@ -137,7 +145,7 @@ export const PartAttachmentPreviewModal: React.FC<PartAttachmentPreviewModalProp
               className="min-h-[42px] sm:min-h-[38px] px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center space-x-1.5 transition"
             >
               <Trash2 className="w-4 h-4" />
-              <span>Hapus Lampiran</span>
+              <span>{tr('Hapus Lampiran', 'Delete Attachment', '添付を削除')}</span>
             </button>
           ) : (
             <div />
@@ -150,14 +158,14 @@ export const PartAttachmentPreviewModal: React.FC<PartAttachmentPreviewModalProp
               className="min-h-[42px] sm:min-h-[38px] px-4 py-2 rounded-xl theme-btn-primary text-xs font-bold flex items-center space-x-1.5 transition"
             >
               <Download className="w-4 h-4" />
-              <span>Unduh File</span>
+              <span>{tr('Unduh File', 'Download File', 'ファイルをダウンロード')}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               className="min-h-[42px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
             >
-              Tutup
+              {tr('Tutup', 'Close', '閉じる')}
             </button>
           </div>
         </div>

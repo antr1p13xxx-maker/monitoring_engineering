@@ -3,8 +3,10 @@ import { WifiOff, RefreshCw, CheckCircle2, Database, ChevronUp, ChevronDown, Clo
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useOfflineSyncStatus } from '../utils/offlineSyncQueue';
 import { FirestoreConnectionStatus, subscribeFirestoreStatus } from '../firebase/firebaseConfig';
+import { useI18n } from '../utils/i18n';
 
 export const OfflineIndicator: React.FC = () => {
+  const { tx, tr } = useI18n();
   const isOnline = useOnlineStatus();
   const { pendingItems, pendingCount, isSyncing, lastSyncedCount, lastSyncError, syncNow } =
     useOfflineSyncStatus();
@@ -39,7 +41,7 @@ export const OfflineIndicator: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               <span className="text-[11px] font-extrabold text-cyan-200">
-                Antrean Offline IndexedDB ({pendingCount})
+                {tx(`Antrean Offline IndexedDB (${pendingCount})`)}
               </span>
             </div>
             {isOnline && (
@@ -50,7 +52,7 @@ export const OfflineIndicator: React.FC = () => {
                 className="px-2 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-[10px] font-bold text-white flex items-center gap-1"
               >
                 <RefreshCw className={`w-2.5 h-2.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>Push Sekarang</span>
+                <span>{tx('Push Sekarang')}</span>
               </button>
             )}
           </div>
@@ -64,7 +66,7 @@ export const OfflineIndicator: React.FC = () => {
                 <span className="truncate font-semibold text-slate-200">{item.label}</span>
                 <span className="inline-flex items-center gap-1 text-[9px] text-amber-300 font-mono shrink-0">
                   <Clock className="w-2.5 h-2.5" />
-                  Menunggu
+                  {tx('Menunggu')}
                 </span>
               </div>
             ))}
@@ -77,7 +79,11 @@ export const OfflineIndicator: React.FC = () => {
           )}
 
           <p className="text-[10px] text-slate-400 leading-snug">
-            Perubahan tersimpan aman di IndexedDB & Service Worker dan akan otomatis dikirim ke Firestore saat internet tersambung.
+            {tr(
+              'Perubahan tersimpan aman di IndexedDB & Service Worker dan akan otomatis dikirim ke Firestore saat internet tersambung.',
+              'Changes are safely cached in IndexedDB & Service Worker and will automatically sync to Firestore once back online.',
+              '変更内容はIndexedDB・Service Workerに安全に保存され、オンライン復帰後に自動でFirestoreへ同期されます。'
+            )}
           </p>
         </div>
       )}
@@ -86,14 +92,14 @@ export const OfflineIndicator: React.FC = () => {
       {!isOnline ? (
         <div className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-amber-500/30 border border-amber-300/40">
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
-          <span>Mode Offline — Cache IndexedDB</span>
+          <span>{tx('Mode Offline — Cache IndexedDB')}</span>
           {pendingCount > 0 && (
             <button
               type="button"
               onClick={() => setShowDetails((v) => !v)}
               className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/35 hover:bg-slate-950/50 text-[10px] font-extrabold border border-white/25 transition"
             >
-              <span>{pendingCount} Antrean</span>
+              <span>{tx(`${pendingCount} Antrean`)}</span>
               {showDetails ? (
                 <ChevronDown className="w-3 h-3" />
               ) : (
@@ -105,11 +111,17 @@ export const OfflineIndicator: React.FC = () => {
       ) : isQuotaExceeded ? (
         <div className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-rose-600/25 border border-rose-300/40">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          <span>Kuota Harian Firestore Habis — Cache Lokal Aktif</span>
+          <span>
+            {tr(
+              'Kuota Harian Firestore Habis — Cache Lokal Aktif',
+              'Firestore Daily Quota Reached — Local Cache Active',
+              'Firestoreの日次上限到達 — ローカルキャッシュ稼働中'
+            )}
+          </span>
           <button
             type="button"
             onClick={() => setDismissedQuotaBanner(true)}
-            aria-label="Tutup pemberitahuan kuota"
+            aria-label={tx('Tutup')}
             className="p-0.5 rounded hover:bg-white/20 shrink-0"
           >
             <X className="w-3.5 h-3.5" />
@@ -120,8 +132,8 @@ export const OfflineIndicator: React.FC = () => {
           <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
           <span>
             {isSyncing
-              ? `Menyinkronkan ${pendingCount} data ke Firestore...`
-              : `${pendingCount} data offline siap dikirim`}
+              ? tx(`Menyinkronkan ${pendingCount} data ke Firestore...`)
+              : tx(`${pendingCount} data offline siap dikirim`)}
           </span>
           {!isSyncing && (
             <button
@@ -129,14 +141,14 @@ export const OfflineIndicator: React.FC = () => {
               onClick={() => syncNow()}
               className="px-2 py-0.5 rounded-lg bg-white text-indigo-700 hover:bg-indigo-50 text-[10px] font-extrabold shadow-xs transition"
             >
-              Sync
+              {tx('Sync')}
             </button>
           )}
           {pendingCount > 0 && (
             <button
               type="button"
               onClick={() => setShowDetails((v) => !v)}
-              aria-label="Lihat antrean sinkronisasi"
+              aria-label={tx('Detail')}
               className="p-0.5 rounded hover:bg-white/15"
             >
               {showDetails ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -146,7 +158,7 @@ export const OfflineIndicator: React.FC = () => {
       ) : isJustSynced ? (
         <div className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-emerald-600/30 border border-emerald-300/40 animate-in fade-in slide-in-from-bottom-2 duration-200">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>{lastSyncedCount} perubahan offline tersinkronisasi ke Firestore!</span>
+          <span>{tx(`${lastSyncedCount} perubahan offline tersinkronisasi ke Firestore!`)}</span>
         </div>
       ) : null}
     </div>

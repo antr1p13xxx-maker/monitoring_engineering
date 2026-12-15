@@ -30,6 +30,7 @@ import {
   Trash2,
   X
 } from 'lucide-react';
+import { useI18n } from '../utils/i18n';
 
 interface RcaEightDViewProps {
   userRole: UserRole;
@@ -71,6 +72,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
   onSaveReports,
   showToast
 }) => {
+  const { tx, tr, formatStatus } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<EightDSourceType | 'ALL'>('ALL');
   const [statusFilter, setStatusFilter] = useState<DelayRcaActionStatus | 'ALL'>('ALL');
@@ -278,21 +280,21 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs text-slate-500">Total Kasus RCA 8D</p>
+          <p className="text-xs text-slate-500">{tr('Total Kasus RCA 8D', 'Total RCA 8D Cases', 'RCA 8D 総件数')}</p>
           <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
             {summary.total}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Disiplin D1 sampai D8</p>
+          <p className="text-xs text-slate-500 mt-1">{tr('Disiplin D1 sampai D8', 'Disciplines D1 through D8', 'D1〜D8 是正段階')}</p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs text-slate-500">Kasus 8D Aktif</p>
+          <p className="text-xs text-slate-500">{tr('Kasus 8D Aktif', 'Active 8D Cases', '対応中 8D案件')}</p>
           <p className="text-2xl font-bold text-amber-700 font-mono tabular-nums mt-1">
             {summary.active}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Sedang berjalan menuju D8</p>
+          <p className="text-xs text-slate-500 mt-1">{tr('Sedang berjalan menuju D8', 'In progress toward D8 closure', 'D8完了へ進行中')}</p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs text-slate-500">Kritis &amp; Tinggi Terbuka</p>
+          <p className="text-xs text-slate-500">{tr('Kritis & Tinggi Terbuka', 'Open Critical & High', '未完了 重大・高リスク')}</p>
           <p
             className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
               summary.criticalOrHigh > 0 ? 'text-rose-600' : 'text-emerald-700'
@@ -300,14 +302,14 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
           >
             {summary.criticalOrHigh}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Prioritas tindakan cepat</p>
+          <p className="text-xs text-slate-500 mt-1">{tr('Prioritas tindakan cepat', 'Urgent action priority', '至急対応優先')}</p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs text-slate-500">Terselesaikan (D8 Closed)</p>
+          <p className="text-xs text-slate-500">{tr('Terselesaikan (D8 Closed)', 'Resolved (D8 Closed)', '完了済み (D8クローズ)')}</p>
           <p className="text-2xl font-bold text-emerald-700 font-mono tabular-nums mt-1">
             {summary.closed}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Pencegahan permanen terverifikasi</p>
+          <p className="text-xs text-slate-500 mt-1">{tr('Pencegahan permanen terverifikasi', 'Permanent prevention verified', '恒久再発防止策 検証済み')}</p>
         </div>
       </div>
 
@@ -316,10 +318,14 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
         <div className="p-4 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Manajemen RCA 8D (Eight Disciplines: D1 Pembentukan Tim → D8 Penutupan)
+              {tr('Manajemen RCA 8D (Eight Disciplines: D1 Pembentukan Tim → D8 Penutupan)', 'RCA 8D Management (Eight Disciplines: D1 Team → D8 Closure)', 'RCA 8D管理（D1チーム編成 → D8完了承認）')}
             </h3>
             <p className="text-xs text-slate-500">
-              Tarik otomatis masalah berulang atau buat laporan 8D baru. Seluruh tahapan D1–D8, status, dan progres dapat diedit penuh oleh Manager.
+              {tr(
+                'Tarik otomatis masalah berulang atau buat laporan 8D baru. Seluruh tahapan D1–D8, status, dan progres dapat diedit penuh oleh Manager.',
+                'Auto-scan recurring issues or create a new 8D report. All D1–D8 stages, statuses, and progress are fully editable by Manager.',
+                '再発問題を自動抽出し、新規8Dレポートを作成します。D1〜D8全工程とステータスはマネージャーが編集可能です。'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -329,7 +335,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
               className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <BarChart3 className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Tarik Otomatis Masalah</span>
+              <span>{tr('Tarik Otomatis Masalah', 'Auto-Scan Issues', '問題を自動抽出')}</span>
             </button>
             <button
               type="button"
@@ -345,7 +351,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
               className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Buat Laporan 8D</span>
+              <span>{tx('Buat Laporan 8D')}</span>
             </button>
           </div>
         </div>
@@ -358,7 +364,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kode 8D, judul masalah, SPK, customer, akar masalah..."
+              placeholder={tx('Cari kode 8D, judul, SPK, customer, atau akar masalah...')}
               className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
             />
           </div>
@@ -368,10 +374,10 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
             onChange={(e) => setSourceFilter(e.target.value as EightDSourceType | 'ALL')}
             className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium"
           >
-            <option value="ALL">Semua Sumber</option>
+            <option value="ALL">{tx('Semua Sumber')}</option>
             {SOURCE_TYPES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {tx(s)}
               </option>
             ))}
           </select>
@@ -381,10 +387,10 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
             onChange={(e) => setSeverityFilter(e.target.value as EightDSeverity | 'ALL')}
             className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium"
           >
-            <option value="ALL">Semua Keparahan</option>
+            <option value="ALL">{tx('Semua Severity')}</option>
             {SEVERITIES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {tx(s)}
               </option>
             ))}
           </select>
@@ -394,10 +400,10 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
             onChange={(e) => setStatusFilter(e.target.value as DelayRcaActionStatus | 'ALL')}
             className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium"
           >
-            <option value="ALL">Semua Status</option>
-            <option value="open">Open</option>
-            <option value="in_progress">Proses</option>
-            <option value="closed">Selesai</option>
+            <option value="ALL">{tx('Semua Status')}</option>
+            <option value="open">{formatStatus('open')}</option>
+            <option value="in_progress">{formatStatus('in_progress')}</option>
+            <option value="closed">{formatStatus('closed')}</option>
           </select>
         </div>
 
@@ -405,7 +411,11 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
         {filteredReports.length === 0 ? (
           <div className="p-8 text-center space-y-3">
             <p className="text-xs text-slate-500">
-              Belum ada laporan RCA 8D yang sesuai filter. Klik Tarik Otomatis Masalah untuk mengimpor temuan SPK telat, error drawing, revisi, dan kasus K3, atau buat laporan 8D baru.
+              {tr(
+                'Belum ada laporan RCA 8D yang sesuai filter. Klik Tarik Otomatis Masalah untuk mengimpor temuan SPK telat, error drawing, revisi, dan kasus K3, atau buat laporan 8D baru.',
+                'No RCA 8D reports match the filter. Click Auto-Scan Issues to import late SPK, drawing error, revision, and HSE findings, or create a new 8D report.',
+                '条件に一致するRCA 8Dレポートがありません。「問題を自動抽出」をクリックするか、新規8Dレポートを作成してください。'
+              )}
             </p>
             <div className="flex items-center justify-center gap-2">
               <button
@@ -413,14 +423,14 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                 onClick={handleAutoScan}
                 className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
               >
-                Tarik Otomatis Sekarang
+                {tr('Tarik Otomatis Sekarang', 'Auto-Scan Now', '今すぐ自動抽出')}
               </button>
               <button
                 type="button"
                 onClick={openCreateModal}
                 className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-800 text-xs font-semibold"
               >
-                Input 8D Manual
+                {tr('Input 8D Manual', 'Manual 8D Entry', '手動8D入力')}
               </button>
             </div>
           </div>
@@ -461,10 +471,10 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                               : 'text-slate-600'
                           }`}
                         >
-                          {rep.severity}
+                          {tx(rep.severity)}
                         </span>
                         <span aria-hidden="true" className="text-slate-300">·</span>
-                        <span className="text-slate-600">{rep.sourceType}</span>
+                        <span className="text-slate-600">{tx(rep.sourceType)}</span>
                         {rep.relatedSpk && (
                           <>
                             <span aria-hidden="true" className="text-slate-300">·</span>
@@ -479,7 +489,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                         )}
                         <span aria-hidden="true" className="text-slate-300">·</span>
                         <span className="font-mono tabular-nums text-slate-500">
-                          {filledCount}/8 disiplin terisi
+                          {tr(`${filledCount}/8 disiplin terisi`, `${filledCount}/8 steps filled`, `${filledCount}/8段階入力済`)}
                         </span>
                       </div>
 
@@ -541,9 +551,9 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                         }
                         className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 font-semibold text-slate-800"
                       >
-                        <option value="open">Open</option>
-                        <option value="in_progress">Proses</option>
-                        <option value="closed">Selesai</option>
+                        <option value="open">{formatStatus('open')}</option>
+                        <option value="in_progress">{formatStatus('in_progress')}</option>
+                        <option value="closed">{formatStatus('closed')}</option>
                       </select>
 
                       <button
@@ -552,13 +562,13 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                         className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
                       >
                         <PenSquare className="w-3.5 h-3.5" />
-                        <span>Edit D1–D8</span>
+                        <span>{tr('Edit D1–D8', 'Edit D1–D8', 'D1〜D8編集')}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleDeleteReport(rep.id, rep.code)}
-                        title="Hapus Laporan 8D"
+                        title={tx('Hapus')}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -571,14 +581,14 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                     <div className="mt-4 pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                       {(
                         [
-                          ['D1 · Tim & PIC', rep.d1Team],
-                          ['D2 · Deskripsi Masalah (5W2H)', rep.d2Problem],
-                          ['D3 · Containment (Sementara)', rep.d3Containment],
-                          ['D4 · Akar Penyebab (RCA)', rep.d4RootCause],
-                          ['D5 · Perbaikan Permanen', rep.d5CorrectivePlan],
-                          ['D6 · Verifikasi & Validasi', rep.d6Verification],
-                          ['D7 · Pencegahan Berulang', rep.d7Prevention],
-                          ['D8 · Penutupan & Lesson Learned', rep.d8Closure]
+                          [tr('D1 · Tim & PIC', 'D1 · Team & PIC', 'D1 · チーム・担当者'), rep.d1Team],
+                          [tr('D2 · Deskripsi Masalah (5W2H)', 'D2 · Problem (5W2H)', 'D2 · 問題記述 (5W2H)'), rep.d2Problem],
+                          [tr('D3 · Containment (Sementara)', 'D3 · Interim Containment', 'D3 · 暫定封じ込め対策'), rep.d3Containment],
+                          [tr('D4 · Akar Penyebab (RCA)', 'D4 · Root Cause (RCA)', 'D4 · 根本原因 (RCA)'), rep.d4RootCause],
+                          [tr('D5 · Perbaikan Permanen', 'D5 · Permanent Corrective', 'D5 · 恒久是正処置'), rep.d5CorrectivePlan],
+                          [tr('D6 · Verifikasi & Validasi', 'D6 · Verification & Validation', 'D6 · 効果検証'), rep.d6Verification],
+                          [tr('D7 · Pencegahan Berulang', 'D7 · Recurrence Prevention', 'D7 · 再発防止・水平展開'), rep.d7Prevention],
+                          [tr('D8 · Penutupan & Lesson Learned', 'D8 · Closure & Lesson Learned', 'D8 · 完了・教訓共有'), rep.d8Closure]
                         ] as const
                       ).map(([label, value]) => (
                         <div
@@ -587,7 +597,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                         >
                           <div className="font-bold text-slate-900 text-[11px]">{label}</div>
                           <p className="text-slate-600 leading-relaxed whitespace-pre-wrap">
-                            {value?.trim() || 'Belum diisi — klik Edit D1–D8 untuk melengkapi.'}
+                            {value?.trim() || tr('Belum diisi — klik Edit D1–D8 untuk melengkapi.', 'Not yet filled — click Edit D1–D8.', '未入力 —「D1〜D8編集」から入力してください。')}
                           </p>
                         </div>
                       ))}
@@ -613,10 +623,16 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-sm font-bold">
-                  {editingId ? `Edit Laporan RCA 8D — ${draft.code}` : 'Form Input Laporan RCA 8D Baru (D1–D8)'}
+                  {editingId
+                    ? `${tx('Edit Laporan RCA 8D')} — ${draft.code}`
+                    : tx('Buat Laporan RCA 8D Baru')}
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Isi atau perbarui setiap disiplin D1 sampai D8 untuk penuntasan masalah akar secara permanen.
+                  {tr(
+                    'Isi atau perbarui setiap disiplin D1 sampai D8 untuk penuntasan masalah akar secara permanen.',
+                    'Fill or update each discipline D1 through D8 for permanent root-cause resolution.',
+                    '恒久的な根本解決のため、D1〜D8の各ステップを入力・更新してください。'
+                  )}
                 </p>
               </div>
               <button
@@ -631,7 +647,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
             <form onSubmit={handleSaveDraft} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Kode 8D</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Kode 8D')}</label>
                   <input
                     type="text"
                     value={draft.code}
@@ -640,7 +656,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Sumber Masalah</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Sumber Masalah')}</label>
                   <select
                     value={draft.sourceType}
                     onChange={(e) =>
@@ -650,13 +666,13 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   >
                     {SOURCE_TYPES.map((s) => (
                       <option key={s} value={s}>
-                        {s}
+                        {tx(s)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Keparahan</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Severity')}</label>
                   <select
                     value={draft.severity}
                     onChange={(e) =>
@@ -666,13 +682,13 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   >
                     {SEVERITIES.map((s) => (
                       <option key={s} value={s}>
-                        {s}
+                        {tx(s)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tahap Aktif</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Tahapan Aktif (D1–D8)')}</label>
                   <select
                     value={draft.currentDiscipline}
                     onChange={(e) =>
@@ -693,20 +709,19 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Judul Masalah Utama *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{tx('Judul Masalah 8D')} *</label>
                 <input
                   type="text"
                   required
                   value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                  placeholder="Contoh: Kesalahan toleransi bore housing pada drawing rilis SPK-2026-018"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">SPK Terkait</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('SPK Terkait (Opsional)')}</label>
                   <input
                     type="text"
                     value={draft.relatedSpk || ''}
@@ -716,7 +731,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Customer</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Customer')}</label>
                   <input
                     type="text"
                     value={draft.customer || ''}
@@ -725,7 +740,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target Selesai</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Target Selesai')}</label>
                   <input
                     type="date"
                     value={draft.targetDate || ''}
@@ -734,7 +749,7 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Status</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tx('Status')}</label>
                   <select
                     value={draft.status}
                     onChange={(e) =>
@@ -742,9 +757,9 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-semibold"
                   >
-                    <option value="open">Open</option>
-                    <option value="in_progress">Proses</option>
-                    <option value="closed">Selesai</option>
+                    <option value="open">{formatStatus('open')}</option>
+                    <option value="in_progress">{formatStatus('in_progress')}</option>
+                    <option value="closed">{formatStatus('closed')}</option>
                   </select>
                 </div>
               </div>
@@ -753,97 +768,89 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D1 — Pembentukan Tim &amp; Penanggung Jawab
+                    {tx('D1 — Tim Lintas Fungsi (Team)')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d1Team}
                     onChange={(e) => setDraft({ ...draft, d1Team: e.target.value })}
-                    placeholder="Nama Lead, anggota Engineering, QC, Produksi..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D2 — Deskripsi Masalah Terukur (5W2H)
+                    {tx('D2 — Deskripsi Masalah (5W2H)')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d2Problem}
                     onChange={(e) => setDraft({ ...draft, d2Problem: e.target.value })}
-                    placeholder="Apa, di mana, kapan, frekuensi & dampak ke customer/produksi..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D3 — Penanggulangan Sementara (Containment)
+                    {tx('D3 — Tindakan Penahanan Sementara (Containment)')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d3Containment}
                     onChange={(e) => setDraft({ ...draft, d3Containment: e.target.value })}
-                    placeholder="Tindakan cepat mengisolasi produk/dokumen cacat agar tidak lolos..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D4 — Analisa Akar Penyebab (5-Why / 4M+1E)
+                    {tx('D4 — Analisa Akar Masalah (Root Cause)')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d4RootCause}
                     onChange={(e) => setDraft({ ...draft, d4RootCause: e.target.value })}
-                    placeholder="Akar penyebab teknis & sistemik mengapa masalah terjadi & lolos..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D5 — Rencana Tindakan Perbaikan Permanen
+                    {tx('D5 — Rencana Tindakan Korektif Permanen')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d5CorrectivePlan}
                     onChange={(e) => setDraft({ ...draft, d5CorrectivePlan: e.target.value })}
-                    placeholder="Solusi permanen untuk menghilangkan akar masalah..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D6 — Implementasi &amp; Verifikasi Efektivitas
+                    {tx('D6 — Implementasi & Validasi Efektivitas')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d6Verification}
                     onChange={(e) => setDraft({ ...draft, d6Verification: e.target.value })}
-                    placeholder="Tanggal implementasi & hasil uji validasi pasca-perbaikan..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D7 — Pencegahan Berulang (Update SOP / Checklist / FMEA)
+                    {tx('D7 — Pencegahan Terulang (SOP / Checklist / Poka-Yoke)')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d7Prevention}
                     onChange={(e) => setDraft({ ...draft, d7Prevention: e.target.value })}
-                    placeholder="Perubahan standar sistem agar tidak terulang di proyek lain..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
-                    D8 — Penutupan Kasus &amp; Lesson Learned Tim
+                    {tx('D8 — Penutupan & Apresiasi Tim')}
                   </label>
                   <textarea
                     rows={2}
                     value={draft.d8Closure}
                     onChange={(e) => setDraft({ ...draft, d8Closure: e.target.value })}
-                    placeholder="Ringkasan pembelajaran & verifikasi penutupan oleh Manager..."
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
@@ -855,14 +862,14 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                   onClick={() => setIsModalOpen(false)}
                   className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold"
                 >
-                  Batal
+                  {tx('Batal')}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[38px] px-5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Simpan Laporan 8D</span>
+                  <span>{tx('Simpan Laporan 8D')}</span>
                 </button>
               </div>
             </form>

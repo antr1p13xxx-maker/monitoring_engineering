@@ -29,6 +29,7 @@ import {
 } from '../utils/executiveAnalytics';
 import { RcaEightDView } from './RcaEightDView';
 import { SixSigmaSpcView } from './SixSigmaSpcView';
+import { useI18n } from '../utils/i18n';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -136,6 +137,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
   onSaveExecutiveWorkspace,
   showToast
 }) => {
+  const { lang, tr, formatMonth, formatStatus } = useI18n();
   const [activeModule, setActiveModule] = useState<ExecutiveModuleTab>('picWorkload');
   const [filterMonth, setFilterMonth] = useState<string>('ALL');
   const [filterYear, setFilterYear] = useState<string>('ALL');
@@ -330,7 +332,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
     });
   }, [fmeaItems, fmeaDomainFilter, fmeaStatusFilter, searchQuery]);
 
-  const periodLabel = `${filterMonth === 'ALL' ? 'Semua Bulan' : filterMonth}${
+  const periodLabel = `${filterMonth === 'ALL' ? tr('Semua Bulan', 'All Months', '全月') : formatMonth(filterMonth)}${
     filterYear === 'ALL' ? '' : ` ${filterYear}`
   }`;
 
@@ -557,6 +559,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           contextType: 'monitoring',
           period: `Analisa Eksekutif Manager (${periodLabel})`,
           role: 'Manager',
+          lang,
           dataSummary: {
             picWorkload: {
               totalPics: picWorkload.summary.totalPics,
@@ -611,11 +614,11 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
       const data = await response.json();
       if (data.insights) {
         setAiBriefText(String(data.insights));
-        showToast('Ringkasan Analisa Eksekutif AI siap dibaca.');
+        showToast(tr('Ringkasan Analisa Eksekutif AI siap dibaca.', 'Executive AI summary is ready.', 'AI経営分析サマリーが準備できました。'));
       }
     } catch (err) {
       console.error('AI brief error:', err);
-      showToast('Layanan AI sedang tidak tersedia; periksa tabel metrik di bawah.', 'info');
+      showToast(tr('Layanan AI sedang tidak tersedia; periksa tabel metrik di bawah.', 'AI service unavailable; review the metric tables below.', 'AIサービスが一時利用できません。下の指標テーブルをご確認ください。'), 'info');
     } finally {
       setIsGeneratingAI(false);
     }
@@ -792,6 +795,37 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
     return null;
   }
 
+  const dayUnit = tr('hr', 'd', '日');
+  const domainLabel = (d: FmeaDomain) => {
+    if (d === 'Desain / Drawing') return tr('Desain / Drawing', 'Design / Drawing', '設計・図面');
+    if (d === 'Proses Kerja') return tr('Proses Kerja', 'Work Process', '作業工程');
+    if (d === 'Produksi') return tr('Produksi', 'Production', '製造');
+    return tr('K3 / Keselamatan', 'HSE / Safety', '安全衛生 (K3)');
+  };
+  const loadLevelLabel = (lv: string) => {
+    if (lv === 'Overload') return tr('Overload', 'Overload', '過負荷');
+    if (lv === 'Tinggi') return tr('Tinggi', 'High', '高負荷');
+    if (lv === 'Optimal') return tr('Optimal', 'Optimal', '適正');
+    return tr('Longgar', 'Available', '余裕あり');
+  };
+  const copqFlagLabel = (flag: string) => {
+    if (flag === 'Overbudget & Error') return tr('Overbudget & Error', 'Overbudget & Error', '予算超過＆エラー');
+    if (flag === 'Overbudget') return tr('Overbudget', 'Overbudget', '予算超過');
+    if (flag === 'Error / Revisi Tinggi') return tr('Error / Revisi Tinggi', 'High Error / Revision', '高エラー・修正');
+    return tr('Efisien', 'Efficient', '効率的');
+  };
+  const slaLabel = (sla: string) => {
+    if (sla === 'Risiko Tinggi') return tr('Risiko Tinggi', 'High Risk', '高リスク');
+    if (sla === 'Perlu Perhatian') return tr('Perlu Perhatian', 'Needs Attention', '要注意');
+    return tr('Sehat', 'Healthy', '良好');
+  };
+  const riskLabel = (label: string) => {
+    if (label.toLowerCase().includes('kritis')) return tr('Kritis', 'Critical', '重大');
+    if (label.toLowerCase().includes('tinggi')) return tr('Tinggi', 'High', '高');
+    if (label.toLowerCase().includes('sedang')) return tr('Sedang', 'Medium', '中');
+    return tr('Rendah', 'Low', '低');
+  };
+
   return (
     <div className="space-y-5">
       {/* Executive Header & Global Period Bar */}
@@ -800,39 +834,43 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <Lock className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-              <span>Akses Terbatas Manager</span>
+              <span>{tr('Akses Terbatas Manager', 'Manager Restricted Access', 'マネージャー限定アクセス')}</span>
               <span aria-hidden="true">·</span>
-              <span>7 Modul Analisa Eksekutif</span>
+              <span>{tr('7 Modul Analisa Eksekutif', '7 Executive Analytics Modules', '7つの高度経営分析モジュール')}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">{periodLabel}</span>
             </div>
             <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-1">
-              Analisa Eksekutif Engineering, Kualitas &amp; Kapasitas
+              {tr(
+                'Analisa Eksekutif Engineering, Kualitas & Kapasitas',
+                'Engineering Executive, Quality & Capacity Analytics',
+                '技術・品質・稼働キャパシティ 経営分析'
+              )}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Filter Bulan Analisa"
+              aria-label={tr('Filter Bulan Analisa', 'Analysis Month Filter', '分析対象月フィルター')}
               value={filterMonth}
               onChange={(e) => setFilterMonth(e.target.value)}
               className="min-h-[38px] text-xs font-medium bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
             >
-              <option value="ALL">Semua Bulan</option>
+              <option value="ALL">{tr('Semua Bulan', 'All Months', '全月')}</option>
               {FULL_MONTH_NAMES.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {formatMonth(m)}
                 </option>
               ))}
             </select>
 
             <select
-              aria-label="Filter Tahun Analisa"
+              aria-label={tr('Filter Tahun Analisa', 'Analysis Year Filter', '分析対象年フィルター')}
               value={filterYear}
               onChange={(e) => setFilterYear(e.target.value)}
               className="min-h-[38px] text-xs font-medium bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
             >
-              <option value="ALL">Semua Tahun</option>
+              <option value="ALL">{tr('Semua Tahun', 'All Years', '全年')}</option>
               {availableYears.map((y) => (
                 <option key={y} value={y}>
                   {y}
@@ -851,7 +889,11 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               ) : (
                 <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
               )}
-              <span>{isGeneratingAI ? 'Menganalisa...' : 'Ringkasan AI'}</span>
+              <span>
+                {isGeneratingAI
+                  ? tr('Menganalisa...', 'Analyzing...', '分析中...')
+                  : tr('Ringkasan AI', 'AI Summary', 'AI要約')}
+              </span>
             </button>
 
             <button
@@ -860,12 +902,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               className="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Cetak PDF</span>
+              <span>{tr('Cetak PDF', 'Print PDF', 'PDF出力')}</span>
             </button>
           </div>
         </div>
 
-        {/* 5-Module Segmented Navigation */}
+        {/* 7-Module Segmented Navigation */}
         <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 overflow-x-auto">
           <button
             type="button"
@@ -880,7 +922,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>01. Beban Kerja PIC</span>
+            <span>01. {tr('Beban Kerja PIC', 'PIC Workload', '担当者負荷')}</span>
           </button>
 
           <button
@@ -896,7 +938,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>02. Lead Time &amp; Bottleneck</span>
+            <span>02. {tr('Lead Time & Bottleneck', 'Lead Time & Bottleneck', 'リードタイム・停滞')}</span>
           </button>
 
           <button
@@ -928,7 +970,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             }`}
           >
             <DollarSign className="w-3.5 h-3.5" />
-            <span>04. Biaya Kualitas (COPQ)</span>
+            <span>04. {tr('Biaya Kualitas (COPQ)', 'Cost of Poor Quality', '低品質コスト(COPQ)')}</span>
           </button>
 
           <button
@@ -944,7 +986,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
-            <span>05. Performa Customer</span>
+            <span>05. {tr('Performa Customer', 'Customer SLA', '顧客SLA評価')}</span>
           </button>
 
           <button
@@ -987,12 +1029,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
               <Sparkles className="w-4 h-4" />
-              <span>Ringkasan Rekomendasi Eksekutif AI ({periodLabel})</span>
+              <span>
+                {tr('Ringkasan Rekomendasi Eksekutif AI', 'AI Executive Recommendations Brief', 'AI経営提言サマリー')} ({periodLabel})
+              </span>
             </div>
             <button
               type="button"
               onClick={() => setAiBriefText(null)}
-              aria-label="Tutup ringkasan AI"
+              aria-label={tr('Tutup ringkasan AI', 'Close AI summary', 'AI要約を閉じる')}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
             >
               <X className="w-4 h-4" />
@@ -1009,14 +1053,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total PIC Terdaftar</p>
+              <p className="text-xs text-slate-500">{tr('Total PIC Terdaftar', 'Total Registered PICs', '登録担当者総数')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {picWorkload.summary.totalPics}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Engineer &amp; Drafter aktif</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Engineer & Drafter aktif', 'Active Engineers & Drafters', '稼働中の設計・作図担当')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">PIC Kondisi Overload</p>
+              <p className="text-xs text-slate-500">{tr('PIC Kondisi Overload', 'Overloaded PICs', '過負荷状態の担当者')}</p>
               <p
                 className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
                   picWorkload.summary.overloadPics > 0 ? 'text-rose-600' : 'text-emerald-600'
@@ -1029,22 +1073,22 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total SPK Sedang Berjalan</p>
+              <p className="text-xs text-slate-500">{tr('Total SPK Sedang Berjalan', 'Total Active SPKs', '進行中のSPK総数')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {picWorkload.summary.totalActiveSpk}
               </p>
               <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
-                {picWorkload.summary.totalActiveQty} lembar drawing aktif
+                {picWorkload.summary.totalActiveQty} {tr('lembar drawing aktif', 'active drawing sheets', '枚の図面進行中')}
               </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Rata-rata On-Time Tim</p>
+              <p className="text-xs text-slate-500">{tr('Rata-rata On-Time Tim', 'Team On-Time Average', 'チーム平均納期遵守率')}</p>
               <p className="text-2xl font-bold text-emerald-700 font-mono tabular-nums mt-1">
                 {picWorkload.summary.avgOnTimeRate !== null
                   ? `${picWorkload.summary.avgOnTimeRate}%`
                   : '-'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Proyek selesai tepat target</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Proyek selesai tepat target', 'Projects completed on target', '目標通り完了した案件')}</p>
             </div>
           </div>
 
@@ -1052,15 +1096,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Distribusi Beban Kerja &amp; Ketepatan Waktu per PIC
+                  {tr('Distribusi Beban Kerja & Ketepatan Waktu per PIC', 'Workload Distribution & On-Time Performance per PIC', '担当者別 負荷配分・納期遵守状況')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Klik nama PIC untuk rincian SPK aktif. Ambang Overload dapat dikalibrasi oleh Manager.
+                  {tr('Klik nama PIC untuk rincian SPK aktif. Ambang Overload dapat dikalibrasi oleh Manager.', 'Click a PIC name for active SPK details. Overload thresholds can be calibrated by Manager.', '担当者名をクリックすると稼働SPKの詳細が表示されます。過負荷基準はマネージャーが調整可能です。')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <span className="text-slate-600">Batas SPK:</span>
+                  <span className="text-slate-600">{tr('Batas SPK:', 'Max SPK:', 'SPK上限:')}</span>
                   <input
                     type="number"
                     min={2}
@@ -1069,7 +1113,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     onChange={(e) => setCalMaxSpk(e.target.value)}
                     className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
                   />
-                  <span className="text-slate-600">Qty:</span>
+                  <span className="text-slate-600">{tr('Qty:', 'Qty:', '枚数:')}</span>
                   <input
                     type="number"
                     min={20}
@@ -1084,7 +1128,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
                   >
                     <Check className="w-3 h-3" />
-                    <span>Simpan</span>
+                    <span>{tr('Simpan', 'Save', '保存')}</span>
                   </button>
                 </div>
                 <div className="relative w-full sm:w-56">
@@ -1093,7 +1137,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari nama PIC..."
+                    placeholder={tr('Cari nama PIC...', 'Search PIC name...', '担当者名を検索...')}
                     className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
                   />
                 </div>
@@ -1102,20 +1146,20 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
             {filteredPicRows.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                Tidak ada data PIC pada filter periode yang dipilih.
+                {tr('Tidak ada data PIC pada filter periode yang dipilih.', 'No PIC data found for the selected period filter.', '選択期間に該当する担当者データがありません。')}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                      <th className="py-2.5 px-4">PIC Engineer / Drafter</th>
-                      <th className="py-2.5 px-3 text-right">SPK Aktif</th>
-                      <th className="py-2.5 px-3 text-right">Qty Aktif</th>
-                      <th className="py-2.5 px-3 text-right">Overdue</th>
-                      <th className="py-2.5 px-3 text-right">Selesai On-Time</th>
+                      <th className="py-2.5 px-4">{tr('PIC Engineer / Drafter', 'Engineer / Drafter PIC', '技術・作図担当者')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('SPK Aktif', 'Active SPK', '稼働SPK')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Qty Aktif', 'Active Qty', '稼働図面数')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Overdue', 'Overdue', '期限超過')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Selesai On-Time', 'On-Time Done', '定時完了')}</th>
                       <th className="py-2.5 px-3 text-right">On-Time %</th>
-                      <th className="py-2.5 px-4">Indikator Beban</th>
+                      <th className="py-2.5 px-4">{tr('Indikator Beban', 'Workload Level', '負荷レベル')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -1137,7 +1181,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                 )}
                                 <span>{row.pic}</span>
                                 <span className="text-[11px] font-normal text-slate-500">
-                                  · {row.totalProjects} SPK total
+                                  · {row.totalProjects} {tr('SPK total', 'total SPK', '件計')}
                                 </span>
                               </div>
                             </td>
@@ -1192,7 +1236,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                       : 'text-slate-500'
                                   }`}
                                 >
-                                  {row.loadLevel}
+                                  {loadLevelLabel(row.loadLevel)}
                                 </span>
                               </div>
                             </td>
@@ -1202,12 +1246,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                               <td colSpan={7} className="px-6 py-3">
                                 {row.activeSpkList.length === 0 ? (
                                   <p className="text-xs text-slate-500">
-                                    Tidak ada SPK aktif saat ini — kapasitas tersedia untuk tugas baru.
+                                    {tr('Tidak ada SPK aktif saat ini — kapasitas tersedia untuk tugas baru.', 'No active SPKs currently — capacity available for new assignments.', '現在稼働中のSPKはありません。新規案件を割り当て可能です。')}
                                   </p>
                                 ) : (
                                   <div className="space-y-1.5">
                                     <p className="text-[11px] font-semibold text-slate-700">
-                                      SPK Aktif ({row.activeSpkList.length}):
+                                      {tr('SPK Aktif', 'Active SPKs', '稼働中SPK')} ({row.activeSpkList.length}):
                                     </p>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                       {row.activeSpkList.map((spkItem) => (
@@ -1225,7 +1269,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                             </span>
                                           </div>
                                           <div className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
-                                            {spkItem['Qty Drawing']} dwg · {spkItem.Status}
+                                            {spkItem['Qty Drawing']} dwg · {formatStatus(spkItem.Status)}
                                           </div>
                                         </div>
                                       ))}
@@ -1251,43 +1295,43 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Rata-rata Target Lead Time</p>
+              <p className="text-xs text-slate-500">{tr('Rata-rata Target Lead Time', 'Avg Target Lead Time', '平均目標リードタイム')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {leadTimeData.summary.avgPlannedDays !== null
-                  ? `${leadTimeData.summary.avgPlannedDays} hr`
+                  ? `${leadTimeData.summary.avgPlannedDays} ${dayUnit}`
                   : '-'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Permintaan → Target Design</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Permintaan → Target Design', 'Request → Design Target', '依頼日 → 設計目標日')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Rata-rata Aktual Lead Time</p>
+              <p className="text-xs text-slate-500">{tr('Rata-rata Aktual Lead Time', 'Avg Actual Lead Time', '平均実績リードタイム')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {leadTimeData.summary.avgActualDays !== null
-                  ? `${leadTimeData.summary.avgActualDays} hr`
+                  ? `${leadTimeData.summary.avgActualDays} ${dayUnit}`
                   : '-'}
               </p>
               <p className="text-xs text-slate-500 mt-1">
-                Selisih rata-rata:{' '}
+                {tr('Selisih rata-rata:', 'Avg variance:', '平均差異:')}{' '}
                 <span className="font-mono font-semibold">
                   {leadTimeData.summary.avgVarianceDays !== null
-                    ? `${leadTimeData.summary.avgVarianceDays > 0 ? '+' : ''}${leadTimeData.summary.avgVarianceDays} hr`
+                    ? `${leadTimeData.summary.avgVarianceDays > 0 ? '+' : ''}${leadTimeData.summary.avgVarianceDays} ${dayUnit}`
                     : '-'}
                 </span>
               </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Tahap Durasi Terlama</p>
+              <p className="text-xs text-slate-500">{tr('Tahap Durasi Terlama', 'Longest Duration Stage', '最長所要工程')}</p>
               <p className="text-base font-bold text-amber-700 mt-1 truncate">
-                {leadTimeData.summary.topBottleneckStage || 'Belum cukup sampel'}
+                {leadTimeData.summary.topBottleneckStage || tr('Belum cukup sampel', 'Not enough samples', 'サンプル不足')}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Rata-rata jeda antar tanggal tertinggi</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Rata-rata jeda antar tanggal tertinggi', 'Highest avg gap between milestones', '工程間の平均待機日数が最大')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Tahap Tertahan Terbanyak</p>
+              <p className="text-xs text-slate-500">{tr('Tahap Tertahan Terbanyak', 'Most Stalled Stage', '最多停滞工程')}</p>
               <p className="text-base font-bold text-rose-700 mt-1 truncate">
-                {leadTimeData.summary.topStalledStage || 'Tidak ada yang tertahan'}
+                {leadTimeData.summary.topStalledStage || tr('Tidak ada yang tertahan', 'None stalled', '停滞なし')}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Antrean SPK aktif berhenti di sini</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Antrean SPK aktif berhenti di sini', 'Active SPK queue stops here', '進行中SPKが停止している工程')}</p>
             </div>
           </div>
 
@@ -1295,22 +1339,22 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <div className="p-4 border-b border-slate-200">
               <h3 className="text-sm font-bold text-slate-900">
-                Peta Durasi &amp; Kemacetan per Tahap Checklist
+                {tr('Peta Durasi & Kemacetan per Tahap Checklist', 'Duration & Bottleneck Map per Checklist Stage', '工程別所要日数・停滞マップ')}
               </h3>
               <p className="text-xs text-slate-500">
-                Mengukur rata-rata hari tunggu menuju masing-masing tahap dan jumlah SPK aktif yang tertahan.
+                {tr('Mengukur rata-rata hari tunggu menuju masing-masing tahap dan jumlah SPK aktif yang tertahan.', 'Measures average wait days into each stage and number of stalled active SPKs.', '各工程への平均待機日数と停滞中のSPK件数を計測します。')}
               </p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <th className="py-2.5 px-4">Tahap Checklist</th>
-                    <th className="py-2.5 px-4">Visual Rata-rata Durasi</th>
-                    <th className="py-2.5 px-3 text-right">Rata-rata (Hari)</th>
-                    <th className="py-2.5 px-3 text-right">Maks (Hari)</th>
-                    <th className="py-2.5 px-3 text-right">SPK Tertahan</th>
-                    <th className="py-2.5 px-4 text-right">Tahap Selesai</th>
+                    <th className="py-2.5 px-4">{tr('Tahap Checklist', 'Checklist Stage', 'チェック工程')}</th>
+                    <th className="py-2.5 px-4">{tr('Visual Rata-rata Durasi', 'Avg Duration Bar', '平均所要日数バー')}</th>
+                    <th className="py-2.5 px-3 text-right">{tr('Rata-rata (Hari)', 'Avg (Days)', '平均（日）')}</th>
+                    <th className="py-2.5 px-3 text-right">{tr('Maks (Hari)', 'Max (Days)', '最大（日）')}</th>
+                    <th className="py-2.5 px-3 text-right">{tr('SPK Tertahan', 'Stalled SPK', '停滞SPK')}</th>
+                    <th className="py-2.5 px-4 text-right">{tr('Tahap Selesai', 'Stage Done', '完了数')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -1343,10 +1387,10 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                           </div>
                         </td>
                         <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-800">
-                          {st.avgTransitionDays !== null ? `${st.avgTransitionDays} hr` : '-'}
+                          {st.avgTransitionDays !== null ? `${st.avgTransitionDays} ${dayUnit}` : '-'}
                         </td>
                         <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-500">
-                          {st.sampleCount > 0 ? `${st.maxTransitionDays} hr` : '-'}
+                          {st.sampleCount > 0 ? `${st.maxTransitionDays} ${dayUnit}` : '-'}
                         </td>
                         <td
                           className={`py-2 px-3 text-right font-mono tabular-nums font-semibold ${
@@ -1371,15 +1415,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Perbandingan Lead Time Target vs Aktual per SPK
+                  {tr('Perbandingan Lead Time Target vs Aktual per SPK', 'Target vs Actual Lead Time Comparison per SPK', 'SPK別 目標 vs 実績リードタイム比較')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  SPK melebihi Target SLA ({cal.targetLeadTimeDays} hari) ditandai merah.
+                  {tr('SPK melebihi Target SLA', 'SPKs exceeding SLA Target', '目標SLA超過のSPK')} ({cal.targetLeadTimeDays} {tr('hari', 'days', '日')}) {tr('ditandai merah.', 'are highlighted in red.', 'は赤色で表示されます。')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <span className="text-slate-600">Target SLA (hari):</span>
+                  <span className="text-slate-600">{tr('Target SLA (hari):', 'SLA Target (d):', 'SLA目標（日）:')}</span>
                   <input
                     type="number"
                     min={1}
@@ -1394,7 +1438,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
                   >
                     <Check className="w-3 h-3" />
-                    <span>Simpan</span>
+                    <span>{tr('Simpan', 'Save', '保存')}</span>
                   </button>
                 </div>
                 <div className="relative w-full sm:w-56">
@@ -1403,7 +1447,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari SPK, Customer, PIC..."
+                    placeholder={tr('Cari SPK, Customer, PIC...', 'Search SPK, Customer, PIC...', 'SPK・顧客・担当者を検索...')}
                     className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
                   />
                 </div>
@@ -1413,12 +1457,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <th className="py-2.5 px-4">SPK &amp; Project</th>
+                    <th className="py-2.5 px-4">{tr('SPK & Project', 'SPK & Project', 'SPK・案件')}</th>
                     <th className="py-2.5 px-3">PIC</th>
-                    <th className="py-2.5 px-3 text-right">Target (Hari)</th>
-                    <th className="py-2.5 px-3 text-right">Aktual (Hari)</th>
-                    <th className="py-2.5 px-3 text-right">Selisih</th>
-                    <th className="py-2.5 px-4">Tahap Tertahan / Terlama</th>
+                    <th className="py-2.5 px-3 text-right">{tr('Target (Hari)', 'Target (Days)', '目標（日）')}</th>
+                    <th className="py-2.5 px-3 text-right">{tr('Aktual (Hari)', 'Actual (Days)', '実績（日）')}</th>
+                    <th className="py-2.5 px-3 text-right">{tr('Selisih', 'Variance', '差異')}</th>
+                    <th className="py-2.5 px-4">{tr('Tahap Tertahan / Terlama', 'Stalled / Longest Stage', '停滞・最長工程')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -1432,7 +1476,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-slate-700">{row.pic || '-'}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
-                        {row.plannedDays !== null ? `${row.plannedDays} hr` : '-'}
+                        {row.plannedDays !== null ? `${row.plannedDays} ${dayUnit}` : '-'}
                       </td>
                       <td
                         className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
@@ -1441,7 +1485,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                             : 'text-slate-900'
                         }`}
                       >
-                        {row.actualDays !== null ? `${row.actualDays} hr` : '-'}
+                        {row.actualDays !== null ? `${row.actualDays} ${dayUnit}` : '-'}
                       </td>
                       <td
                         className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
@@ -1453,15 +1497,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                         }`}
                       >
                         {row.varianceDays !== null
-                          ? `${row.varianceDays > 0 ? '+' : ''}${row.varianceDays} hr`
+                          ? `${row.varianceDays > 0 ? '+' : ''}${row.varianceDays} ${dayUnit}`
                           : '-'}
                       </td>
                       <td className="py-2.5 px-4 text-slate-600">
                         {row.stalledStage
-                          ? `Tertahan: ${row.stalledStage}`
+                          ? `${tr('Tertahan:', 'Stalled:', '停滞:')} ${row.stalledStage}`
                           : row.longestGapLabel
-                          ? `Terlama: ${row.longestGapLabel} (${row.longestGapDays} hr)`
-                          : `${row.completedRequired}/${row.totalRequired} selesai`}
+                          ? `${tr('Terlama:', 'Longest:', '最長:')} ${row.longestGapLabel} (${row.longestGapDays} ${dayUnit})`
+                          : `${row.completedRequired}/${row.totalRequired} ${tr('selesai', 'done', '完了')}`}
                       </td>
                     </tr>
                   ))}
@@ -1477,15 +1521,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total Item Risiko FMEA</p>
+              <p className="text-xs text-slate-500">{tr('Total Item Risiko FMEA', 'Total FMEA Risk Items', 'FMEAリスク項目総数')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {fmeaSummary.total}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Desain, Proses, Produksi &amp; K3</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Desain, Proses, Produksi & K3', 'Design, Process, Production & HSE', '設計・工程・製造・安全')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
               <p className="text-xs text-slate-500">
-                RPN Melebihi Ambang (≥ {fmeaSummary.threshold})
+                {tr('RPN Melebihi Ambang', 'RPN Above Threshold', 'しきい値超過RPN')} (≥ {fmeaSummary.threshold})
               </p>
               <p
                 className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
@@ -1494,21 +1538,21 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               >
                 {fmeaSummary.aboveThreshold}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Wajib prioritas mitigasi</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Wajib prioritas mitigasi', 'Priority mitigation required', '優先対策が必須')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Skor RPN Tertinggi</p>
+              <p className="text-xs text-slate-500">{tr('Skor RPN Tertinggi', 'Highest RPN Score', '最高RPNスコア')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {fmeaSummary.maxRpn || '-'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Skala S×O×D (maks 1000)</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Skala S×O×D (maks 1000)', 'S×O×D scale (max 1000)', 'S×O×D評価（最大1000）')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Mitigasi Selesai</p>
+              <p className="text-xs text-slate-500">{tr('Mitigasi Selesai', 'Mitigation Completed', '対策完了')}</p>
               <p className="text-2xl font-bold text-emerald-700 font-mono tabular-nums mt-1">
                 {fmeaSummary.closedCount}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Status Closed terverifikasi</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Status Closed terverifikasi', 'Verified Closed status', '完了・検証済み')}</p>
             </div>
           </div>
 
@@ -1516,15 +1560,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <div className="p-4 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Register FMEA (Severity × Occurrence × Detection = RPN)
+                  {tr('Register FMEA (Severity × Occurrence × Detection = RPN)', 'FMEA Register (Severity × Occurrence × Detection = RPN)', 'FMEA リスク登録台帳 (S × O × D = RPN)')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Identifikasi potensi kegagalan desain, proses kerja, produksi, &amp; K3 sebelum berdampak ke lapangan.
+                  {tr('Identifikasi potensi kegagalan desain, proses kerja, produksi, & K3 sebelum berdampak ke lapangan.', 'Identify potential design, process, production & HSE failures before field impact.', '設計・作業工程・製造・安全衛生の潜在故障モードを事前特定し対策します。')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <span className="text-slate-600">Ambang RPN:</span>
+                  <span className="text-slate-600">{tr('Ambang RPN:', 'RPN Limit:', 'RPN上限:')}</span>
                   <input
                     type="number"
                     min={20}
@@ -1539,7 +1583,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
                   >
                     <Check className="w-3 h-3" />
-                    <span>Set</span>
+                    <span>{tr('Set', 'Set', '設定')}</span>
                   </button>
                 </div>
                 <button
@@ -1548,7 +1592,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <BarChart3 className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Scan Otomatis Data</span>
+                  <span>{tr('Scan Otomatis Data', 'Auto-Scan Data', 'データ自動抽出')}</span>
                 </button>
                 <button
                   type="button"
@@ -1556,7 +1600,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Tambah Item FMEA</span>
+                  <span>{tr('Tambah Item FMEA', 'Add FMEA Item', 'FMEA項目を追加')}</span>
                 </button>
               </div>
             </div>
@@ -1568,7 +1612,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari proses, failure mode, penyebab, PIC..."
+                  placeholder={tr('Cari proses, failure mode, penyebab, PIC...', 'Search process, failure mode, cause, PIC...', '工程・故障モード・原因・担当者で検索...')}
                   className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 focus:outline-none"
                 />
               </div>
@@ -1578,10 +1622,10 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                 onChange={(e) => setFmeaDomainFilter(e.target.value as FmeaDomain | 'ALL')}
                 className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium"
               >
-                <option value="ALL">Semua Domain</option>
+                <option value="ALL">{tr('Semua Domain', 'All Domains', '全領域')}</option>
                 {FMEA_DOMAINS.map((d) => (
                   <option key={d} value={d}>
-                    {d}
+                    {domainLabel(d)}
                   </option>
                 ))}
               </select>
@@ -1593,17 +1637,17 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                 }
                 className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 font-medium"
               >
-                <option value="ALL">Semua Status</option>
-                <option value="open">Open</option>
-                <option value="in_progress">Proses</option>
-                <option value="closed">Selesai</option>
+                <option value="ALL">{tr('Semua Status', 'All Statuses', '全ステータス')}</option>
+                <option value="open">{formatStatus('open')}</option>
+                <option value="in_progress">{formatStatus('in_progress')}</option>
+                <option value="closed">{formatStatus('closed')}</option>
               </select>
             </div>
 
             {filteredFmeaItems.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <p className="text-xs text-slate-500">
-                  Belum ada data item FMEA. Gunakan tombol Scan Otomatis Data untuk menarik risiko dari Review Error, Revisi, Keterlambatan, dan K3, atau tambah item FMEA manual.
+                  {tr('Belum ada data item FMEA. Gunakan tombol Scan Otomatis Data untuk menarik risiko dari Review Error, Revisi, Keterlambatan, dan K3, atau tambah item FMEA manual.', 'No FMEA items yet. Use Auto-Scan Data to import risks from Errors, Revisions, Delays & HSE, or add manually.', 'FMEA項目がありません。「データ自動抽出」でエラー・修正・遅延・安全リスクを取り込むか、手動追加してください。')}
                 </p>
                 <div className="flex items-center justify-center gap-2">
                   <button
@@ -1611,14 +1655,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     onClick={handleRunFmeaScan}
                     className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                   >
-                    Scan Otomatis Sekarang
+                    {tr('Scan Otomatis Sekarang', 'Auto-Scan Now', '今すぐ自動スキャン')}
                   </button>
                   <button
                     type="button"
                     onClick={openCreateFmeaModal}
                     className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-800 text-xs font-semibold"
                   >
-                    Tambah Manual
+                    {tr('Tambah Manual', 'Add Manually', '手動追加')}
                   </button>
                 </div>
               </div>
@@ -1627,13 +1671,13 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                      <th className="py-2.5 px-4">Kode &amp; Proses/Part</th>
-                      <th className="py-2.5 px-3">Mode Kegagalan &amp; Efek</th>
+                      <th className="py-2.5 px-4">{tr('Kode & Proses/Part', 'Code & Process/Part', 'コード・工程/部品')}</th>
+                      <th className="py-2.5 px-3">{tr('Mode Kegagalan & Efek', 'Failure Mode & Effect', '故障モード・影響')}</th>
                       <th className="py-2.5 px-3 text-center">S · O · D</th>
                       <th className="py-2.5 px-3 text-right">RPN</th>
-                      <th className="py-2.5 px-3">Rekomendasi Pencegahan</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-4 text-right">Aksi</th>
+                      <th className="py-2.5 px-3">{tr('Rekomendasi Pencegahan', 'Recommended Mitigation', '推奨予防措置')}</th>
+                      <th className="py-2.5 px-3">{tr('Status', 'Status', '状態')}</th>
+                      <th className="py-2.5 px-4 text-right">{tr('Aksi', 'Action', '操作')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs align-top">
@@ -1643,7 +1687,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                         <tr key={it.id} className="hover:bg-slate-50">
                           <td className="py-3 px-4 min-w-[180px]">
                             <div className="font-mono font-bold text-slate-900">{it.code}</div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">{it.domain}</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">{domainLabel(it.domain)}</div>
                             <div className="font-medium text-slate-800 mt-1">
                               {it.processOrPart}
                             </div>
@@ -1652,12 +1696,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                             <div className="font-semibold text-slate-900">{it.failureMode}</div>
                             {it.potentialEffect && (
                               <div className="text-[11px] text-slate-600 mt-1">
-                                Dampak: {it.potentialEffect}
+                                {tr('Dampak:', 'Effect:', '影響:')} {it.potentialEffect}
                               </div>
                             )}
                             {it.potentialCause && (
                               <div className="text-[11px] text-slate-500 mt-0.5">
-                                Penyebab: {it.potentialCause}
+                                {tr('Penyebab:', 'Cause:', '原因:')} {it.potentialCause}
                               </div>
                             )}
                           </td>
@@ -1669,7 +1713,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                               {it.rpn}
                             </div>
                             <div className={`text-[11px] font-semibold ${risk.textClass}`}>
-                              {risk.label}
+                              {riskLabel(risk.label)}
                             </div>
                             {it.revisedRpn !== undefined && (
                               <div className="text-[11px] font-mono text-emerald-700 mt-0.5">
@@ -1681,7 +1725,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                             <div>{it.recommendedAction || '-'}</div>
                             <div className="text-[11px] text-slate-500 mt-1">
                               PIC: {it.pic || '-'}
-                              {it.dueDate ? ` · Target ${it.dueDate}` : ''}
+                              {it.dueDate ? ` · ${tr('Target', 'Due', '期限')} ${it.dueDate}` : ''}
                             </div>
                           </td>
                           <td className="py-3 px-3">
@@ -1696,9 +1740,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                               }
                               className="text-xs bg-white border border-slate-200 rounded-md px-2 py-1 font-medium text-slate-800"
                             >
-                              <option value="open">Open</option>
-                              <option value="in_progress">Proses</option>
-                              <option value="closed">Selesai</option>
+                              <option value="open">{formatStatus('open')}</option>
+                              <option value="in_progress">{formatStatus('in_progress')}</option>
+                              <option value="closed">{formatStatus('closed')}</option>
                             </select>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -1706,7 +1750,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openEditFmeaModal(it)}
-                                title="Edit FMEA"
+                                title={tr('Edit FMEA', 'Edit FMEA', 'FMEA編集')}
                                 className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                               >
                                 <PenSquare className="w-3.5 h-3.5" />
@@ -1714,7 +1758,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleDeleteFmea(it.id, it.code)}
-                                title="Hapus FMEA"
+                                title={tr('Hapus FMEA', 'Delete FMEA', 'FMEA削除')}
                                 className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1737,23 +1781,23 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total Anggaran Review</p>
+              <p className="text-xs text-slate-500">{tr('Total Anggaran Review', 'Total Review Budget', 'レビュー総予算')}</p>
               <p className="text-lg sm:text-xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {formatRupiah(copqData.summary.totalAnggaran)}
               </p>
               <p className="text-xs text-slate-500 mt-1">
-                {copqData.summary.costRecordsCount} proyek tercatat
+                {copqData.summary.costRecordsCount} {tr('proyek tercatat', 'recorded projects', '件登録済み')}
               </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total Pengeluaran Aktual</p>
+              <p className="text-xs text-slate-500">{tr('Total Pengeluaran Aktual', 'Total Actual Spend', '実績支出合計')}</p>
               <p className="text-lg sm:text-xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {formatRupiah(copqData.summary.totalRealisasi)}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Realisasi biaya engineering</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Realisasi biaya engineering', 'Engineering cost realization', '技術部門コスト実績')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total Overbudget (Pembengkakan)</p>
+              <p className="text-xs text-slate-500">{tr('Total Overbudget (Pembengkakan)', 'Total Overbudget', '予算超過合計')}</p>
               <p
                 className={`text-lg sm:text-xl font-bold font-mono tabular-nums mt-1 ${
                   copqData.summary.totalOverbudget > 0 ? 'text-rose-600' : 'text-emerald-700'
@@ -1761,15 +1805,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               >
                 {formatRupiah(copqData.summary.totalOverbudget)}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Melebihi anggaran awal</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Melebihi anggaran awal', 'Exceeds initial budget', '当初予算を超過')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Belanja Terdampak Error / Revisi</p>
+              <p className="text-xs text-slate-500">{tr('Belanja Terdampak Error / Revisi', 'Error / Revision Impacted Spend', 'エラー・修正影響額')}</p>
               <p className="text-lg sm:text-xl font-bold text-amber-700 font-mono tabular-nums mt-1">
                 {formatRupiah(copqData.summary.errorImpactedSpend)}
               </p>
               <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
-                {copqData.summary.totalErrors} error desain · {copqData.summary.revisiSpkCount} SPK revisi
+                {copqData.summary.totalErrors} {tr('error desain', 'design errors', '件の設計エラー')} · {copqData.summary.revisiSpkCount} {tr('SPK revisi', 'revised SPKs', '件の修正SPK')}
               </p>
             </div>
           </div>
@@ -1778,10 +1822,10 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Korelasi Biaya Anggaran vs Error Desain &amp; Revisi per Proyek
+                  {tr('Korelasi Biaya Anggaran vs Error Desain & Revisi per Proyek', 'Budget Cost vs Design Error & Revision Correlation', '案件別 予算コスト vs 設計エラー・修正相関')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Menggabungkan data Review Cost, Review Error, Feedback Design, dan status Revisi SPK.
+                  {tr('Menggabungkan data Review Cost, Review Error, Feedback Design, dan status Revisi SPK.', 'Combines Review Cost, Review Error, Design Feedback, and SPK Revision status.', 'コスト審査・エラー審査・設計フィードバック・SPK修正状況を統合分析します。')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1793,7 +1837,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                       copqFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                     }`}
                   >
-                    Semua
+                    {tr('Semua', 'All', 'すべて')}
                   </button>
                   <button
                     type="button"
@@ -1804,7 +1848,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                         : 'text-slate-600'
                     }`}
                   >
-                    Overbudget / Error
+                    {tr('Overbudget / Error', 'Overbudget / Error', '予算超過・エラー')}
                   </button>
                   <button
                     type="button"
@@ -1815,7 +1859,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                         : 'text-slate-600'
                     }`}
                   >
-                    Efisien
+                    {tr('Efisien', 'Efficient', '効率的')}
                   </button>
                 </div>
                 <div className="relative w-full sm:w-56">
@@ -1824,7 +1868,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari project / customer..."
+                    placeholder={tr('Cari project / customer...', 'Search project / customer...', '案件・顧客を検索...')}
                     className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -1833,21 +1877,21 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
             {filteredCopqRows.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada catatan Review Cost / Review Error yang cocok pada periode ini.
+                {tr('Belum ada catatan Review Cost / Review Error yang cocok pada periode ini.', 'No matching Review Cost / Review Error records in this period.', 'この期間に一致するコスト・エラー記録がありません。')}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                      <th className="py-2.5 px-4">Project &amp; Customer</th>
-                      <th className="py-2.5 px-3 text-right">Anggaran</th>
-                      <th className="py-2.5 px-3 text-right">Realisasi</th>
-                      <th className="py-2.5 px-3 text-right">Selisih</th>
-                      <th className="py-2.5 px-3 text-right">Error</th>
-                      <th className="py-2.5 px-3">Revisi / Feedback</th>
-                      <th className="py-2.5 px-3">Status Kualitas</th>
-                      <th className="py-2.5 px-4">Catatan Tindak Lanjut Manager</th>
+                      <th className="py-2.5 px-4">{tr('Project & Customer', 'Project & Customer', '案件・顧客')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Anggaran', 'Budget', '予算')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Realisasi', 'Actual', '実績')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Selisih', 'Variance', '差異')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Error', 'Errors', 'エラー')}</th>
+                      <th className="py-2.5 px-3">{tr('Revisi / Feedback', 'Revision / Feedback', '修正・フィードバック')}</th>
+                      <th className="py-2.5 px-3">{tr('Status Kualitas', 'Quality Status', '品質判定')}</th>
+                      <th className="py-2.5 px-4">{tr('Catatan Tindak Lanjut Manager', 'Manager Follow-Up Note', 'マネージャー対応メモ')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -1859,7 +1903,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                           <td className="py-2.5 px-4">
                             <div className="font-semibold text-slate-900">{row.projectName}</div>
                             <div className="text-[11px] text-slate-500">
-                              {row.customer} · {row.month}
+                              {row.customer} · {formatMonth(row.month)}
                               {row.spk ? ` · ${row.spk}` : ''}
                             </div>
                           </td>
@@ -1885,9 +1929,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                           </td>
                           <td className="py-2.5 px-3 text-slate-600">
                             {[
-                              row.hasProdRevision ? 'Revisi Produksi' : '',
-                              row.hasCustRevision ? 'Revisi Kastamer' : '',
-                              row.projectStatus === 'Revisi' ? 'SPK Revisi' : ''
+                              row.hasProdRevision ? tr('Revisi Produksi', 'Prod Revision', '製造修正') : '',
+                              row.hasCustRevision ? tr('Revisi Kastamer', 'Cust Revision', '顧客修正') : '',
+                              row.projectStatus === 'Revisi' ? tr('SPK Revisi', 'SPK Revision', 'SPK修正') : ''
                             ]
                               .filter(Boolean)
                               .join(' · ') || '-'}
@@ -1902,7 +1946,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                   : 'text-emerald-700'
                               }`}
                             >
-                              {row.copqFlag}
+                              {copqFlagLabel(row.copqFlag)}
                             </span>
                           </td>
                           <td className="py-2.5 px-4 min-w-[200px]">
@@ -1912,7 +1956,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                   type="text"
                                   value={copqNoteDraft}
                                   onChange={(e) => setCopqNoteDraft(e.target.value)}
-                                  placeholder="Tulis keputusan Manager..."
+                                  placeholder={tr('Tulis keputusan Manager...', 'Write Manager decision...', 'マネージャー指示を入力...')}
                                   className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
                                 />
                                 <button
@@ -1920,14 +1964,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                   onClick={() => handleSaveCopqNote(row.key)}
                                   className="px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-semibold"
                                 >
-                                  Simpan
+                                  {tr('Simpan', 'Save', '保存')}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setEditingCopqNoteKey(null)}
                                   className="px-1.5 py-1 rounded border border-slate-200 text-slate-600 text-[11px]"
                                 >
-                                  Batal
+                                  {tr('Batal', 'Cancel', '取消')}
                                 </button>
                               </div>
                             ) : (
@@ -1941,7 +1985,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                               >
                                 <PenSquare className="w-3 h-3 text-slate-400 shrink-0" />
                                 <span className={savedNote ? 'text-slate-800' : 'text-slate-400'}>
-                                  {savedNote || 'Tambah catatan...'}
+                                  {savedNote || tr('Tambah catatan...', 'Add note...', 'メモを追加...')}
                                 </span>
                               </button>
                             )}
@@ -1962,14 +2006,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Total Customer Aktif</p>
+              <p className="text-xs text-slate-500">{tr('Total Customer Aktif', 'Total Active Customers', '対象顧客総数')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {customerSlaData.summary.totalCustomers}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Dalam cakupan periode</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Dalam cakupan periode', 'Within selected period', '対象期間内')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Customer Risiko SLA Tinggi</p>
+              <p className="text-xs text-slate-500">{tr('Customer Risiko SLA Tinggi', 'High SLA Risk Customers', 'SLA高リスク顧客')}</p>
               <p
                 className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
                   customerSlaData.summary.highRiskCustomers > 0
@@ -1980,26 +2024,26 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                 {customerSlaData.summary.highRiskCustomers}
               </p>
               <p className="text-xs text-slate-500 mt-1">
-                On-Time &lt;{cal.minCustomerOnTimePct}% / Approval ≥{cal.targetApprovalWaitDays} hari
+                On-Time &lt;{cal.minCustomerOnTimePct}% / Approval ≥{cal.targetApprovalWaitDays} {tr('hari', 'days', '日')}
               </p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Rata-rata Tunggu Approval</p>
+              <p className="text-xs text-slate-500">{tr('Rata-rata Tunggu Approval', 'Avg Approval Wait', '平均承認待機日数')}</p>
               <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
                 {customerSlaData.summary.avgApprovalWaitDays !== null
-                  ? `${customerSlaData.summary.avgApprovalWaitDays} hr`
+                  ? `${customerSlaData.summary.avgApprovalWaitDays} ${dayUnit}`
                   : '-'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Konsep 3D/2D → APPROVAL</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Konsep 3D/2D → APPROVAL', 'Concept 3D/2D → APPROVAL', '構想3D/2D → 顧客承認')}</p>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">Rata-rata On-Time Customer</p>
+              <p className="text-xs text-slate-500">{tr('Rata-rata On-Time Customer', 'Avg Customer On-Time', '顧客平均納期遵守率')}</p>
               <p className="text-2xl font-bold text-emerald-700 font-mono tabular-nums mt-1">
                 {customerSlaData.summary.overallOnTimeRate !== null
                   ? `${customerSlaData.summary.overallOnTimeRate}%`
                   : '-'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Kepatuhan jadwal delivery</p>
+              <p className="text-xs text-slate-500 mt-1">{tr('Kepatuhan jadwal delivery', 'Delivery schedule compliance', '納期遵守パフォーマンス')}</p>
             </div>
           </div>
 
@@ -2007,15 +2051,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Evaluasi SLA, Waktu Tunggu Approval &amp; Revisi per Customer
+                  {tr('Evaluasi SLA, Waktu Tunggu Approval & Revisi per Customer', 'SLA, Approval Wait Time & Revision Evaluation per Customer', '顧客別 SLA・承認待ち日数・修正評価')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Klik baris customer untuk rincian SPK. Ambang SLA dapat disesuaikan Manager.
+                  {tr('Klik baris customer untuk rincian SPK. Ambang SLA dapat disesuaikan Manager.', 'Click a customer row for SPK details. SLA thresholds can be adjusted by Manager.', '顧客行をクリックするとSPK明細が表示されます。SLAしきい値はマネージャーが調整可能です。')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <span className="text-slate-600">Approval ≥</span>
+                  <span className="text-slate-600">{tr('Approval ≥', 'Approval ≥', '承認待機 ≥')}</span>
                   <input
                     type="number"
                     min={1}
@@ -2024,7 +2068,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     onChange={(e) => setCalAppDays(e.target.value)}
                     className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
                   />
-                  <span className="text-slate-600">hr · OnTime &lt;</span>
+                  <span className="text-slate-600">{dayUnit} · OnTime &lt;</span>
                   <input
                     type="number"
                     min={20}
@@ -2040,7 +2084,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     className="px-2 py-0.5 rounded bg-slate-900 text-white font-semibold flex items-center gap-1"
                   >
                     <Check className="w-3 h-3" />
-                    <span>Simpan</span>
+                    <span>{tr('Simpan', 'Save', '保存')}</span>
                   </button>
                 </div>
                 <div className="relative w-full sm:w-52">
@@ -2049,7 +2093,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari nama customer..."
+                    placeholder={tr('Cari nama customer...', 'Search customer name...', '顧客名を検索...')}
                     className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -2058,21 +2102,21 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
             {filteredCustomerRows.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                Tidak ada data Customer pada periode yang dipilih.
+                {tr('Tidak ada data Customer pada periode yang dipilih.', 'No Customer data found for the selected period.', '選択期間に一致する顧客データがありません。')}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                      <th className="py-2.5 px-4">Customer</th>
+                      <th className="py-2.5 px-4">{tr('Customer', 'Customer', '顧客名')}</th>
                       <th className="py-2.5 px-3 text-right">SPK</th>
-                      <th className="py-2.5 px-3 text-right">Qty Dwg</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Qty Dwg', 'Dwg Qty', '図面数')}</th>
                       <th className="py-2.5 px-3 text-right">On-Time %</th>
-                      <th className="py-2.5 px-3 text-right">Tunggu Approval</th>
-                      <th className="py-2.5 px-3 text-right">Telat / Revisi</th>
-                      <th className="py-2.5 px-3 text-right">Error / Std Part</th>
-                      <th className="py-2.5 px-4">Status SLA</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Tunggu Approval', 'Approval Wait', '承認待機')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Telat / Revisi', 'Late / Rev', '遅延・修正')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Error / Std Part', 'Error / Std Part', 'エラー・標準品')}</th>
+                      <th className="py-2.5 px-4">{tr('Status SLA', 'SLA Status', 'SLA評価')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -2109,15 +2153,15 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
                               {row.avgApprovalWaitDays !== null
-                                ? `${row.avgApprovalWaitDays} hr (${row.approvalSampleCount})`
+                                ? `${row.avgApprovalWaitDays} ${dayUnit} (${row.approvalSampleCount})`
                                 : '-'}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                               <span className={row.delayedCount > 0 ? 'text-rose-600 font-semibold' : 'text-slate-500'}>
-                                {row.delayedCount} telat
+                                {row.delayedCount} {tr('telat', 'late', '遅延')}
                               </span>
                               <span className="text-slate-300"> / </span>
-                              <span className="text-slate-600">{row.revisiCount} rev</span>
+                              <span className="text-slate-600">{row.revisiCount} {tr('rev', 'rev', '修正')}</span>
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600">
                               {row.errorCount} err · {row.standartPartCount} BAST
@@ -2132,7 +2176,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                     : 'text-emerald-700'
                                 }`}
                               >
-                                {row.slaStatus}
+                                {slaLabel(row.slaStatus)}
                               </span>
                             </td>
                           </tr>
@@ -2155,7 +2199,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                         </span>
                                       </div>
                                       <div className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
-                                        {p.Status} · Target {p['Target Design'] || '-'}
+                                        {formatStatus(p.Status)} · {tr('Target', 'Target', '目標')} {p['Target Design'] || '-'}
                                       </div>
                                     </div>
                                   ))}
@@ -2218,10 +2262,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-sm font-bold">
-                  {editingFmeaId ? `Edit Item FMEA — ${fmeaDraft.code}` : 'Tambah Item FMEA Baru'}
+                  {editingFmeaId
+                    ? `${tr('Edit Item FMEA', 'Edit FMEA Item', 'FMEA項目を編集')} — ${fmeaDraft.code}`
+                    : tr('Tambah Item FMEA Baru', 'Add New FMEA Item', '新規FMEA項目を追加')}
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Skor RPN dihitung otomatis dari Severity × Occurrence × Detection (1–10).
+                  {tr('Skor RPN dihitung otomatis dari Severity × Occurrence × Detection (1–10).', 'RPN score is automatically calculated as Severity × Occurrence × Detection (1–10).', 'RPNスコアは 重大度(S) × 発生度(O) × 検出度(D)（1〜10）で自動計算されます。')}
                 </p>
               </div>
               <button
@@ -2236,7 +2282,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <form onSubmit={handleSaveFmeaDraft} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Kode FMEA</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('Kode FMEA', 'FMEA Code', 'FMEAコード')}</label>
                   <input
                     type="text"
                     value={fmeaDraft.code}
@@ -2245,7 +2291,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Domain</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('Domain', 'Domain', '領域')}</label>
                   <select
                     value={fmeaDraft.domain}
                     onChange={(e) =>
@@ -2255,18 +2301,18 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   >
                     {FMEA_DOMAINS.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {domainLabel(d)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">SPK Terkait (Opsional)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('SPK Terkait (Opsional)', 'Related SPK (Optional)', '関連SPK（任意）')}</label>
                   <input
                     type="text"
                     value={fmeaDraft.relatedSpk || ''}
                     onChange={(e) => setFmeaDraft({ ...fmeaDraft, relatedSpk: e.target.value })}
-                    placeholder="Contoh: SPK-2026-014"
+                    placeholder="SPK-2026-014"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
                   />
                 </div>
@@ -2274,35 +2320,35 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Proses / Tahap / Part yang Dianalisa *
+                  {tr('Proses / Tahap / Part yang Dianalisa *', 'Analyzed Process / Stage / Part *', '分析対象の工程・部品 *')}
                 </label>
                 <input
                   type="text"
                   required
                   value={fmeaDraft.processOrPart}
                   onChange={(e) => setFmeaDraft({ ...fmeaDraft, processOrPart: e.target.value })}
-                  placeholder="Misal: Detailing 2D Bracket Pneumatic / Pekerjaan Grinding Area B"
+                  placeholder={tr('Misal: Detailing 2D Bracket Pneumatic / Pekerjaan Grinding Area B', 'e.g., 2D Bracket Pneumatic Detailing / Area B Grinding', '例：空圧ブラケット2D詳細図 / Bエリア研削作業')}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Mode Kegagalan Potensial (Failure Mode) *
+                  {tr('Mode Kegagalan Potensial (Failure Mode) *', 'Potential Failure Mode *', '潜在的故障モード *')}
                 </label>
                 <input
                   type="text"
                   required
                   value={fmeaDraft.failureMode}
                   onChange={(e) => setFmeaDraft({ ...fmeaDraft, failureMode: e.target.value })}
-                  placeholder="Apa yang bisa gagal atau salah?"
+                  placeholder={tr('Apa yang bisa gagal atau salah?', 'What could go wrong or fail?', 'どのような故障・ミスが発生し得るか？')}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Dampak Potensial (Effect)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('Dampak Potensial (Effect)', 'Potential Effect', '潜在的影響')}</label>
                   <textarea
                     rows={2}
                     value={fmeaDraft.potentialEffect}
@@ -2311,7 +2357,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Penyebab Potensial (Cause)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('Penyebab Potensial (Cause)', 'Potential Cause', '潜在的原因')}</label>
                   <textarea
                     rows={2}
                     value={fmeaDraft.potentialCause}
@@ -2322,7 +2368,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Kontrol Saat Ini</label>
+                <label className="block font-semibold text-slate-700 mb-1">{tr('Kontrol Saat Ini', 'Current Controls', '現行管理方法')}</label>
                 <input
                   type="text"
                   value={fmeaDraft.currentControls}
@@ -2334,7 +2380,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               {/* S / O / D + RPN Live Box */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900">Penilaian Risiko Awal (Skala 1–10)</span>
+                  <span className="font-bold text-slate-900">{tr('Penilaian Risiko Awal (Skala 1–10)', 'Initial Risk Rating (Scale 1–10)', '初期リスク評価（1〜10段階）')}</span>
                   {(() => {
                     const liveRpn =
                       clampFmeaScore(fmeaDraft.severity, 5) *
@@ -2343,7 +2389,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     const risk = getFmeaRiskLevel(liveRpn);
                     return (
                       <span className={`font-mono font-bold text-sm ${risk.textClass}`}>
-                        RPN = {liveRpn} ({risk.label})
+                        RPN = {liveRpn} ({riskLabel(risk.label)})
                       </span>
                     );
                   })()}
@@ -2351,7 +2397,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Severity (Dampak 1–10)
+                      {tr('Severity (Dampak 1–10)', 'Severity (1–10)', '重大度 S (1–10)')}
                     </label>
                     <input
                       type="number"
@@ -2369,7 +2415,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Occurrence (Frekuensi 1–10)
+                      {tr('Occurrence (Frekuensi 1–10)', 'Occurrence (1–10)', '発生度 O (1–10)')}
                     </label>
                     <input
                       type="number"
@@ -2387,7 +2433,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Detection (Deteksi 1–10)
+                      {tr('Detection (Deteksi 1–10)', 'Detection (1–10)', '検出度 D (1–10)')}
                     </label>
                     <input
                       type="number"
@@ -2408,7 +2454,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Tindakan Pencegahan / Rekomendasi (Action Plan)
+                  {tr('Tindakan Pencegahan / Rekomendasi (Action Plan)', 'Recommended Preventive Action Plan', '推奨予防措置・アクションプラン')}
                 </label>
                 <textarea
                   rows={2}
@@ -2422,7 +2468,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">PIC Mitigasi</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('PIC Mitigasi', 'Mitigation PIC', '対策担当者')}</label>
                   <input
                     type="text"
                     value={fmeaDraft.pic}
@@ -2431,7 +2477,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target Selesai</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('Target Selesai', 'Target Date', '完了目標日')}</label>
                   <input
                     type="date"
                     value={fmeaDraft.dueDate}
@@ -2440,7 +2486,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Status</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{tr('Status', 'Status', '状態')}</label>
                   <select
                     value={fmeaDraft.status}
                     onChange={(e) =>
@@ -2451,9 +2497,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-semibold"
                   >
-                    <option value="open">Open</option>
-                    <option value="in_progress">Proses</option>
-                    <option value="closed">Selesai</option>
+                    <option value="open">{formatStatus('open')}</option>
+                    <option value="in_progress">{formatStatus('in_progress')}</option>
+                    <option value="closed">{formatStatus('closed')}</option>
                   </select>
                 </div>
               </div>
@@ -2462,13 +2508,13 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-700">
-                    Skor S/O/D Setelah Mitigasi (Opsional)
+                    {tr('Skor S/O/D Setelah Mitigasi (Opsional)', 'Post-Mitigation S/O/D Scores (Optional)', '対策後の再評価 S/O/D（任意）')}
                   </span>
                   {fmeaDraft.revisedSeverity !== undefined &&
                     fmeaDraft.revisedOccurrence !== undefined &&
                     fmeaDraft.revisedDetection !== undefined && (
                       <span className="font-mono font-bold text-emerald-700">
-                        RPN Baru ={' '}
+                        {tr('RPN Baru =', 'Revised RPN =', '対策後RPN =')}{' '}
                         {clampFmeaScore(fmeaDraft.revisedSeverity, 5) *
                           clampFmeaScore(fmeaDraft.revisedOccurrence, 3) *
                           clampFmeaScore(fmeaDraft.revisedDetection, 3)}
@@ -2480,7 +2526,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="number"
                     min={1}
                     max={10}
-                    placeholder="S Baru"
+                    placeholder={tr('S Baru', 'New S', '新S')}
                     value={fmeaDraft.revisedSeverity ?? ''}
                     onChange={(e) =>
                       setFmeaDraft({
@@ -2496,7 +2542,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="number"
                     min={1}
                     max={10}
-                    placeholder="O Baru"
+                    placeholder={tr('O Baru', 'New O', '新O')}
                     value={fmeaDraft.revisedOccurrence ?? ''}
                     onChange={(e) =>
                       setFmeaDraft({
@@ -2512,7 +2558,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                     type="number"
                     min={1}
                     max={10}
-                    placeholder="D Baru"
+                    placeholder={tr('D Baru', 'New D', '新D')}
                     value={fmeaDraft.revisedDetection ?? ''}
                     onChange={(e) =>
                       setFmeaDraft({
@@ -2533,14 +2579,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                   onClick={() => setIsFmeaModalOpen(false)}
                   className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold"
                 >
-                  Batal
+                  {tr('Batal', 'Cancel', 'キャンセル')}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[38px] px-5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Simpan FMEA</span>
+                  <span>{tr('Simpan FMEA', 'Save FMEA', 'FMEAを保存')}</span>
                 </button>
               </div>
             </form>

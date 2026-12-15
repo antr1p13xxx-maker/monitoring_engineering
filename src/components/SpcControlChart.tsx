@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PChartResult, SpcEvaluatedPoint, SpcStatisticsResult } from '../utils/spcAndEightD';
+import { useI18n } from '../utils/i18n';
 
 interface VariableSpcChartProps {
   mode: 'variable';
@@ -20,6 +21,7 @@ interface AttributePChartProps {
 export type SpcControlChartProps = VariableSpcChartProps | AttributePChartProps;
 
 export const SpcControlChart: React.FC<SpcControlChartProps> = (props) => {
+  const { tx, tr } = useI18n();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (props.mode === 'pchart') {
@@ -27,7 +29,7 @@ export const SpcControlChart: React.FC<SpcControlChartProps> = (props) => {
     if (pChart.points.length === 0) {
       return (
         <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
-          Belum ada data bulanan yang cukup untuk memetakan p-Chart proporsi error &amp; keterlambatan.
+          {tx('Belum ada data bulanan yang cukup untuk memetakan p-Chart proporsi error & keterlambatan.')}
         </div>
       );
     }
@@ -72,10 +74,10 @@ export const SpcControlChart: React.FC<SpcControlChartProps> = (props) => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-xs font-bold text-slate-900">
-              {title || 'p-Chart — Proporsi SPK Terdampak Delay / Error / Revisi per Bulan'}
+              {title || tr('p-Chart — Proporsi SPK Terdampak Delay / Error / Revisi per Bulan', 'p-Chart — Monthly Delay / Error / Revision Rate', 'p管理図 — 月次遅延・エラー・修正発生率')}
             </h4>
             <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-              p-bar (CL) = {(pChart.pBar * 100).toFixed(1)}% · Batas UCL/LCL dinamis mengikuti jumlah SPK bulanan
+              p-bar (CL) = {(pChart.pBar * 100).toFixed(1)}% · {tr('Batas UCL/LCL dinamis mengikuti jumlah SPK bulanan', 'Dynamic UCL/LCL limits based on monthly SPK volume', '月別SPK数に応じた動的UCL/LCL管理限界')}
             </p>
           </div>
           {activePt && (
@@ -194,7 +196,7 @@ export const SpcControlChart: React.FC<SpcControlChartProps> = (props) => {
   if (stats.points.length === 0) {
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
-        Belum ada titik sampel untuk ditampilkan pada Control Chart. Tambahkan pengukuran baru di panel di bawah.
+        {tx('Belum ada titik sampel untuk ditampilkan pada Control Chart. Tambahkan pengukuran baru di panel di bawah.')}
       </div>
     );
   }
@@ -262,7 +264,7 @@ export const SpcControlChart: React.FC<SpcControlChartProps> = (props) => {
 
         <div className="text-[11px] font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-700">
           <span className="font-bold text-slate-900">{hoveredPoint.label}</span>
-          <span> · Nilai: </span>
+          <span> · {tr('Nilai:', 'Value:', '値:')} </span>
           <span className={hoveredPoint.isAlert ? 'text-rose-700 font-bold' : 'text-slate-900 font-semibold'}>
             {hoveredPoint.primaryValue} {unit}
           </span>

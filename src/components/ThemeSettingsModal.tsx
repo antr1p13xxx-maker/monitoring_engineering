@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME_CONFIG,
   normalizeHex
 } from '../utils/themeSettings';
+import { useI18n } from '../utils/i18n';
 import { Palette, Check, RotateCcw, X } from 'lucide-react';
 
 interface ThemeSettingsModalProps {
@@ -35,6 +36,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   onChangeTheme,
   onResetTheme
 }) => {
+  const { tr } = useI18n();
   if (!isOpen) return null;
 
   const handleSelectPreset = (presetId: ThemeConfig['presetId']) => {
@@ -69,10 +71,14 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Pengaturan Tema & Warna Utama
+                {tr('Pengaturan Tema & Warna Utama', 'Theme & Primary Color Settings', 'テーマ・メインカラー設定')}
               </h3>
               <p className="text-xs text-slate-500">
-                Sesuaikan warna utama & gradasi aplikasi (tersimpan otomatis)
+                {tr(
+                  'Sesuaikan warna utama & gradasi aplikasi (tersimpan otomatis)',
+                  'Customize primary & gradient colors across the app (auto-saved)',
+                  'アプリのメインカラーとグラデーションを設定（自動保存）'
+                )}
               </p>
             </div>
           </div>
@@ -80,7 +86,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pengaturan tema"
+            aria-label={tr('Tutup pengaturan tema', 'Close theme settings', 'テーマ設定を閉じる')}
             className="min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
@@ -95,12 +101,14 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             <div className="theme-header-bg px-4 py-3 text-white flex items-center justify-between gap-3">
               <div>
                 <span className="text-[10px] font-mono uppercase tracking-wider text-white/75 block">
-                  Pratinjau Langsung
+                  {tr('Pratinjau Langsung', 'Live Preview', 'ライブプレビュー')}
                 </span>
-                <span className="text-xs font-bold">Monitoring Engineering & KPI</span>
+                <span className="text-xs font-bold">
+                  {tr('Monitoring Engineering & KPI', 'Engineering Monitoring & KPI', '設計モニタリング・KPI')}
+                </span>
               </div>
               <span className="px-3 py-1.5 rounded-lg text-xs font-bold theme-btn-primary shadow-sm">
-                Tombol Utama
+                {tr('Tombol Utama', 'Primary Button', 'メインボタン')}
               </span>
             </div>
           </div>
@@ -108,7 +116,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
           {/* Curated Presets */}
           <div className="space-y-2.5">
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Pilih Palet Tema Siap Pakai
+              {tr('Pilih Palet Tema Siap Pakai', 'Choose a Ready-Made Theme Palette', 'プリセットテーマを選択')}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {THEME_PRESETS.map((preset) => {
@@ -151,10 +159,12 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
           <div className="space-y-3 pt-3 border-t border-slate-100">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Kustomisasi Warna Spesifik
+                {tr('Kustomisasi Warna Spesifik', 'Custom Color Fine-Tuning', '個別カラー設定')}
               </label>
               {theme.presetId === 'custom' && (
-                <span className="text-[11px] font-semibold text-slate-600">Mode Kustom Aktif</span>
+                <span className="text-[11px] font-semibold text-slate-600">
+                  {tr('Mode Kustom Aktif', 'Custom Mode Active', 'カスタム設定中')}
+                </span>
               )}
             </div>
 
@@ -162,12 +172,12 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
               {/* Primary Color */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <label className="block text-[11px] font-semibold text-slate-700">
-                  Warna Utama
+                  {tr('Warna Utama', 'Primary Color', 'メインカラー')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    aria-label="Pilih warna utama"
+                    aria-label={tr('Pilih warna utama', 'Pick primary color', 'メインカラーを選択')}
                     value={normalizeHex(theme.primary, DEFAULT_THEME_CONFIG.primary)}
                     onChange={(e) => handleColorField('primary', e.target.value)}
                     className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5 shrink-0"
@@ -187,12 +197,12 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
               {/* Secondary Gradient Color */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <label className="block text-[11px] font-semibold text-slate-700">
-                  Warna Gradasi
+                  {tr('Warna Gradasi', 'Gradient Color', 'グラデーション色')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    aria-label="Pilih warna gradasi"
+                    aria-label={tr('Pilih warna gradasi', 'Pick gradient color', 'グラデーション色を選択')}
                     value={normalizeHex(theme.secondary, DEFAULT_THEME_CONFIG.secondary)}
                     onChange={(e) => handleColorField('secondary', e.target.value)}
                     className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5 shrink-0"
@@ -212,12 +222,12 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
               {/* Highlight Color */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <label className="block text-[11px] font-semibold text-slate-700">
-                  Warna Sorotan
+                  {tr('Warna Sorotan', 'Highlight Color', 'アクセント色')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    aria-label="Pilih warna sorotan"
+                    aria-label={tr('Pilih warna sorotan', 'Pick highlight color', 'アクセント色を選択')}
                     value={normalizeHex(theme.highlight, DEFAULT_THEME_CONFIG.highlight)}
                     onChange={(e) => handleColorField('highlight', e.target.value)}
                     className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5 shrink-0"
@@ -238,14 +248,14 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             {/* Quick Swatches for Primary */}
             <div className="space-y-1.5">
               <span className="text-[11px] font-medium text-slate-500 block">
-                Pilih Cepat Warna Utama:
+                {tr('Pilih Cepat Warna Utama:', 'Quick Primary Color Swatches:', 'クイックカラー選択:')}
               </span>
               <div className="flex flex-wrap gap-2">
                 {QUICK_SWATCHES.map((hex) => (
                   <button
                     key={hex}
                     type="button"
-                    aria-label={`Set warna utama ${hex}`}
+                    aria-label={tr(`Set warna utama ${hex}`, `Set primary color ${hex}`, `メインカラー ${hex} に設定`)}
                     onClick={() => handleColorField('primary', hex)}
                     className={`w-8 h-8 rounded-lg border transition active:scale-95 ${
                       normalizeHex(theme.primary) === hex
@@ -268,7 +278,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Default</span>
+            <span>{tr('Reset Default', 'Reset Default', '初期値に戻す')}</span>
           </button>
 
           <button
@@ -277,7 +287,7 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
             className="min-h-[44px] sm:min-h-[38px] px-5 py-2 rounded-xl theme-btn-primary text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition"
           >
             <Check className="w-4 h-4" />
-            <span>Simpan & Terapkan</span>
+            <span>{tr('Simpan & Terapkan', 'Save & Apply', '保存して適用')}</span>
           </button>
         </div>
       </div>

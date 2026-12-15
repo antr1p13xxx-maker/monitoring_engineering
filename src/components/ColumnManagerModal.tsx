@@ -28,6 +28,7 @@ import {
   createCustomMonitoringColumn,
   insertColumnAtDefaultPosition,
 } from '../utils/monitoringColumns';
+import { useI18n } from '../utils/i18n';
 
 interface ColumnManagerModalProps {
   isOpen: boolean;
@@ -41,57 +42,80 @@ interface ColumnManagerModalProps {
 
 const INPUT_TYPE_OPTIONS: Array<{
   value: Exclude<MonitoringColumnInputType, 'system'>;
-  label: string;
-  hint: string;
+  labelId: string;
+  labelEn: string;
+  labelJa: string;
+  hintId: string;
+  hintEn: string;
+  hintJa: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   {
     value: 'checklist_date',
-    label: 'Checklist + Tanggal',
-    hint: 'Checkbox & tanggal (masuk Progress)',
+    labelId: 'Checklist + Tanggal',
+    labelEn: 'Checklist + Date',
+    labelJa: 'チェック + 日付',
+    hintId: 'Checkbox & tanggal (masuk Progress)',
+    hintEn: 'Checkbox & date (counted in Progress)',
+    hintJa: 'チェックと日付（進捗率に反映）',
     icon: CheckSquare,
   },
   {
     value: 'text',
-    label: 'Teks Singkat',
-    hint: 'Catatan, PIC tambahan, dll.',
+    labelId: 'Teks Singkat',
+    labelEn: 'Short Text',
+    labelJa: 'テキスト',
+    hintId: 'Catatan, PIC tambahan, dll.',
+    hintEn: 'Notes, extra PIC, etc.',
+    hintJa: 'メモ、追加担当者など',
     icon: Type,
   },
   {
     value: 'date',
-    label: 'Tanggal Saja',
-    hint: 'Milestone tanggal tanpa checkbox',
+    labelId: 'Tanggal Saja',
+    labelEn: 'Date Only',
+    labelJa: '日付のみ',
+    hintId: 'Milestone tanggal tanpa checkbox',
+    hintEn: 'Date milestone without checkbox',
+    hintJa: 'チェックなしの日付マイルストーン',
     icon: Calendar,
   },
   {
     value: 'number',
-    label: 'Angka',
-    hint: 'Kuantitas, durasi jam, atau skor',
+    labelId: 'Angka',
+    labelEn: 'Number',
+    labelJa: '数値',
+    hintId: 'Kuantitas, durasi jam, atau skor',
+    hintEn: 'Quantity, hours duration, or score',
+    hintJa: '数量、工数、スコアなど',
     icon: Hash,
   },
 ];
 
-function getColumnTypeDescription(col: MonitoringColumnConfig): string {
+function getColumnTypeDescription(
+  col: MonitoringColumnConfig,
+  tr: (idText: string, enText: string, jaText: string) => string
+): string {
   const typeLabel =
     col.inputType === 'checklist_date'
-      ? 'Checklist + Tanggal'
+      ? tr('Checklist + Tanggal', 'Checklist + Date', 'チェック + 日付')
       : col.inputType === 'text'
-      ? 'Teks Singkat'
+      ? tr('Teks Singkat', 'Short Text', 'テキスト')
       : col.inputType === 'date'
-      ? 'Tanggal'
+      ? tr('Tanggal', 'Date', '日付')
       : col.inputType === 'number'
-      ? 'Angka'
-      : 'Data Proyek';
+      ? tr('Angka', 'Number', '数値')
+      : tr('Data Proyek', 'Project Data', '案件データ');
 
   const originLabel = col.locked
-    ? 'Terkunci Sistem'
+    ? tr('Terkunci Sistem', 'System Locked', 'システム固定')
     : col.isCustom
-    ? 'Kustom Manager'
+    ? tr('Kustom Manager', 'Manager Custom', 'カスタム列')
     : col.frozenWidthPx
-    ? 'Inti (Beku di Kiri)'
+    ? tr('Inti (Beku di Kiri)', 'Core (Frozen Left)', '基本列（左固定）')
     : col.group === 'checklist'
-    ? 'Tahapan Bawaan'
-    : 'Inti';
+    ? tr('Tahapan Bawaan', 'Default Stage', '標準工程')
+    : tr('Inti', 'Core', '基本');
 
   return `${typeLabel} · ${originLabel}`;
 }
@@ -102,6 +126,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
   columns,
   onSaveColumns,
 }) => {
+  const { tr } = useI18n();
   const [draftColumns, setDraftColumns] = useState<MonitoringColumnConfig[]>([]);
   const [newlyAddedChecklistKeys, setNewlyAddedChecklistKeys] = useState<string[]>([]);
 
@@ -172,7 +197,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
     });
 
     if (error || !column) {
-      setFormError(error || 'Gagal menambahkan kolom baru.');
+      setFormError(error || tr('Gagal menambahkan kolom baru.', 'Failed to add new column.', '新しい列の追加に失敗しました。'));
       return;
     }
 
@@ -250,17 +275,21 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold truncate">
-                Kelola Kolom Tabel Monitoring Drawing
+                {tr('Kelola Kolom Tabel Monitoring Drawing', 'Manage Drawing Monitoring Table Columns', '図面監視テーブル列の管理')}
               </h3>
               <p className="text-[11px] text-indigo-100 truncate">
-                Tambah kolom baru (mis. APPROVAL KASTAMER), atur urutan, sembunyikan, atau hapus kolom
+                {tr(
+                  'Tambah kolom baru (mis. APPROVAL KASTAMER), atur urutan, sembunyikan, atau hapus kolom',
+                  'Add custom columns (e.g. CUSTOMER APPROVAL), reorder, hide, or delete columns',
+                  '新規列の追加（例: 顧客承認）、並び替え、非表示、削除を行えます'
+                )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup modal kelola kolom"
+            aria-label={tr('Tutup modal kelola kolom', 'Close column manager modal', '列管理モーダルを閉じる')}
             className="min-w-[40px] min-h-[40px] rounded-xl text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition"
           >
             <X className="w-5 h-5" />
@@ -276,17 +305,21 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-extrabold text-slate-900">
-                Tambah Kolom Baru
+                {tr('Tambah Kolom Baru', 'Add New Column', '新しい列を追加')}
               </h4>
               <span className="text-[11px] text-slate-500 tabular-nums">
-                {counts.visible} tampil · {counts.hidden} tersembunyi · {counts.custom} kustom
+                {tr(
+                  `${counts.visible} tampil · ${counts.hidden} tersembunyi · ${counts.custom} kustom`,
+                  `${counts.visible} visible · ${counts.hidden} hidden · ${counts.custom} custom`,
+                  `${counts.visible} 表示 · ${counts.hidden} 非表示 · ${counts.custom} カスタム`
+                )}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
               <div className="sm:col-span-8">
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Kolom
+                  {tr('Nama Kolom', 'Column Name', '列名')}
                 </label>
                 <input
                   type="text"
@@ -295,7 +328,11 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                     setNewLabel(e.target.value);
                     if (formError) setFormError(null);
                   }}
-                  placeholder="Contoh: APPROVAL KASTAMER, No. Revisi, PIC Quality..."
+                  placeholder={tr(
+                    'Contoh: APPROVAL KASTAMER, No. Revisi, PIC Quality...',
+                    'e.g. CUSTOMER APPROVAL, Revision No., Quality PIC...',
+                    '例: 顧客承認、改訂番号、品質担当...'
+                  )}
                   maxLength={48}
                   className="w-full text-base sm:text-xs bg-white border border-slate-300 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium text-slate-900"
                 />
@@ -303,7 +340,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
 
               <div className="sm:col-span-4">
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Posisi Kelompok
+                  {tr('Posisi Kelompok', 'Group Position', 'グループ区分')}
                 </label>
                 <div className="grid grid-cols-2 gap-1 p-1 bg-slate-200/70 rounded-xl">
                   <button
@@ -315,7 +352,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    Checklist
+                    {tr('Checklist', 'Checklist', 'チェック')}
                   </button>
                   <button
                     type="button"
@@ -326,7 +363,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    Info Proyek
+                    {tr('Info Proyek', 'Project Info', '案件情報')}
                   </button>
                 </div>
               </div>
@@ -335,7 +372,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
             {/* Input Type Selection */}
             <div>
               <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
-                Tipe Isian Kolom
+                {tr('Tipe Isian Kolom', 'Column Input Type', '列の入力形式')}
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {INPUT_TYPE_OPTIONS.map((opt) => {
@@ -359,10 +396,10 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                       />
                       <div className="min-w-0">
                         <span className="block text-[11px] font-extrabold truncate">
-                          {opt.label}
+                          {tr(opt.labelId, opt.labelEn, opt.labelJa)}
                         </span>
                         <span className="block text-[10px] text-slate-500 leading-tight mt-0.5">
-                          {opt.hint}
+                          {tr(opt.hintId, opt.hintEn, opt.hintJa)}
                         </span>
                       </div>
                     </button>
@@ -380,11 +417,21 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                     onChange={(e) => setApplyToExistingProjects(e.target.checked)}
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
                   />
-                  <span>Langsung wajibkan pada proyek SPK yang sudah ada</span>
+                  <span>
+                    {tr(
+                      'Langsung wajibkan pada proyek SPK yang sudah ada',
+                      'Require immediately on existing SPK projects',
+                      '既存のSPK案件にも即時必須項目として適用する'
+                    )}
+                  </span>
                 </label>
               ) : (
                 <span className="text-[11px] text-slate-500">
-                  Nilai dapat diisi langsung di tabel atau lewat form Tambah/Edit Data.
+                  {tr(
+                    'Nilai dapat diisi langsung di tabel atau lewat form Tambah/Edit Data.',
+                    'Values can be edited directly in the table or via the Add/Edit Data modal.',
+                    'テーブル上または案件追加・編集フォームから直接入力できます。'
+                  )}
                 </span>
               )}
 
@@ -393,7 +440,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                 className="min-h-[40px] px-4 py-2 rounded-xl theme-btn-primary text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ml-auto"
               >
                 <Plus className="w-4 h-4" />
-                <span>Tambah Kolom</span>
+                <span>{tr('Tambah Kolom', 'Add Column', '列を追加')}</span>
               </button>
             </div>
 
@@ -418,7 +465,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Semua ({draftColumns.length})
+                  {tr(`Semua (${draftColumns.length})`, `All (${draftColumns.length})`, `すべて (${draftColumns.length})`)}
                 </button>
                 <button
                   type="button"
@@ -429,7 +476,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Data Proyek
+                  {tr('Data Proyek', 'Project Data', '案件データ')}
                 </button>
                 <button
                   type="button"
@@ -440,7 +487,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Checklist & Kustom
+                  {tr('Checklist & Kustom', 'Checklist & Custom', 'チェック・カスタム')}
                 </button>
               </div>
 
@@ -450,7 +497,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                   type="text"
                   value={colSearch}
                   onChange={(e) => setColSearch(e.target.value)}
-                  placeholder="Cari nama kolom..."
+                  placeholder={tr('Cari nama kolom...', 'Search column name...', '列名を検索...')}
                   className="w-full text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                 />
               </div>
@@ -459,7 +506,11 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
             <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden bg-white">
               {filteredDraft.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
-                  Tidak ada kolom yang cocok dengan pencarian Anda.
+                  {tr(
+                    'Tidak ada kolom yang cocok dengan pencarian Anda.',
+                    'No columns match your search.',
+                    '検索条件に一致する列はありません。'
+                  )}
                 </div>
               ) : (
                 filteredDraft.map((col) => {
@@ -496,12 +547,12 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                             {col.locked && (
                               <Lock
                                 className="w-3 h-3 text-slate-400 shrink-0"
-                                aria-label="Kolom terkunci sistem"
+                                aria-label={tr('Kolom terkunci sistem', 'System locked column', 'システム固定列')}
                               />
                             )}
                           </div>
                           <span className="block text-[10px] text-slate-500 truncate">
-                            {getColumnTypeDescription(col)}
+                            {getColumnTypeDescription(col, tr)}
                           </span>
                         </div>
                       </div>
@@ -510,21 +561,21 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                         {isDeletingConfirm ? (
                           <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
                             <span className="text-[10px] font-bold text-rose-800 mr-1">
-                              Hapus kolom?
+                              {tr('Hapus kolom?', 'Delete column?', '列を削除？')}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleDeleteColumn(col)}
                               className="min-h-[30px] px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold whitespace-nowrap"
                             >
-                              Ya, Hapus
+                              {tr('Ya, Hapus', 'Yes, Delete', '削除する')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
                               className="min-h-[30px] px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[10px] font-semibold"
                             >
-                              Batal
+                              {tr('Batal', 'Cancel', '戻る')}
                             </button>
                           </div>
                         ) : (
@@ -533,7 +584,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                               type="button"
                               onClick={() => handleMoveColumn(col.id, 'up')}
                               disabled={!canMoveUp}
-                              title="Geser kolom ke kiri / atas"
+                              title={tr('Geser kolom ke kiri / atas', 'Move column left / up', '列を左/上へ移動')}
                               className="min-w-[34px] min-h-[34px] rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
@@ -542,7 +593,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                               type="button"
                               onClick={() => handleMoveColumn(col.id, 'down')}
                               disabled={!canMoveDown}
-                              title="Geser kolom ke kanan / bawah"
+                              title={tr('Geser kolom ke kanan / bawah', 'Move column right / down', '列を右/下へ移動')}
                               className="min-w-[34px] min-h-[34px] rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
@@ -551,7 +602,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                             {col.locked ? (
                               <span className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold inline-flex items-center gap-1 select-none whitespace-nowrap">
                                 <Lock className="w-3 h-3" />
-                                <span>Wajib</span>
+                                <span>{tr('Wajib', 'Required', '必須')}</span>
                               </span>
                             ) : (
                               <button
@@ -559,8 +610,8 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                                 onClick={() => handleToggleVisible(col.id)}
                                 title={
                                   col.visible
-                                    ? 'Sembunyikan kolom dari tabel'
-                                    : 'Tampilkan kembali kolom di tabel'
+                                    ? tr('Sembunyikan kolom dari tabel', 'Hide column from table', 'テーブルから列を非表示')
+                                    : tr('Tampilkan kembali kolom di tabel', 'Show column in table', 'テーブルに列を再表示')
                                 }
                                 className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition ${
                                   col.visible
@@ -571,12 +622,12 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                                 {col.visible ? (
                                   <>
                                     <Eye className="w-3.5 h-3.5" />
-                                    <span>Tampil</span>
+                                    <span>{tr('Tampil', 'Visible', '表示')}</span>
                                   </>
                                 ) : (
                                   <>
                                     <EyeOff className="w-3.5 h-3.5" />
-                                    <span>Sembunyi</span>
+                                    <span>{tr('Sembunyi', 'Hidden', '非表示')}</span>
                                   </>
                                 )}
                               </button>
@@ -586,7 +637,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(col.id)}
-                                title={`Hapus kolom "${col.label}"`}
+                                title={tr(`Hapus kolom "${col.label}"`, `Delete column "${col.label}"`, `列「${col.label}」を削除`)}
                                 className="min-w-[34px] min-h-[34px] rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -609,21 +660,21 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
             {confirmReset ? (
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-bold text-amber-800">
-                  Kembalikan 31 kolom awal?
+                  {tr('Kembalikan 31 kolom awal?', 'Restore default 31 columns?', '初期31列に戻しますか？')}
                 </span>
                 <button
                   type="button"
                   onClick={handleResetDefault}
                   className="min-h-[36px] px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
                 >
-                  Ya, Reset
+                  {tr('Ya, Reset', 'Yes, Reset', 'はい、リセット')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
                   className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold"
                 >
-                  Batal
+                  {tr('Batal', 'Cancel', 'キャンセル')}
                 </button>
               </div>
             ) : (
@@ -633,7 +684,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                 className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Default</span>
+                <span>{tr('Reset Default', 'Reset Default', '初期値に戻す')}</span>
               </button>
             )}
           </div>
@@ -644,7 +695,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
               onClick={onClose}
               className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition"
             >
-              Batal
+              {tr('Batal', 'Cancel', 'キャンセル')}
             </button>
             <button
               type="button"
@@ -652,7 +703,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
               className="min-h-[40px] px-5 py-2 rounded-xl theme-btn-primary text-xs font-bold inline-flex items-center gap-1.5 shadow transition"
             >
               <Check className="w-4 h-4" />
-              <span>Simpan & Terapkan</span>
+              <span>{tr('Simpan & Terapkan', 'Save & Apply', '保存して適用')}</span>
             </button>
           </div>
         </div>
