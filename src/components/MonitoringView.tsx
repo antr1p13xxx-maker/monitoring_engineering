@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
@@ -19,10 +19,15 @@ import {
   normalizePendingNotes
 } from '../utils/pendingNotes';
 import { classifyDelayedProject } from '../utils/delayAnalysis';
+import { isDelegationAssignedToUser, normalizeDelegationTask } from '../utils/analysis4m1e';
 import { StandartPartHandoverView } from './StandartPartHandoverView';
 import { DelayAnalysisView } from './DelayAnalysisView';
 import { Analysis4M1EView } from './Analysis4M1EView';
 import { ExecutiveAnalyticsView } from './ExecutiveAnalyticsView';
+import { DfmaView } from './DfmaView';
+import { Delegation4M1EView } from './Delegation4M1EView';
+import { StaffActivityMonitorView } from './StaffActivityMonitorView';
+import { DailyFocusBanner } from './DailyFocusModalAndBar';
 import { 
   FolderOpen, 
   RotateCw, 
@@ -70,7 +75,10 @@ import {
   EyeOff,
   Pin,
   PinOff,
-  Lock
+  Lock,
+  Wrench,
+  UserCheck,
+  Activity
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -154,8 +162,8 @@ interface MonitoringViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   onUpdateStandartPartList: (items: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
-  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics';
-  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics') => void;
+  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor';
+  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor') => void;
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
@@ -183,6 +191,16 @@ interface MonitoringViewProps {
   onSaveFmeaWorkspace?: (next: FmeaWorkspace, activityMessage?: string) => void;
   executiveWorkspace?: ExecutiveAnalyticsWorkspace;
   onSaveExecutiveWorkspace?: (next: ExecutiveAnalyticsWorkspace, activityMessage?: string) => void;
+  dfmaWorkspace?: DfmaWorkspace;
+  onSaveDfmaWorkspace?: (next: DfmaWorkspace, activityMessage?: string) => void;
+  delegation4m1eWorkspace?: Delegation4M1EWorkspace;
+  onSaveDelegation4M1E?: (next: Delegation4M1EWorkspace, activityMessage?: string) => void;
+  staffDailyFocusWorkspace?: StaffDailyFocusWorkspace;
+  onSaveStaffDailyFocusNote?: (note: StaffDailyFocusNote) => Promise<void> | void;
+  auditLogs?: AuditLog[];
+  onlineSessions?: ActiveSessionPresence[];
+  staffAccounts?: StaffAccount[];
+  activeStaff?: StaffAccount | null;
   actorLabel?: string;
 }
 
@@ -226,6 +244,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onSaveFmeaWorkspace,
   executiveWorkspace,
   onSaveExecutiveWorkspace,
+  dfmaWorkspace,
+  onSaveDfmaWorkspace,
+  delegation4m1eWorkspace,
+  onSaveDelegation4M1E,
+  staffDailyFocusWorkspace,
+  onSaveStaffDailyFocusNote,
+  auditLogs = [],
+  onlineSessions = [],
+  staffAccounts = [],
+  activeStaff = null,
   actorLabel
 }) => {
   const { lang, tx, tr, formatMonth, formatStatus } = useI18n();
@@ -372,10 +400,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     value: string;
   } | null>(null);
 
-  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs Analisa 4M + 1E vs Analisa Eksekutif
-  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics'>('drawingProjects');
+  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs DFMA & Guide Desain vs Delegasi 4M+1E vs Monitor Staff vs Analisa 4M + 1E vs Analisa Eksekutif
+  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor'>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
-  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics') => {
+  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor') => {
     setInternalMonitoringTab(tab);
     if (onChangeMonitoringTab) onChangeMonitoringTab(tab);
   };
@@ -386,19 +414,119 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   );
 
   const isReadOnly = isReadOnlyRole(userRole);
+  const canStaffMonitorTab =
+    userRole === 'Manager' || (userRole === 'Supervisor' && Boolean(rolePermissions.staffActivityMonitor));
+
+  const visibleDelegationCount = useMemo(() => {
+    const tasks = delegation4m1eWorkspace?.tasks || [];
+    if (userRole === 'Manager' || userRole === 'Supervisor') {
+      return tasks.filter((t) => t.status !== 'closed').length;
+    }
+    return tasks.filter((t) => t.status !== 'closed' && isDelegationAssignedToUser(t, activeStaff)).length;
+  }, [delegation4m1eWorkspace, userRole, activeStaff]);
+
+  const dfmaBySpk = useMemo(() => {
+    const map = new Map<string, DfmaAssessment>();
+    (dfmaWorkspace?.assessments || []).forEach((a) => {
+      const key = String(a.relatedSpk || '').trim().toLowerCase();
+      if (!key) return;
+      if (!map.has(key)) {
+        map.set(key, a);
+      }
+    });
+    return map;
+  }, [dfmaWorkspace]);
+
+  const openDelegationsBySpk = useMemo(() => {
+    const map = new Map<string, number>();
+    (delegation4m1eWorkspace?.tasks || []).forEach((t) => {
+      if (t.status === 'closed') return;
+      const key = String(t.relatedSpk || '').trim().toLowerCase();
+      if (!key) return;
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return map;
+  }, [delegation4m1eWorkspace]);
+
+  const handleJumpToSpk = (spk: string) => {
+    setSearchQuery(spk);
+    setActiveMonitoringTab('drawingProjects');
+  };
+
+  const createDelegationFromSource = (input: CrossModuleDelegationInput) => {
+    if (!delegation4m1eWorkspace || !onSaveDelegation4M1E) {
+      setActiveMonitoringTab('delegation4m1e');
+      return;
+    }
+    const existing = delegation4m1eWorkspace.tasks || [];
+    const picHintLower = String(input.picHint || '').toLowerCase();
+    const activeStaffMatch =
+      (picHintLower
+        ? staffAccounts.find((s) => s.isActive && picHintLower.includes(s.name.toLowerCase()))
+        : undefined) ||
+      staffAccounts.find((s) => s.isActive && s.role === 'Supervisor') ||
+      staffAccounts.find((s) => s.isActive && s.role !== 'Manager');
+
+    const nextNum = existing.length + 1;
+    const newTask = normalizeDelegationTask(
+      {
+        id: `del4m_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        code: `DEL-4M-${String(nextNum).padStart(3, '0')}`,
+        sourceCaseId: input.sourceCaseId,
+        sourceCaseCode: input.sourceCaseCode,
+        title: input.title,
+        factor: input.factor,
+        domain: input.domain,
+        priority: input.priority,
+        relatedSpk: input.relatedSpk || '',
+        instruction: input.instruction || 'Tindak lanjuti item ini sesuai standar Engineering.',
+        assigneeStaffId: activeStaffMatch?.id || '',
+        assigneeName: activeStaffMatch?.name || input.picHint || 'Supervisor',
+        assigneeRole: activeStaffMatch?.role || 'Supervisor',
+        assignedBy: actorLabel || 'Manager',
+        assignedAt: new Date().toISOString().slice(0, 10),
+        dueDate: input.dueDate || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        status: 'open',
+        progressPct: 0
+      },
+      nextNum - 1
+    );
+
+    onSaveDelegation4M1E(
+      {
+        ...delegation4m1eWorkspace,
+        tasks: [newTask, ...existing]
+      },
+      `Delegasikan ${input.sourceCaseCode || input.factor} → ${newTask.assigneeName}`
+    );
+    setActiveMonitoringTab('delegation4m1e');
+    showToast(
+      tr(
+        `Delegasi ${newTask.code} dibuat untuk ${newTask.assigneeName}.`,
+        `Delegation ${newTask.code} created for ${newTask.assigneeName}.`,
+        `${newTask.assigneeName} 宛に委任タスク ${newTask.code} を作成しました。`
+      ),
+      'success'
+    );
+  };
 
   useEffect(() => {
     const canDelayTab = rolePermissions.delayAnalysis && !isReadOnly;
     const canManagerOnlyTab = userRole === 'Manager';
+    const canDfmaGuideTab = rolePermissions.monitoringSpk || userRole === 'Manager';
+    const canDelegationTab = !isReadOnly;
     const isTabAllowed =
       (activeMonitoringTab === 'drawingProjects' && rolePermissions.monitoringSpk) ||
       (activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart) ||
       (activeMonitoringTab === 'delayAnalysis' && canDelayTab) ||
+      (activeMonitoringTab === 'dfmaGuide' && canDfmaGuideTab) ||
+      (activeMonitoringTab === 'delegation4m1e' && canDelegationTab) ||
+      (activeMonitoringTab === 'staffMonitor' && canStaffMonitorTab) ||
       (activeMonitoringTab === 'analysis4m1e' && canManagerOnlyTab) ||
       (activeMonitoringTab === 'executiveAnalytics' && canManagerOnlyTab);
 
     if (!isTabAllowed) {
-      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' =
+      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' =
         rolePermissions.monitoringSpk
           ? 'drawingProjects'
           : rolePermissions.standartPart
@@ -416,6 +544,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   }, [
     userRole,
     isReadOnly,
+    canStaffMonitorTab,
     activeMonitoringTab,
     onChangeMonitoringTab,
     rolePermissions.monitoringSpk,
@@ -1263,6 +1392,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      {/* Catatan Fokus Kerja Harian Staff (Active Logged-in Staff) */}
+      {activeStaff && !isReadOnly && staffDailyFocusWorkspace && onSaveStaffDailyFocusNote && (
+        <DailyFocusBanner
+          activeStaff={activeStaff}
+          projects={projects}
+          workspace={staffDailyFocusWorkspace}
+          onSaveFocusNote={onSaveStaffDailyFocusNote}
+        />
+      )}
+
       {/* Sub-Navigation Tabs: Monitoring Drawing vs Serah Terima Standart Part vs Analisa Keterlambatan */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-white/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl shadow-sm border border-indigo-100">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
@@ -1326,6 +1465,81 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   : 'bg-slate-100 text-slate-600 font-semibold'
               }`}>
                 {totalDelayedProjectsCount}
+              </span>
+            </button>
+          )}
+
+          {(rolePermissions.monitoringSpk || userRole === 'Manager') && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('dfmaGuide')}
+              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'dfmaGuide'
+                  ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-teal-50/80 border border-teal-100'
+              }`}
+            >
+              <Wrench className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'dfmaGuide' ? 'text-white' : 'text-teal-600'}`} />
+              <span className="truncate">
+                {tr('DFMA & Guide Desain', 'DFMA & Design Guide', 'DFMA・設計ガイド')}
+              </span>
+              <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'dfmaGuide'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-teal-50 text-teal-700 font-semibold'
+              }`}>
+                {dfmaWorkspace?.assessments?.length || dfmaWorkspace?.guidelines?.length || 12}
+              </span>
+            </button>
+          )}
+
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('delegation4m1e')}
+              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'delegation4m1e'
+                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-indigo-50/80 border border-indigo-100'
+              }`}
+            >
+              <UserCheck className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'delegation4m1e' ? 'text-white' : 'text-indigo-600'}`} />
+              <span className="truncate">
+                {tr('Delegasi 4M+1E', '4M+1E Delegation', '4M+1E委任')}
+              </span>
+              <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'delegation4m1e'
+                  ? 'bg-white/20 text-white'
+                  : visibleDelegationCount > 0
+                  ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                  : 'bg-slate-100 text-slate-600 font-semibold'
+              }`}>
+                {visibleDelegationCount}
+              </span>
+            </button>
+          )}
+
+          {canStaffMonitorTab && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('staffMonitor')}
+              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'staffMonitor'
+                  ? 'bg-gradient-to-r from-indigo-700 via-blue-700 to-slate-900 text-white shadow-md shadow-indigo-700/25'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-indigo-50/80 border border-indigo-100'
+              }`}
+            >
+              <Activity className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'staffMonitor' ? 'text-white' : 'text-indigo-600'}`} />
+              <span className="truncate">
+                {tr('Monitor Staff', 'Staff Monitor', 'スタッフ監視')}
+              </span>
+              <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'staffMonitor'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-indigo-50 text-indigo-700 font-semibold'
+              }`}>
+                <Lock className="w-2.5 h-2.5" />
+                {staffAccounts.filter((s) => s.isActive).length}
               </span>
             </button>
           )}
@@ -1407,6 +1621,52 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           delaySummaries={delaySummaries}
           onSaveDelaySummary={onSaveDelaySummary}
           rolePermissions={rolePermissions}
+          onDelegateAction={userRole === 'Manager' ? createDelegationFromSource : undefined}
+        />
+      ) : activeMonitoringTab === 'dfmaGuide' && (rolePermissions.monitoringSpk || userRole === 'Manager') && dfmaWorkspace && onSaveDfmaWorkspace ? (
+        <DfmaView
+          userRole={userRole}
+          actorLabel={actorLabel || userRole}
+          canExportData={rolePermissions.exportData}
+          projects={projects}
+          standartPartList={standartPartList}
+          reviewCostList={reviewCostList}
+          reviewErrorList={reviewErrorList}
+          workspace={dfmaWorkspace}
+          onSaveWorkspace={onSaveDfmaWorkspace}
+          showToast={showToast}
+          onJumpToSpk={handleJumpToSpk}
+        />
+      ) : activeMonitoringTab === 'delegation4m1e' && !isReadOnly && delegation4m1eWorkspace && onSaveDelegation4M1E ? (
+        <Delegation4M1EView
+          userRole={userRole}
+          activeStaff={activeStaff}
+          actorLabel={actorLabel || userRole}
+          canExportData={rolePermissions.exportData}
+          staffAccounts={staffAccounts}
+          projects={projects}
+          analysis4m1eCases={userRole === 'Manager' ? analysis4m1eWorkspace?.cases || [] : []}
+          workspace={delegation4m1eWorkspace}
+          onSaveWorkspace={onSaveDelegation4M1E}
+          showToast={showToast}
+          onJumpToSpk={handleJumpToSpk}
+        />
+      ) : activeMonitoringTab === 'staffMonitor' && canStaffMonitorTab ? (
+        <StaffActivityMonitorView
+          userRole={userRole}
+          staffAccounts={staffAccounts}
+          projects={projects}
+          delegation4m1eWorkspace={delegation4m1eWorkspace || { tasks: [] }}
+          standartPartItems={standartPartList}
+          auditLogs={auditLogs}
+          onlineSessions={onlineSessions}
+          staffDailyFocusWorkspace={staffDailyFocusWorkspace || { notes: [] }}
+          availableChecklistKeys={activeChecklistKeys}
+          canExportData={rolePermissions.exportData}
+          onJumpToSpk={handleJumpToSpk}
+          onJumpToDelegation={() => {
+            setActiveMonitoringTab('delegation4m1e');
+          }}
         />
       ) : activeMonitoringTab === 'analysis4m1e' && userRole === 'Manager' && analysis4m1eWorkspace && onSaveAnalysis4M1E ? (
         <Analysis4M1EView
@@ -1416,9 +1676,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           standartPartList={standartPartList}
           reviewErrorList={reviewErrorList}
           kpiItems={kpiItems}
+          dfmaAssessments={dfmaWorkspace?.assessments || []}
+          delegationTasks={delegation4m1eWorkspace?.tasks || []}
           workspace={analysis4m1eWorkspace}
           onSaveWorkspace={onSaveAnalysis4M1E}
           showToast={showToast}
+          onDelegateFromCase={(item) =>
+            createDelegationFromSource({
+              sourceCaseId: item.id,
+              sourceCaseCode: item.code,
+              title: `Tindak Lanjut ${item.code}: ${item.title}`,
+              factor: item.primaryFactor,
+              domain: item.domain,
+              priority: item.severity,
+              relatedSpk: item.relatedSpk || '',
+              instruction:
+                [item.correctiveAction, item.preventiveAction].filter(Boolean).join(' | ') ||
+                item.description ||
+                'Lakukan perbaikan sesuai analisa 4M+1E.',
+              picHint: item.pic,
+              dueDate: item.dueDate || undefined
+            })
+          }
         />
       ) : activeMonitoringTab === 'executiveAnalytics' && userRole === 'Manager' && fmeaWorkspace && onSaveFmeaWorkspace && executiveWorkspace && onSaveExecutiveWorkspace ? (
         <ExecutiveAnalyticsView
@@ -1436,6 +1715,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           executiveWorkspace={executiveWorkspace}
           onSaveExecutiveWorkspace={onSaveExecutiveWorkspace}
           showToast={showToast}
+          onDelegateAction={createDelegationFromSource}
+          onJumpToSpk={handleJumpToSpk}
         />
       ) : (
         <>
@@ -2660,6 +2941,41 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             · {tr('Lanjutan dari', 'Carry-over from', '繰越元：')} {formatMonth(item.Bulan)}
                           </span>
                         )}
+                        {(() => {
+                          const spkKey = String(item.SPK || '').trim().toLowerCase();
+                          const spkDfma = dfmaBySpk.get(spkKey);
+                          const openDelCount = openDelegationsBySpk.get(spkKey) || 0;
+                          return (
+                            <>
+                              {spkDfma && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveMonitoringTab('dfmaGuide')}
+                                  title={tr('Buka Scorecard DFMA proyek ini', 'Open DFMA Scorecard', 'DFMAスコアカードを開く')}
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                                    spkDfma.overallDfmaScore >= 80
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : spkDfma.overallDfmaScore >= 60
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                                  }`}
+                                >
+                                  DFMA {spkDfma.overallDfmaScore}%
+                                </button>
+                              )}
+                              {!isReadOnly && openDelCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveMonitoringTab('delegation4m1e')}
+                                  title={tr('Buka tugas Delegasi 4M+1E aktif SPK ini', 'Open active 4M+1E delegations', '4M+1E委任を開く')}
+                                  className="px-1.5 py-0.5 rounded border bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-bold cursor-pointer"
+                                >
+                                  4M+1E: {openDelCount}
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
@@ -3569,6 +3885,42 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                       <span>{milestoneStatus.shortLabel}</span>
                                     </span>
                                   )}
+                                  {(() => {
+                                    const spkKey = String(item.SPK || '').trim().toLowerCase();
+                                    const spkDfma = dfmaBySpk.get(spkKey);
+                                    const openDelCount = openDelegationsBySpk.get(spkKey) || 0;
+                                    if (!spkDfma && (!openDelCount || isReadOnly)) return null;
+                                    return (
+                                      <div className="flex flex-wrap items-center gap-1 mt-0.5 font-sans">
+                                        {spkDfma && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setActiveMonitoringTab('dfmaGuide')}
+                                            title={tr('Buka Scorecard DFMA proyek ini', 'Open DFMA Scorecard', 'DFMAスコアカードを開く')}
+                                            className={`px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer ${
+                                              spkDfma.overallDfmaScore >= 80
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : spkDfma.overallDfmaScore >= 60
+                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                            }`}
+                                          >
+                                            DFMA {spkDfma.overallDfmaScore}%
+                                          </button>
+                                        )}
+                                        {!isReadOnly && openDelCount > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setActiveMonitoringTab('delegation4m1e')}
+                                            title={tr('Buka tugas Delegasi 4M+1E aktif SPK ini', 'Open active 4M+1E delegations', '4M+1E委任を開く')}
+                                            className="px-1.5 py-0.5 rounded border bg-indigo-50 text-indigo-700 border-indigo-200 text-[9px] font-bold cursor-pointer"
+                                          >
+                                            4M+1E: {openDelCount}
+                                          </button>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </td>
                             );

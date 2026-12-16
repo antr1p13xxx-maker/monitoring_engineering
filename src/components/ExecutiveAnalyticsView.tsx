@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Analysis4M1ECase,
   ChecklistKey,
+  CrossModuleDelegationInput,
   DelayRcaActionStatus,
   DesignFeedbackItem,
   EightDReport,
@@ -11,6 +12,7 @@ import {
   FmeaDomain,
   FmeaItem,
   FmeaWorkspace,
+  FourM1EDomain,
   ReviewCostItem,
   ReviewErrorItem,
   SerahTerimaStandartPartItem,
@@ -52,6 +54,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  UserCheck,
   Users,
   X
 } from 'lucide-react';
@@ -83,6 +86,8 @@ interface ExecutiveAnalyticsViewProps {
     activityMessage?: string
   ) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+  onDelegateAction?: (input: CrossModuleDelegationInput) => void;
+  onJumpToSpk?: (spk: string) => void;
 }
 
 const FMEA_DOMAINS: FmeaDomain[] = [
@@ -135,7 +140,9 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
   onSaveFmeaWorkspace,
   executiveWorkspace,
   onSaveExecutiveWorkspace,
-  showToast
+  showToast,
+  onDelegateAction,
+  onJumpToSpk
 }) => {
   const { lang, tr, formatMonth, formatStatus } = useI18n();
   const [activeModule, setActiveModule] = useState<ExecutiveModuleTab>('picWorkload');
@@ -791,6 +798,190 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
     }
   };
 
+  const handleExportAllModulesPDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const drawHeader = (title: string, subtitle: string) => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.setTextColor(15, 23, 42);
+        doc.text(title, 14, 13);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(90);
+        doc.text(subtitle, 14, 19);
+      };
+
+      const metaLine = `Periode: ${periodLabel} | Manager: ${actorLabel} | Tanggal Cetak: ${new Date().toLocaleDateString('id-ID')}`;
+
+      // Page 1: PIC Workload
+      drawHeader('1. ANALISA BEBAN KERJA & KAPASITAS PIC ENGINEERING', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['PIC', 'Total SPK', 'Aktif (Prog/Rev)', 'Qty Aktif', 'Overdue', 'Selesai On-Time', 'On-Time %', 'Beban']],
+        body: filteredPicRows.map((r) => [
+          r.pic,
+          r.totalProjects,
+          `${r.activeTotal} (${r.activeInProgress}/${r.activeRevisi})`,
+          r.activeQtyDrawing,
+          r.overdueActive,
+          `${r.completedOnTime}/${r.completedTotal}`,
+          r.onTimeRatePercent !== null ? `${r.onTimeRatePercent}%` : '-',
+          r.loadLevel
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 },
+        margin: { left: 14, right: 14 }
+      });
+
+      // Page 2: Lead Time & Bottleneck
+      doc.addPage();
+      drawHeader('2. ANALISA LEAD TIME & BOTTLENECK SIKLUS KERJA', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Tahap Checklist', 'Rata-rata Transisi (Hari)', 'Maks (Hari)', 'Sampel', 'SPK Tertahan', 'Selesai']],
+        body: leadTimeData.stageMetrics.map((s) => [
+          s.stageKey,
+          s.avgTransitionDays !== null ? `${s.avgTransitionDays} hr` : '-',
+          s.sampleCount > 0 ? `${s.maxTransitionDays} hr` : '-',
+          s.sampleCount,
+          s.stalledCount,
+          s.completedCount
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 },
+        margin: { left: 14, right: 14 }
+      });
+
+      // Page 3: FMEA Register
+      doc.addPage();
+      drawHeader('3. REGISTER FMEA (FAILURE MODE & EFFECTS ANALYSIS — RPN)', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Kode', 'Domain', 'Proses / Part', 'Mode Kegagalan', 'S', 'O', 'D', 'RPN', 'Tindakan Rekomendasi', 'Status']],
+        body: filteredFmeaItems.map((f) => [
+          f.code,
+          f.domain,
+          f.processOrPart,
+          f.failureMode,
+          f.severity,
+          f.occurrence,
+          f.detection,
+          f.rpn,
+          f.recommendedAction || '-',
+          STATUS_LABELS[f.status]
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 7.5 },
+        bodyStyles: { fontSize: 7 },
+        margin: { left: 14, right: 14 }
+      });
+
+      // Page 4: COPQ
+      doc.addPage();
+      drawHeader('4. BIAYA KUALITAS (COST OF POOR QUALITY: COST VS ERROR)', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Bulan', 'Customer', 'Project / SPK', 'Anggaran', 'Realisasi', 'Selisih', 'Error', 'Status Kualitas']],
+        body: filteredCopqRows.map((c) => [
+          c.month,
+          c.customer,
+          `${c.projectName}${c.spk ? ` (${c.spk})` : ''}`,
+          formatRupiah(c.anggaran),
+          formatRupiah(c.realisasi),
+          formatRupiah(c.variance),
+          c.errorCount,
+          c.copqFlag
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 },
+        margin: { left: 14, right: 14 }
+      });
+
+      // Page 5: Customer SLA
+      doc.addPage();
+      drawHeader('5. PERFORMA SLA & WAKTU APPROVAL PER CUSTOMER', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Customer', 'SPK', 'Qty Dwg', 'On-Time %', 'Tunggu Approval', 'Revisi', 'Error', 'Std Part', 'Risiko SLA']],
+        body: filteredCustomerRows.map((c) => [
+          c.customer,
+          c.totalSpk,
+          c.totalQtyDrawing,
+          c.onTimeRatePercent !== null ? `${c.onTimeRatePercent}%` : '-',
+          c.avgApprovalWaitDays !== null ? `${c.avgApprovalWaitDays} hr` : '-',
+          c.revisiCount,
+          c.errorCount,
+          c.standartPartCount,
+          c.slaStatus
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 },
+        margin: { left: 14, right: 14 }
+      });
+
+      // Page 6: RCA 8D
+      doc.addPage();
+      drawHeader('6. ANALISA AKAR MASALAH RCA 8D (D1–D8)', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Kode', 'Masalah', 'Tahap', 'Status', 'D3 Containment', 'D4 Akar Masalah', 'D5 Perbaikan Permanen']],
+        body: executiveWorkspace.eightDReports.map((r) => [
+          r.code,
+          r.title,
+          r.currentDiscipline,
+          STATUS_LABELS[r.status],
+          r.d3Containment || '-',
+          r.d4RootCause || '-',
+          r.d5CorrectivePlan || '-'
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 },
+        margin: { left: 14, right: 14 }
+      });
+
+      // Page 7: Six Sigma SPC
+      doc.addPage();
+      drawHeader('7. SIX SIGMA SPC (CONTROL CHART & KAPABILITAS PROSES)', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Kode', 'Parameter QC', 'Part / Proses', 'Tipe Chart', 'Unit', 'LSL', 'USL', 'Jumlah Sampel']],
+        body: executiveWorkspace.spcDatasets.map((d) => [
+          d.code,
+          d.name,
+          d.partOrProcess,
+          d.chartType,
+          d.unit,
+          d.lsl ?? '-',
+          d.usl ?? '-',
+          d.samples.length
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 },
+        margin: { left: 14, right: 14 }
+      });
+
+      doc.save(`Analisa_Eksekutif_Lengkap_7Modul_${new Date().toISOString().slice(0, 10)}.pdf`);
+      showToast(
+        tr(
+          'Paket PDF Lengkap 7 Modul Eksekutif berhasil diunduh.',
+          'Complete 7-Module Executive PDF downloaded.',
+          '経営分析7モジュール完全版PDFをダウンロードしました。'
+        ),
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to export All Modules Executive PDF:', err);
+      showToast('Gagal mengekspor paket PDF 7 modul.', 'error');
+    }
+  };
+
   if (userRole !== 'Manager') {
     return null;
   }
@@ -899,10 +1090,19 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <button
               type="button"
               onClick={handleExportPDF}
-              className="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>{tr('Cetak PDF', 'Print PDF', 'PDF出力')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportAllModulesPDF}
+              className="min-h-[38px] px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>{tr('PDF Lengkap (7 Modul)', 'Full PDF (7 Modules)', '全7モジュールPDF')}</span>
             </button>
           </div>
         </div>
@@ -1747,6 +1947,40 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
+                              {onDelegateAction && it.status !== 'closed' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const domainMap: Record<FmeaDomain, FourM1EDomain> = {
+                                      'Desain / Drawing': 'Kualitas Engineering',
+                                      'Proses Kerja': 'Proses Kerja',
+                                      Produksi: 'Produksi',
+                                      'K3 / Keselamatan': 'K3 / Keselamatan'
+                                    };
+                                    onDelegateAction({
+                                      title: `Mitigasi FMEA ${it.code} (RPN ${it.rpn}): ${it.failureMode}`,
+                                      factor: it.domain === 'K3 / Keselamatan' ? 'Environment' : 'Method',
+                                      domain: domainMap[it.domain] || 'Kualitas Engineering',
+                                      priority:
+                                        it.rpn >= fmeaSummary.threshold * 1.5
+                                          ? 'Kritis'
+                                          : it.rpn >= fmeaSummary.threshold
+                                          ? 'Tinggi'
+                                          : 'Sedang',
+                                      instruction:
+                                        it.recommendedAction ||
+                                        `Mitigasi risiko FMEA pada ${it.processOrPart}: ${it.potentialCause || it.failureMode}`,
+                                      picHint: it.pic || '',
+                                      dueDate: it.dueDate || undefined,
+                                      sourceCaseCode: it.code
+                                    });
+                                  }}
+                                  title={tr('Delegasikan Mitigasi ke 4M+1E', 'Delegate Mitigation to 4M+1E', '4M+1Eへ緩和策を委任')}
+                                  className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                                >
+                                  <UserCheck className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => openEditFmeaModal(it)}
@@ -2190,9 +2424,19 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
                                       className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs"
                                     >
                                       <div className="min-w-0">
-                                        <span className="font-mono font-semibold text-slate-900">
-                                          {p.SPK}
-                                        </span>
+                                        {onJumpToSpk ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => onJumpToSpk(p.SPK)}
+                                            className="font-mono font-semibold text-indigo-700 hover:underline cursor-pointer"
+                                          >
+                                            {p.SPK} ↗
+                                          </button>
+                                        ) : (
+                                          <span className="font-mono font-semibold text-slate-900">
+                                            {p.SPK}
+                                          </span>
+                                        )}
                                         <span className="text-slate-400"> · </span>
                                         <span className="text-slate-700 truncate">
                                           {p['Nama Project']}
@@ -2230,6 +2474,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           analysis4m1eCases={analysis4m1eCases}
           onSaveReports={handleSaveEightDReports}
           showToast={showToast}
+          onDelegateAction={onDelegateAction}
         />
       )}
 

@@ -43,9 +43,12 @@ import {
   RotateCcw,
   Filter,
   Sliders,
-  Save
+  Save,
+  FileDown
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useI18n } from '../utils/i18n';
 
 interface StaffPINAndAuditModalProps {
@@ -227,6 +230,19 @@ const getPermTranslation = (
           'Akses tombol & panel obrolan real-time antar pengguna aktif',
           'Access real-time chat button & panel across active users',
           'アクティブユーザー間のリアルタイムチャットボタン＆パネル'
+        )
+      };
+    case 'staffActivityMonitor':
+      return {
+        label: tr(
+          'Monitor Aktivitas & Beban Kerja Staff',
+          'Staff Activity & Workload Monitor',
+          'スタッフ活動・負荷モニター'
+        ),
+        description: tr(
+          'Panel terpadu aktivitas staff, SPK aktif, delegasi 4M+1E, fokus harian & jejak audit (khusus Manager & Supervisor yang dicentang)',
+          'Unified staff activity panel: active SPKs, 4M+1E tasks, daily focus & audit trail (Manager & opt-in Supervisor only)',
+          'スタッフ活動統合パネル（Managerおよび許可されたSupervisor専用）'
         )
       };
     default:
@@ -552,6 +568,123 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
         'Log Jejak Audit berhasil diekspor ke Excel!',
         'Audit Trail log exported to Excel!',
         '監査ログをExcelにエクスポートしました！'
+      ),
+      'success'
+    );
+  };
+
+  const handleExportAuditPdf = () => {
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    doc.setFontSize(14);
+    doc.text(
+      tr(
+        'Laporan Jejak Audit & Riwayat Input Engineering',
+        'Engineering Audit Trail & Input History Report',
+        'エンジニアリング監査ログ・入力履歴報告書'
+      ),
+      14,
+      15
+    );
+    doc.setFontSize(9);
+    doc.setTextColor(90);
+    doc.text(
+      `${tr('Dicetak pada', 'Printed on', '印刷日時')}: ${new Date().toLocaleString('id-ID')} | ${tr('Total Log', 'Total Logs', '総ログ数')}: ${filteredLogs.length}`,
+      14,
+      21
+    );
+
+    autoTable(doc, {
+      startY: 26,
+      head: [
+        [
+          'No',
+          tr('Waktu', 'Time', '日時'),
+          tr('Pelaku / Staff', 'Staff Actor', '実行者'),
+          tr('Modul', 'Module', 'モジュール'),
+          tr('Target', 'Target', '対象'),
+          tr('Aktivitas', 'Activity', '操作内容'),
+          tr('Nilai Lama', 'Old Value', '変更前'),
+          tr('Nilai Baru', 'New Value', '変更後'),
+          tr('Periode', 'Period', '期間')
+        ]
+      ],
+      body: filteredLogs.map((log, idx) => [
+        String(idx + 1),
+        log.timestamp || '-',
+        log.user || '-',
+        log.module || 'KPI',
+        log.target || '-',
+        log.activity || '-',
+        log.oldValue || '-',
+        log.newValue || '-',
+        `${log.month || '-'} ${log.year || ''}`.trim()
+      ]),
+      styles: { fontSize: 7.5, cellPadding: 2 },
+      headStyles: { fillColor: [15, 23, 42] }
+    });
+
+    doc.save(`Jejak_Audit_Engineering_${new Date().toISOString().slice(0, 10)}.pdf`);
+    showToast(
+      tr(
+        'PDF Jejak Audit berhasil diunduh.',
+        'Audit Trail PDF downloaded.',
+        '監査ログPDFをダウンロードしました。'
+      ),
+      'success'
+    );
+  };
+
+  const handleExportStaffPdf = () => {
+    if (!isManager) return;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc.setFontSize(14);
+    doc.text(
+      tr(
+        'Daftar Akun Staff & Akses PIN Engineering',
+        'Engineering Staff Accounts & Access Directory',
+        '設計スタッフアカウント・アクセス一覧'
+      ),
+      14,
+      15
+    );
+    doc.setFontSize(9);
+    doc.setTextColor(90);
+    doc.text(
+      `${tr('Dicetak oleh Manager', 'Printed by Manager', 'マネージャー出力')} | ${new Date().toLocaleString('id-ID')} | PIN: ${showAllPins ? tr('Ditampilkan', 'Visible', '表示') : tr('Disamarkan', 'Masked', '非表示')}`,
+      14,
+      21
+    );
+
+    autoTable(doc, {
+      startY: 26,
+      head: [
+        [
+          'No',
+          tr('Nama Staff', 'Staff Name', 'スタッフ名'),
+          tr('Role', 'Role', '役割'),
+          'Status',
+          tr('PIN Akses', 'Access PIN', 'PIN'),
+          tr('Diperbarui', 'Updated', '更新日')
+        ]
+      ],
+      body: staffAccounts.map((s, idx) => [
+        String(idx + 1),
+        s.name,
+        formatRole(s.role),
+        s.isActive ? tr('Aktif', 'Active', '有効') : tr('Nonaktif', 'Inactive', '無効'),
+        showAllPins ? s.pin : '••••••',
+        s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('id-ID') : '-'
+      ]),
+      styles: { fontSize: 8.5, cellPadding: 2.5 },
+      headStyles: { fillColor: [30, 41, 59] }
+    });
+
+    doc.save(`Daftar_Staff_Engineering_${new Date().toISOString().slice(0, 10)}.pdf`);
+    showToast(
+      tr(
+        'PDF Daftar Staff berhasil diunduh.',
+        'Staff Directory PDF downloaded.',
+        'スタッフ一覧PDFをダウンロードしました。'
       ),
       'success'
     );
@@ -904,18 +1037,28 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                     {tr('Nonaktif:', 'Inactive:', '無効:')} {staffAccounts.filter((s) => !s.isActive).length}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAllPins((v) => !v)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center space-x-1.5 transition"
-                >
-                  {showAllPins ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  <span>
-                    {showAllPins
-                      ? tr('Sembunyikan Semua PIN', 'Hide All PINs', 'すべてのPINを隠す')
-                      : tr('Tampilkan Semua PIN', 'Show All PINs', 'すべてのPINを表示')}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportStaffPdf}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer"
+                  >
+                    <FileDown className="w-4 h-4" />
+                    <span>{tr('Cetak PDF Staff', 'Print Staff PDF', 'スタッフPDF印刷')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPins((v) => !v)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer"
+                  >
+                    {showAllPins ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    <span>
+                      {showAllPins
+                        ? tr('Sembunyikan Semua PIN', 'Hide All PINs', 'すべてのPINを隠す')
+                        : tr('Tampilkan Semua PIN', 'Show All PINs', 'すべてのPINを表示')}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {/* Add New Staff Account Form */}
@@ -1371,7 +1514,8 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                             cadDriveLink: false,
                             exportData: false,
                             auditLog: false,
-                            teamChat: true
+                            teamChat: true,
+                            staffActivityMonitor: false
                           }
                         : { ...DEFAULT_ROLE_ACCESS_CONFIG[selectedConfigRole] };
                     return normalizeRoleAccessConfig({
@@ -1451,22 +1595,29 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                             {defs.map((def) => {
-                              const checked = Boolean(currentRolePerms[def.key]);
+                              const isStaffMonitorLocked =
+                                def.key === 'staffActivityMonitor' && selectedConfigRole !== 'Supervisor';
+                              const checked = isStaffMonitorLocked ? false : Boolean(currentRolePerms[def.key]);
                               const permText = getPermTranslation(def.key, def.label, def.description, tr);
                               return (
                                 <label
                                   key={def.key}
-                                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
-                                    checked
-                                      ? 'bg-emerald-50/60 border-emerald-200 hover:border-emerald-300'
-                                      : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 opacity-85'
+                                  className={`flex items-start gap-3 p-3 rounded-xl border transition ${
+                                    isStaffMonitorLocked
+                                      ? 'bg-slate-100/80 border-slate-200 opacity-65 cursor-not-allowed'
+                                      : checked
+                                      ? 'bg-emerald-50/60 border-emerald-200 hover:border-emerald-300 cursor-pointer'
+                                      : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 opacity-85 cursor-pointer'
                                   }`}
                                 >
                                   <input
                                     type="checkbox"
                                     checked={checked}
-                                    onChange={() => togglePerm(def.key)}
-                                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                                    disabled={isStaffMonitorLocked}
+                                    onChange={() => {
+                                      if (!isStaffMonitorLocked) togglePerm(def.key);
+                                    }}
+                                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0 disabled:cursor-not-allowed"
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-2">
@@ -1475,12 +1626,16 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                       </span>
                                       <span
                                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                                          checked
+                                          isStaffMonitorLocked
+                                            ? 'bg-slate-200 text-slate-600'
+                                            : checked
                                             ? 'bg-emerald-100 text-emerald-800'
                                             : 'bg-slate-200 text-slate-600'
                                         }`}
                                       >
-                                        {checked
+                                        {isStaffMonitorLocked
+                                          ? tr('Khusus Manager & Spv', 'Manager & Spv Only', '管理者・監督者専用')
+                                          : checked
                                           ? tr('Tampil', 'Visible', '表示')
                                           : tr('Tersembunyi', 'Hidden', '非表示')}
                                       </span>
@@ -1595,18 +1750,30 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                     })}
                   </div>
 
-                  {isManager && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={handleExportAuditExcel}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center space-x-1.5 shrink-0 transition"
+                      onClick={handleExportAuditPdf}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center space-x-1.5 shrink-0 transition cursor-pointer"
                     >
-                      <FileSpreadsheet className="w-4 h-4" />
+                      <FileDown className="w-4 h-4" />
                       <span>
-                        {tr('Ekspor Excel', 'Export Excel', 'Excel出力')} ({filteredLogs.length})
+                        {tr('Cetak PDF', 'Print PDF', 'PDF印刷')} ({filteredLogs.length})
                       </span>
                     </button>
-                  )}
+                    {isManager && (
+                      <button
+                        type="button"
+                        onClick={handleExportAuditExcel}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center space-x-1.5 shrink-0 transition cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" />
+                        <span>
+                          {tr('Ekspor Excel', 'Export Excel', 'Excel出力')} ({filteredLogs.length})
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Row 2: Search, Module Dropdown & Staff Dropdown */}

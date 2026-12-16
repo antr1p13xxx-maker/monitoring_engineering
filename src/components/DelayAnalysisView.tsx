@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CrossModuleDelegationInput,
   DelayBranchOverride,
   DelayExecutiveActionItem,
   DelayExecutiveSummary,
@@ -7,6 +8,7 @@ import {
   DelayRcaActionStatus,
   DelaySpkRca,
   EngineeringProject,
+  FourM1ECategory,
   RoleViewPermissions,
   UserRole
 } from '../types/engineering';
@@ -66,6 +68,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  UserCheck,
   X
 } from 'lucide-react';
 
@@ -97,6 +100,7 @@ interface DelayAnalysisViewProps {
   delaySummaries?: Record<string, DelayExecutiveSummary>;
   onSaveDelaySummary?: (scopeKey: string, summary: DelayExecutiveSummary) => void;
   rolePermissions?: RoleViewPermissions;
+  onDelegateAction?: (input: CrossModuleDelegationInput) => void;
 }
 
 export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
@@ -109,7 +113,8 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
   onUpdateDelayCause,
   delaySummaries = {},
   onSaveDelaySummary,
-  rolePermissions = ALL_PERMISSIONS_ENABLED
+  rolePermissions = ALL_PERMISSIONS_ENABLED,
+  onDelegateAction
 }) => {
   const { lang, tr, tx, formatMonth } = useI18n();
   const actionStatusLabels: Record<DelayRcaActionStatus, string> = {
@@ -1404,6 +1409,42 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
 
             {!isReadOnly && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {userRole === 'Manager' && onDelegateAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rawCat = String(spkCategoryDraft || activeSpkItem.classification || activeSpkItem.project.delayCategory || '');
+                      const mappedFactor: FourM1ECategory =
+                        rawCat === 'Man'
+                          ? 'Man'
+                          : rawCat === 'Tools' || rawCat === 'Machine'
+                          ? 'Machine'
+                          : rawCat === 'Material'
+                          ? 'Material'
+                          : rawCat === 'Environment'
+                          ? 'Environment'
+                          : 'Method';
+                      onDelegateAction({
+                        title: `Atasi Keterlambatan ${activeSpkItem.project.SPK}: ${activeSpkItem.project['Nama Project']}`,
+                        factor: mappedFactor,
+                        domain: 'Proses Kerja',
+                        priority: activeSpkItem.delayDays >= 7 ? 'Kritis' : 'Tinggi',
+                        relatedSpk: activeSpkItem.project.SPK,
+                        instruction:
+                          [spkRcaDraft.correctiveAction, spkRcaDraft.preventiveAction, spkRcaDraft.rootCause]
+                            .filter(Boolean)
+                            .join(' | ') ||
+                          `Tindak lanjuti keterlambatan (${activeSpkItem.delayDays} hari) pada ${activeSpkBottleneck.stalledStage || 'tahap aktif'}.`,
+                        picHint: spkRcaDraft.actionPic || activeSpkItem.project.PIC,
+                        dueDate: spkRcaDraft.actionDueDate || undefined
+                      });
+                    }}
+                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs cursor-pointer"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>{tr('Delegasikan 4M+1E', 'Delegate 4M+1E', '4M+1E委任')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleRegenerateSpkDraft}
@@ -2771,6 +2812,37 @@ export const DelayAnalysisView: React.FC<DelayAnalysisViewProps> = ({
                                   </div>
                                 ) : (
                                   <div className="inline-flex items-center gap-1">
+                                    {userRole === 'Manager' && onDelegateAction && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const branchVal = String(act.branch || '');
+                                          const factor: FourM1ECategory =
+                                            branchVal === 'Man'
+                                              ? 'Man'
+                                              : branchVal === 'Tools' || branchVal === 'Machine'
+                                              ? 'Machine'
+                                              : branchVal === 'Material'
+                                              ? 'Material'
+                                              : branchVal === 'Environment'
+                                              ? 'Environment'
+                                              : 'Method';
+                                          onDelegateAction({
+                                            title: `Action Plan Delay (${act.branch}): ${act.action.slice(0, 60)}`,
+                                            factor,
+                                            domain: 'Proses Kerja',
+                                            priority: 'Tinggi',
+                                            instruction: act.action,
+                                            picHint: act.pic,
+                                            dueDate: act.dueDate || undefined
+                                          });
+                                        }}
+                                        className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                                        title={tr('Delegasikan ke 4M+1E', 'Delegate to 4M+1E', '4M+1Eへ委任')}
+                                      >
+                                        <UserCheck className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => {

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Analysis4M1ECase,
+  CrossModuleDelegationInput,
   DelayRcaActionStatus,
   DesignFeedbackItem,
   EightDDiscipline,
@@ -28,6 +29,7 @@ import {
   Save,
   Search,
   Trash2,
+  UserCheck,
   X
 } from 'lucide-react';
 import { useI18n } from '../utils/i18n';
@@ -42,6 +44,7 @@ interface RcaEightDViewProps {
   analysis4m1eCases: Analysis4M1ECase[];
   onSaveReports: (nextReports: EightDReport[], activityMessage?: string) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+  onDelegateAction?: (input: CrossModuleDelegationInput) => void;
 }
 
 const SOURCE_TYPES: EightDSourceType[] = [
@@ -70,7 +73,8 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
   feedbackList,
   analysis4m1eCases,
   onSaveReports,
-  showToast
+  showToast,
+  onDelegateAction
 }) => {
   const { tx, tr, formatStatus } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
@@ -555,6 +559,42 @@ export const RcaEightDView: React.FC<RcaEightDViewProps> = ({
                         <option value="in_progress">{formatStatus('in_progress')}</option>
                         <option value="closed">{formatStatus('closed')}</option>
                       </select>
+
+                      {onDelegateAction && rep.status !== 'closed' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onDelegateAction({
+                              title: `Tindak Lanjut 8D (${rep.code}): ${rep.title}`,
+                              factor:
+                                rep.sourceType === 'K3 / Keselamatan'
+                                  ? 'Environment'
+                                  : rep.sourceType === 'Review Error' || rep.sourceType === 'Revisi Desain'
+                                  ? 'Method'
+                                  : 'Man',
+                              domain:
+                                rep.sourceType === 'K3 / Keselamatan'
+                                  ? 'K3 / Keselamatan'
+                                  : rep.sourceType === 'Review Error' || rep.sourceType === 'Revisi Desain'
+                                  ? 'Kualitas Engineering'
+                                  : 'Proses Kerja',
+                              priority: rep.severity,
+                              relatedSpk: rep.relatedSpk || '',
+                              instruction:
+                                [rep.d5CorrectivePlan, rep.d3Containment, rep.d4RootCause]
+                                  .filter(Boolean)
+                                  .join(' | ') || rep.title,
+                              picHint: rep.d1Team || '',
+                              sourceCaseCode: rep.code
+                            })
+                          }
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                          title={tr('Delegasikan ke 4M+1E', 'Delegate to 4M+1E', '4M+1Eへ委任')}
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>{tr('Delegasikan', 'Delegate', '委任')}</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"

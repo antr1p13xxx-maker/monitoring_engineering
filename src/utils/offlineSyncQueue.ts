@@ -14,7 +14,10 @@ export type OfflineMutationType =
   | 'role_access_save'
   | 'analysis_4m1e_save'
   | 'fmea_save'
-  | 'executive_workspace_save';
+  | 'executive_workspace_save'
+  | 'dfma_workspace_save'
+  | 'delegation_4m1e_save'
+  | 'staff_daily_focus_save';
 
 export interface OfflineMutationItem {
   id: string;

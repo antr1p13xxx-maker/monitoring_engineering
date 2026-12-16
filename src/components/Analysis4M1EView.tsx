@@ -3,8 +3,10 @@ import {
   Analysis4M1ECase,
   Analysis4M1EWorkspace,
   DelayRcaActionStatus,
+  DfmaAssessment,
   EngineeringProject,
   FourM1ECategory,
+  FourM1EDelegationTask,
   FourM1EDomain,
   FourM1ESeverity,
   KPIItem,
@@ -41,6 +43,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  UserCheck,
   X
 } from 'lucide-react';
 
@@ -51,9 +54,12 @@ interface Analysis4M1EViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   reviewErrorList: ReviewErrorItem[];
   kpiItems: KPIItem[];
+  dfmaAssessments?: DfmaAssessment[];
+  delegationTasks?: FourM1EDelegationTask[];
   workspace: Analysis4M1EWorkspace;
   onSaveWorkspace: (next: Analysis4M1EWorkspace, activityMessage?: string) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+  onDelegateFromCase?: (item: Analysis4M1ECase) => void;
 }
 
 const STATUS_LABELS: Record<DelayRcaActionStatus, string> = {
@@ -78,9 +84,12 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
   standartPartList,
   reviewErrorList,
   kpiItems,
+  dfmaAssessments = [],
+  delegationTasks = [],
   workspace,
   onSaveWorkspace,
-  showToast
+  showToast,
+  onDelegateFromCase
 }) => {
   const { lang, tr, formatStatus } = useI18n();
 
@@ -213,6 +222,8 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
       standartPartList,
       reviewErrorList,
       kpiItems,
+      dfmaAssessments,
+      delegationTasks,
       existingCases: cases,
       actorLabel
     });
@@ -1176,6 +1187,17 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
 
                       <td className="p-3 align-top text-center whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {onDelegateFromCase && (
+                            <button
+                              type="button"
+                              onClick={() => onDelegateFromCase(item)}
+                              className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1"
+                              title={tr('Delegasikan tindak lanjut 4M+1E ke staff', 'Delegate 4M+1E follow-up to staff', 'スタッフへ4M+1E改善タスクを委任')}
+                            >
+                              <UserCheck className="w-3 h-3" />
+                              <span>{tr('Delegasi', 'Delegate', '委任')}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openEditModal(item)}

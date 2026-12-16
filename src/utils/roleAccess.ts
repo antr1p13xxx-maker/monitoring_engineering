@@ -90,6 +90,12 @@ export const ROLE_PERMISSION_DEFINITIONS: RolePermissionDefinition[] = [
     label: 'Chat Tim Online',
     description: 'Akses tombol & panel obrolan real-time antar pengguna aktif',
     group: 'Panel & Data Sensitif'
+  },
+  {
+    key: 'staffActivityMonitor',
+    label: 'Monitor Aktivitas & Beban Kerja Staff',
+    description: 'Panel terpadu aktivitas staff, SPK aktif, delegasi 4M+1E, fokus harian & jejak audit (khusus Manager & Supervisor yang dicentang)',
+    group: 'Panel & Data Sensitif'
   }
 ];
 
@@ -125,12 +131,16 @@ export const ALL_PERMISSIONS_ENABLED: RoleViewPermissions = {
   cadDriveLink: true,
   exportData: true,
   auditLog: true,
-  teamChat: true
+  teamChat: true,
+  staffActivityMonitor: true
 };
 
 export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
   Manager: { ...ALL_PERMISSIONS_ENABLED },
-  Supervisor: { ...ALL_PERMISSIONS_ENABLED },
+  Supervisor: {
+    ...ALL_PERMISSIONS_ENABLED,
+    staffActivityMonitor: false
+  },
   Lead: {
     monitoringSpk: true,
     standartPart: true,
@@ -144,7 +154,8 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     cadDriveLink: true,
     exportData: true,
     auditLog: true,
-    teamChat: true
+    teamChat: true,
+    staffActivityMonitor: false
   },
   Designer: {
     monitoringSpk: true,
@@ -159,7 +170,8 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     cadDriveLink: true,
     exportData: true,
     auditLog: true,
-    teamChat: true
+    teamChat: true,
+    staffActivityMonitor: false
   },
   Drafter: {
     monitoringSpk: true,
@@ -174,7 +186,8 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     cadDriveLink: true,
     exportData: true,
     auditLog: true,
-    teamChat: true
+    teamChat: true,
+    staffActivityMonitor: false
   },
   Viewer: {
     monitoringSpk: true,
@@ -189,7 +202,8 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     cadDriveLink: true,
     exportData: true,
     auditLog: false,
-    teamChat: true
+    teamChat: true,
+    staffActivityMonitor: false
   },
   Tamu: {
     monitoringSpk: true,
@@ -204,7 +218,8 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     cadDriveLink: false,
     exportData: false,
     auditLog: false,
-    teamChat: true
+    teamChat: true,
+    staffActivityMonitor: false
   }
 };
 
@@ -251,6 +266,10 @@ export function normalizeRoleAccessConfig(raw?: unknown): RoleAccessConfig {
       !nextRolePerms.kpiDashboard
     ) {
       nextRolePerms.monitoringSpk = true;
+    }
+    // Monitor Aktivitas & Beban Kerja Staff hanya boleh diaktifkan untuk Supervisor (atas persetujuan Manager)
+    if (role !== 'Supervisor') {
+      nextRolePerms.staffActivityMonitor = false;
     }
     result[role] = nextRolePerms;
   });

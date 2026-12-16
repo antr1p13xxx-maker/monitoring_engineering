@@ -1318,6 +1318,277 @@ export const KPIView: React.FC<KPIViewProps> = ({
     }
   };
 
+  // Export Review Cost PDF
+  const handleExportReviewCostPDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text(
+        tr(
+          `LAPORAN REVIEW COST ENGINEERING (${formatMonth(costMonth)} ${activeYear})`,
+          `ENGINEERING COST REVIEW REPORT (${formatMonth(costMonth)} ${activeYear})`,
+          `設計コスト評価レポート (${formatMonth(costMonth)} ${activeYear})`
+        ),
+        14,
+        14
+      );
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(
+        `PT. Kurnia Mustika Indah Lestari • ${tr('Dicetak', 'Printed', '印刷')}: ${new Date().toLocaleDateString('id-ID')} • Total Proyek: ${costProjects.length}`,
+        14,
+        20
+      );
+
+      let totalBudget = 0;
+      let totalExpense = 0;
+
+      const body = costProjects.map((p, idx) => {
+        const entry = reviewCostList.find(
+          (c) => c.customer === p.Customer && c.projectName === p['Nama Project'] && c.month === costMonth
+        );
+        const anggaran = entry?.anggaran || 0;
+        const pengeluaran = entry?.pengeluaran || [];
+        const totalExp = pengeluaran.reduce((s, x) => s + x.amount, 0);
+        totalBudget += anggaran;
+        totalExpense += totalExp;
+        const ratio = anggaran > 0 ? `${((totalExp / anggaran) * 100).toFixed(1)}%` : '-';
+        const details =
+          pengeluaran.length > 0
+            ? pengeluaran.map((x) => `${x.desc}: Rp ${x.amount.toLocaleString('id-ID')}`).join(' | ')
+            : '-';
+        return [
+          idx + 1,
+          p.SPK || '-',
+          p.Customer || '-',
+          p['Nama Project'] || '-',
+          `Rp ${anggaran.toLocaleString('id-ID')}`,
+          `Rp ${totalExp.toLocaleString('id-ID')}`,
+          ratio,
+          details
+        ];
+      });
+
+      autoTable(doc, {
+        startY: 25,
+        head: [['No', 'SPK', 'Customer', 'Nama Project', 'Anggaran Design', 'Total Pengeluaran', 'Rasio %', 'Rincian Pengeluaran']],
+        body:
+          body.length > 0
+            ? [
+                ...body,
+                [
+                  '',
+                  '',
+                  '',
+                  'TOTAL',
+                  `Rp ${totalBudget.toLocaleString('id-ID')}`,
+                  `Rp ${totalExpense.toLocaleString('id-ID')}`,
+                  totalBudget > 0 ? `${((totalExpense / totalBudget) * 100).toFixed(1)}%` : '-',
+                  ''
+                ]
+              ]
+            : [['-', '-', '-', tr('Tidak ada data proyek pada bulan ini.', 'No projects for this month.', '該当月の案件なし'), '-', '-', '-', '-']],
+        theme: 'grid',
+        headStyles: { fillColor: [202, 138, 4], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 }
+      });
+
+      doc.save(`Review_Cost_Engineering_${costMonth}_${activeYear}.pdf`);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Export Review Error PDF
+  const handleExportReviewErrorPDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text(
+        tr(
+          `LAPORAN REVIEW DRAWING & DESIGN ERROR (${formatMonth(errorMonth)} ${activeYear})`,
+          `DRAWING & DESIGN ERROR REVIEW REPORT (${formatMonth(errorMonth)} ${activeYear})`,
+          `図面・設計エラー評価レポート (${formatMonth(errorMonth)} ${activeYear})`
+        ),
+        14,
+        14
+      );
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(
+        `PT. Kurnia Mustika Indah Lestari • ${tr('Dicetak', 'Printed', '印刷')}: ${new Date().toLocaleDateString('id-ID')} • Total Proyek: ${errorProjects.length}`,
+        14,
+        20
+      );
+
+      let totalDrawings = 0;
+      let totalErrors = 0;
+
+      const body = errorProjects.map((p, idx) => {
+        const entry = reviewErrorList.find(
+          (e) => e.customer === p.Customer && e.projectName === p['Nama Project'] && e.month === errorMonth
+        );
+        const errors = entry?.errors || [];
+        const qty = Number(p['Qty Drawing'] || 0);
+        totalDrawings += qty;
+        totalErrors += errors.length;
+        const errRate = qty > 0 ? `${((errors.length / qty) * 100).toFixed(1)}%` : '0.0%';
+        const details =
+          errors.length > 0
+            ? errors.map((e, i) => `${i + 1}. ${e.partName}: ${e.feedback}`).join(' | ')
+            : 'Zero Error';
+        return [
+          idx + 1,
+          p.SPK || '-',
+          p.Customer || '-',
+          p['Nama Project'] || '-',
+          qty,
+          errors.length,
+          errRate,
+          details
+        ];
+      });
+
+      autoTable(doc, {
+        startY: 25,
+        head: [['No', 'SPK', 'Customer', 'Nama Project', 'Qty Drawing', 'Jml Error', 'Error Rate', 'Detail Part & Temuan Error']],
+        body:
+          body.length > 0
+            ? [
+                ...body,
+                [
+                  '',
+                  '',
+                  '',
+                  'TOTAL',
+                  totalDrawings,
+                  totalErrors,
+                  totalDrawings > 0 ? `${((totalErrors / totalDrawings) * 100).toFixed(1)}%` : '0.0%',
+                  ''
+                ]
+              ]
+            : [['-', '-', '-', tr('Tidak ada data proyek pada bulan ini.', 'No projects for this month.', '該当月の案件なし'), '-', '-', '-', '-']],
+        theme: 'grid',
+        headStyles: { fillColor: [220, 38, 38], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 }
+      });
+
+      doc.save(`Review_Drawing_Error_${errorMonth}_${activeYear}.pdf`);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Export Quarterly Q1-Q4 PDF
+  const handleExportQuarterlyPDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text(
+        tr(
+          `ANALISIS KUARTALAN KPI ENGINEERING Q1–Q4 TAHUN ${activeYear}`,
+          `QUARTERLY ENGINEERING KPI ANALYSIS Q1–Q4 (${activeYear})`,
+          `エンジニアリングKPI 四半期分析 Q1〜Q4 (${activeYear}年)`
+        ),
+        14,
+        14
+      );
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(
+        `PT. Kurnia Mustika Indah Lestari • ${tr('Dicetak', 'Printed', '印刷')}: ${new Date().toLocaleDateString('id-ID')}`,
+        14,
+        20
+      );
+
+      const calcRowQuarter = (item: KPIItem, months: readonly string[]) => {
+        const vals = months
+          .map((m) => item.months[m])
+          .filter((v): v is number => v !== null && v !== undefined && !isNaN(Number(v)));
+        if (vals.length === 0) return '-';
+        const avg = vals.reduce((s, v) => s + Number(v), 0) / vals.length;
+        return item.unit === '%' ? `${avg.toFixed(1)}%` : avg.toFixed(1);
+      };
+
+      autoTable(doc, {
+        startY: 25,
+        head: [['No', 'Quality Objective', 'KPI', 'Bobot', 'Target', 'Q1 (Jan-Mar)', 'Q2 (Apr-Jun)', 'Q3 (Jul-Sep)', 'Q4 (Okt-Des)', 'Rata-rata Tahunan']],
+        body: syncedKpiList.map((item) => [
+          item.no,
+          item.objective,
+          item.kpi,
+          `${Math.round(item.bobot * 100)}%`,
+          item.target,
+          calcRowQuarter(item, ['Jan', 'Feb', 'Mar']),
+          calcRowQuarter(item, ['Apr', 'Mei', 'Jun']),
+          calcRowQuarter(item, ['Jul', 'Aug', 'Sep']),
+          calcRowQuarter(item, ['Okt', 'Nop', 'Des']),
+          calcRowQuarter(item, MONTH_NAMES)
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [4, 120, 87], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 }
+      });
+
+      doc.save(`Analisis_Kuartalan_KPI_${activeYear}.pdf`);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Export KPI Audit Trail PDF
+  const handleExportKpiAuditPDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text(
+        tr(
+          `LAPORAN AUDIT TRAIL & LOG PERUBAHAN KPI (${activeYear})`,
+          `KPI AUDIT TRAIL & CHANGE LOG REPORT (${activeYear})`,
+          `KPI監査証跡・変更ログ報告書 (${activeYear})`
+        ),
+        14,
+        14
+      );
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(
+        `${tr('Total Log', 'Total Logs', '総ログ数')}: ${auditLogs.length} | ${tr('Dicetak', 'Printed', '印刷')}: ${new Date().toLocaleDateString('id-ID')}`,
+        14,
+        20
+      );
+
+      autoTable(doc, {
+        startY: 25,
+        head: [['No', 'Waktu (WIB)', 'Pengguna & Role', 'Modul', 'Aktivitas / Detail Perubahan', 'Tahun', 'Bulan', 'Nilai Baru']],
+        body:
+          auditLogs.length > 0
+            ? auditLogs.map((log, i) => [
+                i + 1,
+                log.timestamp || '-',
+                log.user || '-',
+                log.module || 'KPI',
+                log.activity || '-',
+                log.year || '-',
+                log.month || '-',
+                log.newValue || '-'
+              ])
+            : [['-', '-', '-', '-', tr('Belum ada catatan audit log.', 'No audit logs recorded yet.', '記録なし'), '-', '-', '-']],
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+        bodyStyles: { fontSize: 7.5 }
+      });
+
+      doc.save(`Audit_Trail_KPI_${activeYear}.pdf`);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   // Custom tooltip for Recharts Trends chart
   const TrendCustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
@@ -3845,7 +4116,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 {tr('Kelola anggaran vs rincian pengeluaran per project (Sumber data Efisiensi Biaya Desain)', 'Manage budget vs itemized expenses per project (Design Cost Efficiency source)', '案件ごとの予算と支出明細を管理（設計コスト効率のデータ元）')}
               </p>
             </div>
-            <div className="flex items-center justify-between sm:justify-start space-x-2 w-full md:w-auto">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full md:w-auto">
               <label className="text-xs font-semibold text-slate-600 shrink-0">{tr('Pilih Bulan:', 'Select Month:', '月を選択:')}</label>
               <select
                 value={costMonth}
@@ -3856,6 +4127,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <option key={m} value={MONTH_FULL_NAMES[m]}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                 ))}
               </select>
+              {rolePermissions.exportData && (
+                <button
+                  type="button"
+                  onClick={handleExportReviewCostPDF}
+                  className="px-3.5 py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4 shrink-0" />
+                  <span>{tr('Cetak PDF', 'Print PDF', 'PDF印刷')}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -4169,7 +4450,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 {tr('Pencatatan rincian kesalahan drawing yang ditemukan saat trial atau produksi manufaktur', 'Logging drawing error details found during trial or manufacturing production', '試作・製造工程で発見された図面エラー明細の記録')}
               </p>
             </div>
-            <div className="flex items-center justify-between sm:justify-start space-x-2 w-full md:w-auto">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full md:w-auto">
               <label className="text-xs font-semibold text-slate-600 shrink-0">{tr('Pilih Bulan:', 'Select Month:', '月を選択:')}</label>
               <select
                 value={errorMonth}
@@ -4180,6 +4461,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <option key={m} value={MONTH_FULL_NAMES[m]}>{formatMonth(MONTH_FULL_NAMES[m])}</option>
                 ))}
               </select>
+              {rolePermissions.exportData && (
+                <button
+                  type="button"
+                  onClick={handleExportReviewErrorPDF}
+                  className="px-3.5 py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4 shrink-0" />
+                  <span>{tr('Cetak PDF', 'Print PDF', 'PDF印刷')}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -4558,9 +4849,21 @@ export const KPIView: React.FC<KPIViewProps> = ({
       {/* SUBTAB 7: ANALISIS Q1 - Q4 */}
       {activeTab === 'quarterly' && (
         <div className="bg-white p-3.5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 sm:space-y-6">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr(`Analisis Kuartalan (Q1 – Q4) KPI ${activeYear}`, `Quarterly KPI Analysis (Q1 – Q4) ${activeYear}`, `四半期KPI分析 (Q1〜Q4) ${activeYear}年`)}</h3>
-            <p className="text-xs text-slate-500">{tr('Evaluasi pencapaian performa departemen engineering per kuartal', 'Quarterly engineering department performance evaluation', 'エンジニアリング部の四半期別パフォーマンス評価')}</p>
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr(`Analisis Kuartalan (Q1 – Q4) KPI ${activeYear}`, `Quarterly KPI Analysis (Q1 – Q4) ${activeYear}`, `四半期KPI分析 (Q1〜Q4) ${activeYear}年`)}</h3>
+              <p className="text-xs text-slate-500">{tr('Evaluasi pencapaian performa departemen engineering per kuartal', 'Quarterly engineering department performance evaluation', 'エンジニアリング部の四半期別パフォーマンス評価')}</p>
+            </div>
+            {rolePermissions.exportData && (
+              <button
+                type="button"
+                onClick={handleExportQuarterlyPDF}
+                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
+              >
+                <FileDown className="w-4 h-4 shrink-0" />
+                <span>{tr('Cetak PDF Kuartalan', 'Print Quarterly PDF', '四半期PDF印刷')}</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
@@ -4871,11 +5174,23 @@ export const KPIView: React.FC<KPIViewProps> = ({
       {/* SUBTAB 9: AUDIT TRAIL */}
       {activeTab === 'audit' && (
         <div className="bg-white p-3.5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr('Audit Trail & Log Perubahan KPI', 'KPI Audit Trail & Change Log', 'KPI監査証跡・変更ログ')}</h3>
-            <p className="text-xs text-slate-500">
-              {tr('Riwayat pencatatan aktivitas pembaruan nilai aktual dan otentikasi role', 'Log history of actual value updates and role authentication', '実績値更新とロール認証の履歴記録')}
-            </p>
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800">{tr('Audit Trail & Log Perubahan KPI', 'KPI Audit Trail & Change Log', 'KPI監査証跡・変更ログ')}</h3>
+              <p className="text-xs text-slate-500">
+                {tr('Riwayat pencatatan aktivitas pembaruan nilai aktual dan otentikasi role', 'Log history of actual value updates and role authentication', '実績値更新とロール認証の履歴記録')}
+              </p>
+            </div>
+            {rolePermissions.exportData && (
+              <button
+                type="button"
+                onClick={handleExportKpiAuditPDF}
+                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
+              >
+                <FileDown className="w-4 h-4 shrink-0" />
+                <span>{tr('Cetak PDF Audit KPI', 'Print KPI Audit PDF', 'KPI監査PDF印刷')}</span>
+              </button>
+            )}
           </div>
 
           {/* Mobile Audit Cards */}

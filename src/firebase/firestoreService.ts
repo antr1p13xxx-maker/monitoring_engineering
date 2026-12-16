@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, Delegation4M1EWorkspace, StaffDailyFocusWorkspace } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -30,9 +30,11 @@ import {
   DEFAULT_ROLE_ACCESS_CONFIG,
   normalizeRoleAccessConfig
 } from '../utils/roleAccess';
-import { normalize4M1EWorkspace } from '../utils/analysis4m1e';
+import { normalize4M1EWorkspace, normalizeDelegation4M1EWorkspace } from '../utils/analysis4m1e';
 import { normalizeFmeaWorkspace } from '../utils/executiveAnalytics';
 import { normalizeExecutiveWorkspace } from '../utils/spcAndEightD';
+import { normalizeDfmaWorkspace } from '../utils/dfmaAnalysis';
+import { normalizeStaffDailyFocusWorkspace } from '../utils/staffActivityMonitor';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -53,10 +55,16 @@ const ROLE_ACCESS_CONFIG_DOC_ID = 'role_access_permissions';
 const ROLE_ACCESS_CONFIG_LOCAL_KEY = 'eng_role_access_config';
 const ANALYSIS_4M1E_DOC_ID = 'analysis_4m1e_records';
 const ANALYSIS_4M1E_LOCAL_KEY = 'eng_analysis_4m1e_v1';
+const DELEGATION_4M1E_DOC_ID = 'delegation_4m1e_tasks';
+const DELEGATION_4M1E_LOCAL_KEY = 'eng_delegation_4m1e_v1';
 const FMEA_DOC_ID = 'fmea_risk_register';
 const FMEA_LOCAL_KEY = 'eng_fmea_register_v1';
 const EXECUTIVE_WORKSPACE_DOC_ID = 'executive_analytics_suite';
 const EXECUTIVE_WORKSPACE_LOCAL_KEY = 'eng_executive_analytics_suite_v1';
+const DFMA_WORKSPACE_DOC_ID = 'dfma_design_workspace';
+const DFMA_WORKSPACE_LOCAL_KEY = 'eng_dfma_workspace_v1';
+const STAFF_DAILY_FOCUS_DOC_ID = 'staff_daily_focus_notes';
+const STAFF_DAILY_FOCUS_LOCAL_KEY = 'eng_staff_daily_focus_v1';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -1837,6 +1845,258 @@ export async function saveExecutiveWorkspaceToFirestore(
   });
 }
 
+export function loadDfmaWorkspaceLocally(): DfmaWorkspace {
+  try {
+    const raw = localStorage.getItem(DFMA_WORKSPACE_LOCAL_KEY);
+    if (!raw) return normalizeDfmaWorkspace(null);
+    return normalizeDfmaWorkspace(JSON.parse(raw));
+  } catch {
+    return normalizeDfmaWorkspace(null);
+  }
+}
+
+export function saveDfmaWorkspaceLocally(workspace: DfmaWorkspace): void {
+  try {
+    localStorage.setItem(
+      DFMA_WORKSPACE_LOCAL_KEY,
+      JSON.stringify(normalizeDfmaWorkspace(workspace))
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreDfmaWorkspace(
+  onUpdate: (workspace: DfmaWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DFMA_WORKSPACE_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeDfmaWorkspace(parsed);
+          saveDfmaWorkspaceLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore DFMA Workspace listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveDfmaWorkspaceToFirestore(
+  workspace: DfmaWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeDfmaWorkspace(workspace);
+  saveDfmaWorkspaceLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DFMA_WORKSPACE_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'dfma_workspace_save',
+    coalesceKey: `dfma_workspace:${DFMA_WORKSPACE_DOC_ID}`,
+    label: `Simpan Workspace DFMA (${normalized.assessments.length} analisa, ${normalized.guidelines.length} panduan)`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: DFMA_WORKSPACE_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
+export function loadDelegation4M1ELocally(): Delegation4M1EWorkspace {
+  try {
+    const raw = localStorage.getItem(DELEGATION_4M1E_LOCAL_KEY);
+    if (!raw) return normalizeDelegation4M1EWorkspace(null);
+    return normalizeDelegation4M1EWorkspace(JSON.parse(raw));
+  } catch {
+    return normalizeDelegation4M1EWorkspace(null);
+  }
+}
+
+export function saveDelegation4M1ELocally(workspace: Delegation4M1EWorkspace): void {
+  try {
+    localStorage.setItem(
+      DELEGATION_4M1E_LOCAL_KEY,
+      JSON.stringify(normalizeDelegation4M1EWorkspace(workspace))
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreDelegation4M1E(
+  onUpdate: (workspace: Delegation4M1EWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DELEGATION_4M1E_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeDelegation4M1EWorkspace(parsed);
+          saveDelegation4M1ELocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore Delegation 4M+1E listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveDelegation4M1EToFirestore(
+  workspace: Delegation4M1EWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeDelegation4M1EWorkspace(workspace);
+  saveDelegation4M1ELocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, DELEGATION_4M1E_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'delegation_4m1e_save',
+    coalesceKey: `delegation_4m1e:${DELEGATION_4M1E_DOC_ID}`,
+    label: `Simpan Delegasi 4M+1E (${normalized.tasks.length} tugas)`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: DELEGATION_4M1E_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
+// ============================================================
+// CATATAN FOKUS KERJA HARIAN STAFF
+// ============================================================
+
+export function loadStaffDailyFocusLocally(): StaffDailyFocusWorkspace {
+  try {
+    const raw = localStorage.getItem(STAFF_DAILY_FOCUS_LOCAL_KEY);
+    if (raw) {
+      return normalizeStaffDailyFocusWorkspace(JSON.parse(raw));
+    }
+  } catch {
+    // Ignore local storage read error
+  }
+  return normalizeStaffDailyFocusWorkspace();
+}
+
+export function saveStaffDailyFocusLocally(workspace: StaffDailyFocusWorkspace): void {
+  try {
+    localStorage.setItem(
+      STAFF_DAILY_FOCUS_LOCAL_KEY,
+      JSON.stringify(normalizeStaffDailyFocusWorkspace(workspace))
+    );
+  } catch {
+    // Ignore local storage quota error
+  }
+}
+
+export function subscribeToFirestoreStaffDailyFocus(
+  onUpdate: (workspace: StaffDailyFocusWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, STAFF_DAILY_FOCUS_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!snapshot.exists()) {
+        onUpdate(loadStaffDailyFocusLocally());
+        return;
+      }
+      const data = snapshot.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeStaffDailyFocusWorkspace(parsed);
+          saveStaffDailyFocusLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore Staff Daily Focus listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveStaffDailyFocusToFirestore(
+  workspace: StaffDailyFocusWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeStaffDailyFocusWorkspace(workspace);
+  saveStaffDailyFocusLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, STAFF_DAILY_FOCUS_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'staff_daily_focus_save',
+    coalesceKey: `staff_daily_focus:${STAFF_DAILY_FOCUS_DOC_ID}`,
+    label: `Simpan Fokus Kerja Harian (${normalized.notes.length} catatan)`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: STAFF_DAILY_FOCUS_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Staff',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -1912,6 +2172,27 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
       break;
     case 'executive_workspace_save':
       await saveExecutiveWorkspaceToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'dfma_workspace_save':
+      await saveDfmaWorkspaceToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'delegation_4m1e_save':
+      await saveDelegation4M1EToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'staff_daily_focus_save':
+      await saveStaffDailyFocusToFirestore(
         item.payload.workspace,
         item.payload.updatedBy,
         { bypassQueue: true }

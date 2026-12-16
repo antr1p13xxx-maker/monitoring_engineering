@@ -86,7 +86,16 @@ import {
   saveFmeaToFirestore,
   loadExecutiveWorkspaceLocally,
   subscribeToFirestoreExecutiveWorkspace,
-  saveExecutiveWorkspaceToFirestore
+  saveExecutiveWorkspaceToFirestore,
+  loadDfmaWorkspaceLocally,
+  subscribeToFirestoreDfmaWorkspace,
+  saveDfmaWorkspaceToFirestore,
+  loadDelegation4M1ELocally,
+  subscribeToFirestoreDelegation4M1E,
+  saveDelegation4M1EToFirestore,
+  loadStaffDailyFocusLocally,
+  subscribeToFirestoreStaffDailyFocus,
+  saveStaffDailyFocusToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -112,7 +121,11 @@ import {
   RoleViewPermissions,
   Analysis4M1EWorkspace,
   FmeaWorkspace,
-  ExecutiveAnalyticsWorkspace
+  ExecutiveAnalyticsWorkspace,
+  DfmaWorkspace,
+  Delegation4M1EWorkspace,
+  StaffDailyFocusNote,
+  StaffDailyFocusWorkspace
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -139,6 +152,10 @@ import {
   isReadOnlyRole,
   normalizeRoleAccessConfig
 } from './utils/roleAccess';
+import {
+  isDelegationAssignedToUser,
+  normalizeDelegationTask
+} from './utils/analysis4m1e';
 import { normalizePendingNotes } from './utils/pendingNotes';
 import { I18nProvider, useI18n } from './utils/i18n';
 import { CheckCircle2, AlertCircle, Info, Sparkles, Flame, MessageCircle, X } from 'lucide-react';
@@ -186,7 +203,7 @@ export default function App() {
     }
     return null;
   });
-  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics'>('drawingProjects');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor'>('drawingProjects');
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState<boolean>(false);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
     try {
@@ -301,6 +318,18 @@ export default function App() {
 
   const [executiveWorkspace, setExecutiveWorkspace] = useState<ExecutiveAnalyticsWorkspace>(() =>
     loadExecutiveWorkspaceLocally()
+  );
+
+  const [dfmaWorkspace, setDfmaWorkspace] = useState<DfmaWorkspace>(() =>
+    loadDfmaWorkspaceLocally()
+  );
+
+  const [delegation4m1eWorkspace, setDelegation4m1eWorkspace] = useState<Delegation4M1EWorkspace>(() =>
+    loadDelegation4M1ELocally()
+  );
+
+  const [staffDailyFocusWorkspace, setStaffDailyFocusWorkspace] = useState<StaffDailyFocusWorkspace>(() =>
+    loadStaffDailyFocusLocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -1026,6 +1055,21 @@ export default function App() {
       setExecutiveWorkspace(ws);
     });
 
+    // 15. Real-time DFMA Workspace (Guidelines & Project Assessments) Listener
+    const unsubDfmaWorkspace = subscribeToFirestoreDfmaWorkspace((ws) => {
+      setDfmaWorkspace(ws);
+    });
+
+    // 16. Real-time Delegasi 4M + 1E Workspace Listener
+    const unsubDelegation4m1e = subscribeToFirestoreDelegation4M1E((ws) => {
+      setDelegation4m1eWorkspace(ws);
+    });
+
+    // 17. Real-time Catatan Fokus Kerja Harian Staff Listener
+    const unsubStaffDailyFocus = subscribeToFirestoreStaffDailyFocus((ws) => {
+      setStaffDailyFocusWorkspace(ws);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -1043,6 +1087,9 @@ export default function App() {
       unsubAnalysis4m1e();
       unsubFmea();
       unsubExecutiveWorkspace();
+      unsubDfmaWorkspace();
+      unsubDelegation4m1e();
+      unsubStaffDailyFocus();
     };
   }, [activeYear]);
 
@@ -1125,8 +1172,14 @@ export default function App() {
         (monitoringSubTab === 'delayAnalysis' &&
           effectiveRolePermissions.delayAnalysis &&
           !isReadOnlyRole(userRole)) ||
+        (monitoringSubTab === 'delegation4m1e' && !isReadOnlyRole(userRole)) ||
+        (monitoringSubTab === 'dfmaGuide' &&
+          (effectiveRolePermissions.monitoringSpk || userRole === 'Manager')) ||
         (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager') ||
-        (monitoringSubTab === 'executiveAnalytics' && userRole === 'Manager'));
+        (monitoringSubTab === 'executiveAnalytics' && userRole === 'Manager') ||
+        (monitoringSubTab === 'staffMonitor' &&
+          (userRole === 'Manager' ||
+            (userRole === 'Supervisor' && effectiveRolePermissions.staffActivityMonitor))));
 
     const isCurrentAllowed =
       isCurrentMonitoringAllowed ||
@@ -2020,6 +2073,143 @@ export default function App() {
       activity: activityMessage || 'Perbarui data RCA 8D / Six Sigma SPC',
       newValue: `8D: ${stampedWorkspace.eightDReports.length}, SPC: ${stampedWorkspace.spcDatasets.length}`
     });
+  };
+
+  const handleSaveDfmaWorkspace = (
+    nextWorkspace: DfmaWorkspace,
+    activityMessage?: string
+  ) => {
+    if (userRole !== 'Manager') {
+      showToast('Hanya Manager yang dapat membuat, mengedit, atau menyetujui analisa DFMA.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const stampedWorkspace: DfmaWorkspace = {
+      ...nextWorkspace,
+      updatedBy: actor,
+      updatedAt: new Date().toISOString()
+    };
+    setDfmaWorkspace(stampedWorkspace);
+    saveDfmaWorkspaceToFirestore(stampedWorkspace, actor).catch((err) =>
+      console.warn('Firestore DFMA Workspace save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'DFMA & Panduan Desain (Manager)',
+      activity: activityMessage || 'Perbarui data DFMA & Design Guidelines',
+      newValue: `${stampedWorkspace.assessments.length} analisa, ${stampedWorkspace.guidelines.length} panduan`
+    });
+  };
+
+  const handleSaveDelegation4M1E = (
+    nextWorkspace: Delegation4M1EWorkspace,
+    activityMessage?: string
+  ) => {
+    if (isReadOnlyRole(userRole)) {
+      showToast('Akses Dibatasi: Tamu/Viewer tidak dapat mengubah tugas Delegasi 4M+1E.', 'error');
+      return;
+    }
+
+    const actor = getActorLabel();
+    const nowIso = new Date().toISOString();
+    let validatedTasks = nextWorkspace.tasks || [];
+
+    // Enforce field-level authority when non-Manager saves
+    if (userRole !== 'Manager') {
+      validatedTasks = delegation4m1eWorkspace.tasks.map((prevTask) => {
+        const incoming = validatedTasks.find((t) => t.id === prevTask.id);
+        if (!incoming) return prevTask;
+
+        const isOwn = isDelegationAssignedToUser(prevTask, activeStaff);
+        const allowSupervisorNote = userRole === 'Supervisor';
+        if (!isOwn && !allowSupervisorNote) return prevTask;
+
+        const safeStatus =
+          isOwn &&
+          (incoming.status === 'open' ||
+            incoming.status === 'in_progress' ||
+            incoming.status === 'pending_verification') &&
+          prevTask.status !== 'closed'
+            ? incoming.status
+            : prevTask.status;
+
+        return normalizeDelegationTask({
+          ...prevTask,
+          status: safeStatus,
+          progressPct: isOwn && prevTask.status !== 'closed' ? incoming.progressPct : prevTask.progressPct,
+          executionNote: isOwn ? incoming.executionNote : prevTask.executionNote,
+          supervisorNote: allowSupervisorNote ? incoming.supervisorNote : prevTask.supervisorNote,
+          submittedAt: isOwn ? incoming.submittedAt : prevTask.submittedAt,
+          updatedBy: actor,
+          updatedAt: nowIso
+        });
+      });
+    }
+
+    const stampedWorkspace: Delegation4M1EWorkspace = {
+      tasks: validatedTasks,
+      updatedBy: actor,
+      updatedAt: nowIso
+    };
+    setDelegation4m1eWorkspace(stampedWorkspace);
+    saveDelegation4M1EToFirestore(stampedWorkspace, actor).catch((err) =>
+      console.warn('Firestore Delegation 4M+1E save error:', err)
+    );
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Delegasi 4M + 1E',
+      activity: activityMessage || 'Perbarui tugas Delegasi 4M + 1E',
+      newValue: `${stampedWorkspace.tasks.length} tugas delegasi`
+    });
+  };
+
+  const handleSaveStaffDailyFocusNote = async (note: StaffDailyFocusNote) => {
+    if (isReadOnlyRole(userRole) || !activeStaff) {
+      showToast('Hanya staff aktif yang dapat mengisi catatan fokus kerja harian.', 'error');
+      return;
+    }
+
+    const actor = getActorLabel();
+    const nowIso = new Date().toISOString();
+    const stampedNote: StaffDailyFocusNote = {
+      ...note,
+      staffId: activeStaff.id,
+      staffName: activeStaff.name,
+      staffRole: activeStaff.role,
+      updatedAt: nowIso
+    };
+
+    const existingNotes = staffDailyFocusWorkspace.notes || [];
+    const filtered = existingNotes.filter(
+      (n) =>
+        !(
+          n.date === stampedNote.date &&
+          ((stampedNote.staffId && n.staffId === stampedNote.staffId) ||
+            n.staffName.trim().toLowerCase() === stampedNote.staffName.trim().toLowerCase())
+        )
+    );
+
+    const nextWorkspace: StaffDailyFocusWorkspace = {
+      notes: [stampedNote, ...filtered],
+      updatedBy: actor,
+      updatedAt: nowIso
+    };
+
+    setStaffDailyFocusWorkspace(nextWorkspace);
+    await saveStaffDailyFocusToFirestore(nextWorkspace, actor);
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Fokus Kerja Harian Staff',
+      activity: `Catat fokus harian (${stampedNote.date})`,
+      newValue: `${stampedNote.focusTitle}${stampedNote.relatedSpk ? ` [${stampedNote.relatedSpk}]` : ''}`
+    });
+    showToast('Catatan fokus kerja hari ini berhasil disimpan.', 'success');
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
@@ -2992,6 +3182,16 @@ export default function App() {
             onSaveFmeaWorkspace={handleSaveFmeaWorkspace}
             executiveWorkspace={executiveWorkspace}
             onSaveExecutiveWorkspace={handleSaveExecutiveWorkspace}
+            dfmaWorkspace={dfmaWorkspace}
+            onSaveDfmaWorkspace={handleSaveDfmaWorkspace}
+            delegation4m1eWorkspace={delegation4m1eWorkspace}
+            onSaveDelegation4M1E={handleSaveDelegation4M1E}
+            staffDailyFocusWorkspace={staffDailyFocusWorkspace}
+            onSaveStaffDailyFocusNote={handleSaveStaffDailyFocusNote}
+            auditLogs={auditLogs}
+            onlineSessions={activeOnlineSessions}
+            staffAccounts={staffAccounts}
+            activeStaff={activeStaff}
             actorLabel={getActorLabel()}
           />
         )}
