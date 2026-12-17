@@ -32,6 +32,12 @@ export const ROLE_PERMISSION_DEFINITIONS: RolePermissionDefinition[] = [
     group: 'Menu Utama'
   },
   {
+    key: 'dfmaGuide',
+    label: 'DFMA & Guide Desain',
+    description: 'Tab panduan rekayasa DFM/DFA & scorecard kesiapan desain proyek (Viewer tidak dapat melihat)',
+    group: 'Menu Utama'
+  },
+  {
     key: 'barcodes',
     label: 'Barcode Kastamer & SPK',
     description: 'Halaman QR/Barcode kastamer, scan kamera & lacak progres SPK',
@@ -122,6 +128,7 @@ export const ALL_PERMISSIONS_ENABLED: RoleViewPermissions = {
   monitoringSpk: true,
   standartPart: true,
   delayAnalysis: true,
+  dfmaGuide: true,
   barcodes: true,
   kpiDashboard: true,
   monitoringCharts: true,
@@ -145,6 +152,7 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     monitoringSpk: true,
     standartPart: true,
     delayAnalysis: true,
+    dfmaGuide: true,
     barcodes: true,
     kpiDashboard: true,
     monitoringCharts: true,
@@ -161,6 +169,7 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     monitoringSpk: true,
     standartPart: true,
     delayAnalysis: true,
+    dfmaGuide: true,
     barcodes: true,
     kpiDashboard: true,
     monitoringCharts: true,
@@ -177,6 +186,7 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     monitoringSpk: true,
     standartPart: true,
     delayAnalysis: true,
+    dfmaGuide: true,
     barcodes: true,
     kpiDashboard: true,
     monitoringCharts: true,
@@ -193,6 +203,7 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     monitoringSpk: true,
     standartPart: true,
     delayAnalysis: false,
+    dfmaGuide: false,
     barcodes: true,
     kpiDashboard: true,
     monitoringCharts: true,
@@ -209,6 +220,7 @@ export const DEFAULT_ROLE_ACCESS_CONFIG: RoleAccessConfig = {
     monitoringSpk: true,
     standartPart: false,
     delayAnalysis: false,
+    dfmaGuide: false,
     barcodes: true,
     kpiDashboard: false,
     monitoringCharts: true,
@@ -270,6 +282,10 @@ export function normalizeRoleAccessConfig(raw?: unknown): RoleAccessConfig {
     // Monitor Aktivitas & Beban Kerja Staff hanya boleh diaktifkan untuk Supervisor (atas persetujuan Manager)
     if (role !== 'Supervisor') {
       nextRolePerms.staffActivityMonitor = false;
+    }
+    // DFMA & Guide Desain tidak boleh dilihat oleh Viewer maupun Tamu
+    if (isGuestRole(role)) {
+      nextRolePerms.dfmaGuide = false;
     }
     result[role] = nextRolePerms;
   });

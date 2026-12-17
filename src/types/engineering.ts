@@ -4,6 +4,7 @@ export type RolePermissionKey =
   | 'monitoringSpk'
   | 'standartPart'
   | 'delayAnalysis'
+  | 'dfmaGuide'
   | 'barcodes'
   | 'kpiDashboard'
   | 'monitoringCharts'

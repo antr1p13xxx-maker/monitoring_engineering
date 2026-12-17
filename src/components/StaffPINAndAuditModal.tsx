@@ -142,6 +142,15 @@ const getPermTranslation = (
           'フィッシュボーン6M+環境・パレート80/20・要約・SPK別RCA分析タブ'
         )
       };
+    case 'dfmaGuide':
+      return {
+        label: tr('DFMA & Guide Desain', 'DFMA & Design Guide', 'DFMA・設計ガイド'),
+        description: tr(
+          'Tab panduan rekayasa DFM/DFA & scorecard kesiapan desain proyek (Viewer tidak dapat melihat)',
+          'DFM/DFA engineering guide & design readiness scorecard tab (hidden from Viewer)',
+          'DFM/DFA設計ガイド・設計評価スコアカードタブ（Viewer非表示）'
+        )
+      };
     case 'barcodes':
       return {
         label: tr('Barcode Kastamer & SPK', 'Customer & SPK Barcodes', '顧客・SPKバーコード'),
@@ -1505,6 +1514,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                             monitoringSpk: true,
                             standartPart: false,
                             delayAnalysis: false,
+                            dfmaGuide: false,
                             barcodes: true,
                             kpiDashboard: false,
                             monitoringCharts: false,
@@ -1597,13 +1607,16 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                             {defs.map((def) => {
                               const isStaffMonitorLocked =
                                 def.key === 'staffActivityMonitor' && selectedConfigRole !== 'Supervisor';
-                              const checked = isStaffMonitorLocked ? false : Boolean(currentRolePerms[def.key]);
+                              const isDfmaGuestLocked =
+                                def.key === 'dfmaGuide' && isGuestRole(selectedConfigRole);
+                              const isLocked = isStaffMonitorLocked || isDfmaGuestLocked;
+                              const checked = isLocked ? false : Boolean(currentRolePerms[def.key]);
                               const permText = getPermTranslation(def.key, def.label, def.description, tr);
                               return (
                                 <label
                                   key={def.key}
                                   className={`flex items-start gap-3 p-3 rounded-xl border transition ${
-                                    isStaffMonitorLocked
+                                    isLocked
                                       ? 'bg-slate-100/80 border-slate-200 opacity-65 cursor-not-allowed'
                                       : checked
                                       ? 'bg-emerald-50/60 border-emerald-200 hover:border-emerald-300 cursor-pointer'
@@ -1613,9 +1626,9 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                   <input
                                     type="checkbox"
                                     checked={checked}
-                                    disabled={isStaffMonitorLocked}
+                                    disabled={isLocked}
                                     onChange={() => {
-                                      if (!isStaffMonitorLocked) togglePerm(def.key);
+                                      if (!isLocked) togglePerm(def.key);
                                     }}
                                     className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0 disabled:cursor-not-allowed"
                                   />
@@ -1626,7 +1639,7 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                       </span>
                                       <span
                                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                                          isStaffMonitorLocked
+                                          isLocked
                                             ? 'bg-slate-200 text-slate-600'
                                             : checked
                                             ? 'bg-emerald-100 text-emerald-800'
@@ -1635,6 +1648,8 @@ export const StaffPINAndAuditModal: React.FC<StaffPINAndAuditModalProps> = ({
                                       >
                                         {isStaffMonitorLocked
                                           ? tr('Khusus Manager & Spv', 'Manager & Spv Only', '管理者・監督者専用')
+                                          : isDfmaGuestLocked
+                                          ? tr('Non-Viewer / Staff', 'Staff & Manager Only', 'スタッフ・管理者専用')
                                           : checked
                                           ? tr('Tampil', 'Visible', '表示')
                                           : tr('Tersembunyi', 'Hidden', '非表示')}

@@ -416,6 +416,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const isReadOnly = isReadOnlyRole(userRole);
   const canStaffMonitorTab =
     userRole === 'Manager' || (userRole === 'Supervisor' && Boolean(rolePermissions.staffActivityMonitor));
+  const [hideDfmaInView, setHideDfmaInView] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('eng_dfma_hidden_by_manager_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleDfmaHideByManager = () => {
+    if (userRole !== 'Manager') return;
+    setHideDfmaInView((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('eng_dfma_hidden_by_manager_v1', next ? 'true' : 'false');
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+  const canDfmaGuideTab =
+    !isReadOnly &&
+    (userRole === 'Manager' || Boolean(rolePermissions.dfmaGuide)) &&
+    !(userRole === 'Manager' && hideDfmaInView);
 
   const visibleDelegationCount = useMemo(() => {
     const tasks = delegation4m1eWorkspace?.tasks || [];
@@ -513,7 +536,6 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   useEffect(() => {
     const canDelayTab = rolePermissions.delayAnalysis && !isReadOnly;
     const canManagerOnlyTab = userRole === 'Manager';
-    const canDfmaGuideTab = rolePermissions.monitoringSpk || userRole === 'Manager';
     const canDelegationTab = !isReadOnly;
     const isTabAllowed =
       (activeMonitoringTab === 'drawingProjects' && rolePermissions.monitoringSpk) ||
@@ -544,6 +566,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   }, [
     userRole,
     isReadOnly,
+    canDfmaGuideTab,
     canStaffMonitorTab,
     activeMonitoringTab,
     onChangeMonitoringTab,
@@ -1507,27 +1530,52 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </button>
           )}
 
-          {(rolePermissions.monitoringSpk || userRole === 'Manager') && (
+          {canDfmaGuideTab && (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setActiveMonitoringTab('dfmaGuide')}
+                className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                  activeMonitoringTab === 'dfmaGuide'
+                    ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-teal-50/80 border border-teal-100'
+                }`}
+              >
+                <Wrench className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'dfmaGuide' ? 'text-white' : 'text-teal-600'}`} />
+                <span className="truncate">
+                  {tr('DFMA & Guide Desain', 'DFMA & Design Guide', 'DFMA・設計ガイド')}
+                </span>
+                <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                  activeMonitoringTab === 'dfmaGuide'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-teal-50 text-teal-700 font-semibold'
+                }`}>
+                  {dfmaWorkspace?.assessments?.length || dfmaWorkspace?.guidelines?.length || 12}
+                </span>
+              </button>
+              {userRole === 'Manager' && (
+                <button
+                  type="button"
+                  onClick={handleToggleDfmaHideByManager}
+                  title={tr('Sembunyikan tab & badge DFMA sementara di layar (klik lagi nanti untuk menampilkan)', 'Temporarily hide DFMA tab & badges on screen', 'DFMAタブ・バッジを一時的に非表示')}
+                  className="min-h-[42px] px-2 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 text-[11px] font-bold inline-flex items-center gap-1 transition shrink-0"
+                >
+                  <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden lg:inline">{tr('Hide', 'Hide', '非表示')}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {!canDfmaGuideTab && userRole === 'Manager' && hideDfmaInView && (
             <button
               type="button"
-              onClick={() => setActiveMonitoringTab('dfmaGuide')}
-              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
-                activeMonitoringTab === 'dfmaGuide'
-                  ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25'
-                  : 'text-slate-700 hover:text-slate-950 hover:bg-teal-50/80 border border-teal-100'
-              }`}
+              onClick={handleToggleDfmaHideByManager}
+              title={tr('Tampilkan kembali tab & badge DFMA & Guide Desain', 'Show DFMA & Design Guide tab & badges', 'DFMA・設計ガイドを再表示')}
+              className="min-h-[42px] px-2.5 sm:px-3 py-2 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-teal-800 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition shrink-0"
             >
-              <Wrench className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'dfmaGuide' ? 'text-white' : 'text-teal-600'}`} />
-              <span className="truncate">
-                {tr('DFMA & Guide Desain', 'DFMA & Design Guide', 'DFMA・設計ガイド')}
-              </span>
-              <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
-                activeMonitoringTab === 'dfmaGuide'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-teal-50 text-teal-700 font-semibold'
-              }`}>
-                {dfmaWorkspace?.assessments?.length || dfmaWorkspace?.guidelines?.length || 12}
-              </span>
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{tr('Tampilkan DFMA', 'Show DFMA', 'DFMAを表示')}</span>
             </button>
           )}
 
@@ -1661,7 +1709,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           rolePermissions={rolePermissions}
           onDelegateAction={userRole === 'Manager' ? createDelegationFromSource : undefined}
         />
-      ) : activeMonitoringTab === 'dfmaGuide' && (rolePermissions.monitoringSpk || userRole === 'Manager') && dfmaWorkspace && onSaveDfmaWorkspace ? (
+      ) : activeMonitoringTab === 'dfmaGuide' && canDfmaGuideTab && dfmaWorkspace && onSaveDfmaWorkspace ? (
         <DfmaView
           userRole={userRole}
           actorLabel={actorLabel || userRole}
@@ -3074,7 +3122,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           const openDelCount = openDelegationsBySpk.get(spkKey) || 0;
                           return (
                             <>
-                              {spkDfma && (
+                              {canDfmaGuideTab && spkDfma && (
                                 <button
                                   type="button"
                                   onClick={() => setActiveMonitoringTab('dfmaGuide')}
@@ -4027,10 +4075,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     const spkKey = String(item.SPK || '').trim().toLowerCase();
                                     const spkDfma = dfmaBySpk.get(spkKey);
                                     const openDelCount = openDelegationsBySpk.get(spkKey) || 0;
-                                    if (!spkDfma && (!openDelCount || isReadOnly)) return null;
+                                    if ((!canDfmaGuideTab || !spkDfma) && (!openDelCount || isReadOnly)) return null;
                                     return (
                                       <div className="flex flex-wrap items-center gap-1 mt-0.5 font-sans">
-                                        {spkDfma && (
+                                        {canDfmaGuideTab && spkDfma && (
                                           <button
                                             type="button"
                                             onClick={() => setActiveMonitoringTab('dfmaGuide')}

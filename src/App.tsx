@@ -1174,7 +1174,8 @@ export default function App() {
           !isReadOnlyRole(userRole)) ||
         (monitoringSubTab === 'delegation4m1e' && !isReadOnlyRole(userRole)) ||
         (monitoringSubTab === 'dfmaGuide' &&
-          (effectiveRolePermissions.monitoringSpk || userRole === 'Manager')) ||
+          !isReadOnlyRole(userRole) &&
+          (userRole === 'Manager' || effectiveRolePermissions.dfmaGuide)) ||
         (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager') ||
         (monitoringSubTab === 'executiveAnalytics' && userRole === 'Manager') ||
         (monitoringSubTab === 'staffMonitor' &&
