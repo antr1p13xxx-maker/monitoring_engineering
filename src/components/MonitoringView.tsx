@@ -634,6 +634,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [filterOverdueOnly, setFilterOverdueOnly] = useState<boolean>(false);
   const [includeCarryOver, setIncludeCarryOver] = useState<boolean>(true);
   const [filterCarryOverOnly, setFilterCarryOverOnly] = useState<boolean>(false);
+  const [includePendingNotes, setIncludePendingNotes] = useState<boolean>(true);
+  const [showPendingNotesPanel, setShowPendingNotesPanel] = useState<boolean>(true);
   const [filterPendingNotesOnly, setFilterPendingNotesOnly] = useState<boolean>(false);
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
@@ -767,6 +769,27 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return carryOverPendingSpkSet.has(project.SPK);
   };
 
+  const isPendingNotesCarryOverBeforePeriod = (
+    project: EngineeringProject,
+    targetYear: number,
+    targetMonthIdx: number
+  ): boolean => {
+    if (getOpenPendingNotes(project).length === 0) return false;
+    const { year: pYear, monthIdx: pMonthIdx } = getProjectPeriodInfo(project);
+    if (pYear < targetYear) return true;
+    if (pYear === targetYear && pMonthIdx >= 0 && pMonthIdx < targetMonthIdx) return true;
+    return false;
+  };
+
+  const isPendingNoteCarryOverInActiveView = (project: EngineeringProject): boolean => {
+    if (!rolePermissions.pendingNotes || getOpenPendingNotes(project).length === 0) return false;
+    if (activeSingleMonthIdx >= 0) {
+      const targetYear = filterYear ? Number(filterYear) : currentRealYearNum;
+      return isPendingNotesCarryOverBeforePeriod(project, targetYear, activeSingleMonthIdx);
+    }
+    return isPendingNotesCarryOverBeforePeriod(project, currentRealYearNum, currentRealMonthIdx);
+  };
+
   const projectsWithOpenPendingNotes = useMemo(() => {
     return projects
       .filter((p) => getOpenPendingNotes(p).length > 0)
@@ -776,6 +799,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
       });
   }, [projects]);
+
+  const crossMonthPendingNotesProjects = useMemo(() => {
+    return projectsWithOpenPendingNotes.filter((p) =>
+      isPendingNotesCarryOverBeforePeriod(p, currentRealYearNum, currentRealMonthIdx)
+    );
+  }, [projectsWithOpenPendingNotes, currentRealYearNum, currentRealMonthIdx]);
 
   const totalOpenPendingNotesCount = useMemo(
     () => projectsWithOpenPendingNotes.reduce((sum, p) => sum + getOpenPendingNotes(p).length, 0),
@@ -795,6 +824,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return projects.filter((item) => {
       const isCarryOverForMonth =
         activeSingleMonthIdx >= 0 && isCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
+      const isPendingNoteCarryOverForMonth =
+        rolePermissions.pendingNotes &&
+        activeSingleMonthIdx >= 0 &&
+        isPendingNotesCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
 
       // Dedicated Carry-Over or Pending Notes cross-month filter modes
       if (filterPendingNotesOnly) {
@@ -806,19 +839,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           return false;
         }
       } else {
-        // Month (plus automatic carry-over from previous months when viewing a single month)
+        // Month (plus automatic carry-over & open pending notes from previous months when viewing a single month)
         if (allowedMonths) {
           const matchesMonth = allowedMonths.includes(String(item.Bulan || '').trim());
           const allowAsCarryOver = includeCarryOver && isCarryOverForMonth;
-          if (!matchesMonth && !allowAsCarryOver) {
+          const allowAsPendingNoteCarryOver = includePendingNotes && isPendingNoteCarryOverForMonth;
+          if (!matchesMonth && !allowAsCarryOver && !allowAsPendingNoteCarryOver) {
             return false;
           }
         }
-        // Year (allow cross-year carry-overs when viewing current year + includeCarryOver)
+        // Year (allow cross-year carry-overs / open pending notes when viewing current year)
         if (filterYear) {
           const dateStr = item['Delivery Time'] || item['Target Design'] || item['Permintaan Drawing/Design'] || '';
           const matchYear = (dateStr && dateStr.startsWith(filterYear)) || (item.SPK && item.SPK.includes(filterYear));
-          if (!matchYear && !(includeCarryOver && isCarryOverForMonth)) {
+          const allowCrossYearCarryOver = includeCarryOver && isCarryOverForMonth;
+          const allowCrossYearPendingNote = includePendingNotes && isPendingNoteCarryOverForMonth;
+          if (!matchYear && !allowCrossYearCarryOver && !allowCrossYearPendingNote) {
             return false;
           }
         }
@@ -884,7 +920,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     filterOverdueOnly,
     includeCarryOver,
     filterCarryOverOnly,
+    includePendingNotes,
     filterPendingNotesOnly,
+    rolePermissions.pendingNotes,
     carryOverPendingSpkSet,
     pendingNotesSpkSet,
     activeSingleMonthIdx,
@@ -2565,63 +2603,144 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
         )}
 
-        {/* Cross-Month Follow-Up Reminder Banner for Projects with Open Pending Notes */}
+        {/* Cross-Month Follow-Up Reminder Banner for Projects with Open Pending Notes (Auto-merged on initial load, Show/Hide supported) */}
         {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
           <div className="pt-2.5 border-t border-slate-100">
-            <div className="flex flex-wrap items-center gap-2 text-amber-950 bg-amber-50/85 border border-amber-200 rounded-xl px-3 py-2 text-xs">
-              <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
-                <ClipboardList className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-semibold">
-                {tr('Catatan Pending Lintas Bulan:', 'Cross-Month Pending Notes:', '月跨ぎ保留メモ：')}{' '}
-                <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> {tr('proyek', 'projects', '案件')} ({' '}
-                <strong className="tabular-nums text-amber-900">{totalOpenPendingNotesCount}</strong> {tr('item terbuka) butuh tindak lanjut:', 'open items) need follow-up:', '件の未解決事項）要フォロー：')}
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {projectsWithOpenPendingNotes.slice(0, 4).map((project) => {
-                  const openCount = getOpenPendingNotes(project).length;
-                  return (
+            {showPendingNotesPanel ? (
+              <div className="flex flex-wrap items-center gap-2 text-amber-950 bg-amber-50/85 border border-amber-200 rounded-xl px-3 py-2 text-xs">
+                <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
+                  <ClipboardList className="w-3.5 h-3.5" />
+                </div>
+                <span className="font-semibold">
+                  {tr('Catatan Pending Lintas Bulan:', 'Cross-Month Pending Notes:', '月跨ぎ保留メモ：')}{' '}
+                  <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> {tr('proyek', 'projects', '案件')} ({' '}
+                  <strong className="tabular-nums text-amber-900">{totalOpenPendingNotesCount}</strong> {tr('item terbuka', 'open items', '件の未解決事項')}
+                  {crossMonthPendingNotesProjects.length > 0 && (
+                    <span className="text-amber-800">
+                      {' '}· {crossMonthPendingNotesProjects.length} {tr('dari bulan lalu', 'from prior months', '件は前月以前')}
+                    </span>
+                  )}
+                  ) {tr('butuh tindak lanjut:', 'need follow-up:', '）要フォロー：')}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {projectsWithOpenPendingNotes.slice(0, 4).map((project) => {
+                    const openCount = getOpenPendingNotes(project).length;
+                    return (
+                      <button
+                        key={project.SPK}
+                        type="button"
+                        onClick={() => openPendingNotesModal(project)}
+                        title={`${tr('Buka & tandai selesai catatan pending', 'Open & resolve pending notes', '保留メモを開いて完了マーク')} ${project.SPK} (${project['Nama Project']})`}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-mono font-bold text-amber-950 transition"
+                      >
+                        {project.SPK}{' '}
+                        <span className="text-amber-700 font-sans">({openCount} {tr('pending', 'pending', '保留')})</span>
+                      </button>
+                    );
+                  })}
+                  {projectsWithOpenPendingNotes.length > 4 && (
+                    <span className="text-[11px] font-semibold text-amber-800">
+                      +{projectsWithOpenPendingNotes.length - 4} {tr('lainnya', 'more', '件他')}
+                    </span>
+                  )}
+                </div>
+                <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
+                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && (
                     <button
-                      key={project.SPK}
                       type="button"
-                      onClick={() => openPendingNotesModal(project)}
-                      title={`${tr('Buka & tandai selesai catatan pending', 'Open & resolve pending notes', '保留メモを開いて完了マーク')} ${project.SPK} (${project['Nama Project']})`}
-                      className="px-2 py-0.5 rounded-md bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-mono font-bold text-amber-950 transition"
+                      onClick={() => {
+                        setIncludePendingNotes((v) => !v);
+                        setCurrentPage(1);
+                      }}
+                      title={tr('Otomatis tampilkan proyek bulan sebelumnya yang masih punya Catatan Pending di tabel bulan berjalan', 'Automatically show or hide prior-month projects with open Pending Notes in the active month table', '未解決保留メモ付きの過去月案件を当月テーブルに表示／非表示')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        includePendingNotes
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                      }`}
                     >
-                      {project.SPK}{' '}
-                      <span className="text-amber-700 font-sans">({openCount} {tr('pending', 'pending', '保留')})</span>
+                      {includePendingNotes ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      <span>
+                        {includePendingNotes
+                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
+                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
+                      </span>
                     </button>
-                  );
-                })}
-                {projectsWithOpenPendingNotes.length > 4 && (
-                  <span className="text-[11px] font-semibold text-amber-800">
-                    +{projectsWithOpenPendingNotes.length - 4} {tr('lainnya', 'more', '件他')}
-                  </span>
-                )}
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterPendingNotesOnly((v) => {
+                        const next = !v;
+                        if (next) {
+                          setFilterCarryOverOnly(false);
+                          setFilterOverdueOnly(false);
+                          setFilterDueSoonOnly(false);
+                        }
+                        return next;
+                      });
+                      setCurrentPage(1);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
+                      filterPendingNotesOnly
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    {filterPendingNotesOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Catatan Pending', 'Filter Pending Notes', '保留メモのみ')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPendingNotesPanel(false)}
+                    title={tr('Sembunyikan panel Catatan Pending sementara', 'Hide Pending Notes banner', '保留メモパネルを非表示にする')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-amber-100/80 text-amber-900 border border-amber-300 transition"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>{tr('Hide', 'Hide', '非表示')}</span>
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterPendingNotesOnly((v) => {
-                    const next = !v;
-                    if (next) {
-                      setFilterCarryOverOnly(false);
-                      setFilterOverdueOnly(false);
-                      setFilterDueSoonOnly(false);
-                    }
-                    return next;
-                  });
-                  setCurrentPage(1);
-                }}
-                className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
-                  filterPendingNotesOnly
-                    ? 'bg-amber-600 text-white border-amber-600'
-                    : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
-                }`}
-              >
-                {filterPendingNotesOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Catatan Pending', 'Filter Pending Notes', '保留メモのみ')}
-              </button>
-            </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-amber-50/45 border border-amber-200/80 rounded-xl px-3 py-1.5">
+                <span className="text-amber-900 font-semibold inline-flex items-center gap-1.5">
+                  <ClipboardList className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>
+                    {tr('Catatan Pending disembunyikan', 'Pending Notes hidden', '保留メモ非表示中')} ({projectsWithOpenPendingNotes.length} {tr('proyek', 'projects', '案件')} · {totalOpenPendingNotesCount} {tr('item', 'items', '件')})
+                  </span>
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIncludePendingNotes((v) => !v);
+                        setCurrentPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        includePendingNotes
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {includePendingNotes ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      <span>
+                        {includePendingNotes
+                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
+                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPendingNotesPanel(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{tr('Lihat Catatan Pending', 'Show Pending Notes', '保留メモを表示')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2890,6 +3009,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
               const isCancelled = item.Status === 'Batal';
               const isCarryOver = isCarryOverInActiveView(item);
+              const isPendingNoteCarryOver = isPendingNoteCarryOverInActiveView(item);
               const openPendingNotes = getOpenPendingNotes(item);
               const allPendingNotes = getProjectPendingNotes(item);
               const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
@@ -2920,6 +3040,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'bg-slate-50/90 border-slate-200 opacity-85'
                       : isCarryOver
                       ? 'bg-indigo-50/25 border-indigo-200'
+                      : isPendingNoteCarryOver
+                      ? 'bg-amber-50/25 border-amber-200'
                       : 'bg-white border-indigo-100'
                   }`}
                 >
@@ -2939,6 +3061,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         {isCarryOver && (
                           <span className="text-[10px] font-bold text-indigo-700">
                             · {tr('Lanjutan dari', 'Carry-over from', '繰越元：')} {formatMonth(item.Bulan)}
+                          </span>
+                        )}
+                        {isPendingNoteCarryOver && (
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                            · {tr('Pending dari', 'Pending from', '保留元：')} {formatMonth(item.Bulan)}
                           </span>
                         )}
                         {(() => {
@@ -3645,6 +3772,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   const actualFinishDate = item['Tanggal Penyelesaian'] || item['Aktual Engineering'];
                   const isCancelled = item.Status === 'Batal';
                   const isCarryOver = isCarryOverInActiveView(item);
+                  const isPendingNoteCarryOver = isPendingNoteCarryOverInActiveView(item);
                   const openPendingNotes = getOpenPendingNotes(item);
                   const allPendingNotes = getProjectPendingNotes(item);
                   const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
@@ -3664,6 +3792,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'
                       : isCarryOver
                       ? 'bg-indigo-50/30 hover:bg-indigo-50/60'
+                      : isPendingNoteCarryOver
+                      ? 'bg-amber-50/30 hover:bg-amber-50/60'
                       : 'hover:bg-slate-50';
 
                   return (
@@ -3856,6 +3986,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                       className="mt-0.5 text-[9px] font-bold text-indigo-600 whitespace-nowrap"
                                     >
                                       {tr('Lanjutan · Carry-over', 'Carry-over', '繰越案件')}
+                                    </span>
+                                  )}
+                                  {isPendingNoteCarryOver && (
+                                    <span
+                                      title={tr(`Proyek bulan ${item.Bulan} ikut muncul karena masih ada Catatan Pending terbuka`, `Shown from ${formatMonth(item.Bulan)} due to open Pending Notes`, `${formatMonth(item.Bulan)}の未解決保留メモにより表示`)}
+                                      className="mt-0.5 text-[9px] font-bold text-amber-700 whitespace-nowrap"
+                                    >
+                                      {tr('Pending · Lintas Bulan', 'Pending · Carry-Over', '保留・繰越')}
                                     </span>
                                   )}
                                 </div>
