@@ -660,6 +660,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [includePendingNotes, setIncludePendingNotes] = useState<boolean>(true);
   const [showPendingNotesPanel, setShowPendingNotesPanel] = useState<boolean>(true);
   const [filterPendingNotesOnly, setFilterPendingNotesOnly] = useState<boolean>(false);
+  const [includeIncompleteChecklist, setIncludeIncompleteChecklist] = useState<boolean>(true);
+  const [showIncompleteChecklistPanel, setShowIncompleteChecklistPanel] = useState<boolean>(true);
+  const [filterIncompleteChecklistOnly, setFilterIncompleteChecklistOnly] = useState<boolean>(false);
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
     try {
@@ -839,6 +842,50 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     [projectsWithOpenPendingNotes]
   );
 
+  const isIncompleteChecklistProject = (project: EngineeringProject): boolean => {
+    if (project.Status === 'Batal') return false;
+    const prog = getProjectChecklistProgress(project, activeChecklistKeys);
+    return prog.totalRequired > 0 && prog.completedCount < prog.totalRequired;
+  };
+
+  const isIncompleteChecklistCarryOverBeforePeriod = (
+    project: EngineeringProject,
+    targetYear: number,
+    targetMonthIdx: number
+  ): boolean => {
+    if (!isIncompleteChecklistProject(project)) return false;
+    const { year: pYear, monthIdx: pMonthIdx } = getProjectPeriodInfo(project);
+    if (pYear < targetYear) return true;
+    if (pYear === targetYear && pMonthIdx >= 0 && pMonthIdx < targetMonthIdx) return true;
+    return false;
+  };
+
+  const isIncompleteChecklistCarryOverInActiveView = (project: EngineeringProject): boolean => {
+    if (!isIncompleteChecklistProject(project)) return false;
+    if (activeSingleMonthIdx >= 0) {
+      const targetYear = filterYear ? Number(filterYear) : currentRealYearNum;
+      return isIncompleteChecklistCarryOverBeforePeriod(project, targetYear, activeSingleMonthIdx);
+    }
+    return isIncompleteChecklistCarryOverBeforePeriod(project, currentRealYearNum, currentRealMonthIdx);
+  };
+
+  const incompleteChecklistCarryOverProjects = useMemo(() => {
+    return projects
+      .filter((p) => isIncompleteChecklistCarryOverBeforePeriod(p, currentRealYearNum, currentRealMonthIdx))
+      .sort((a, b) => {
+        const pa = getProjectPeriodInfo(a);
+        const pb = getProjectPeriodInfo(b);
+        if (pa.year !== pb.year) return pa.year - pb.year;
+        if (pa.monthIdx !== pb.monthIdx) return pa.monthIdx - pb.monthIdx;
+        return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
+      });
+  }, [projects, activeChecklistKeys, currentRealYearNum, currentRealMonthIdx]);
+
+  const incompleteChecklistCarryOverSpkSet = useMemo(
+    () => new Set(incompleteChecklistCarryOverProjects.map((p) => p.SPK)),
+    [incompleteChecklistCarryOverProjects]
+  );
+
   // Filtered dataset for statistics & table
   const filteredProjects = useMemo(() => {
     const allowedMonths = getMonthsForFilter(filterMonth);
@@ -851,8 +898,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         rolePermissions.pendingNotes &&
         activeSingleMonthIdx >= 0 &&
         isPendingNotesCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
+      const isIncompleteChecklistCarryOverForMonth =
+        activeSingleMonthIdx >= 0 &&
+        isIncompleteChecklistCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
 
-      // Dedicated Carry-Over or Pending Notes cross-month filter modes
+      // Dedicated Carry-Over, Pending Notes, or Incomplete Checklist cross-month filter modes
       if (filterPendingNotesOnly) {
         if (!pendingNotesSpkSet.has(item.SPK)) {
           return false;
@@ -861,23 +911,31 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         if (!carryOverPendingSpkSet.has(item.SPK)) {
           return false;
         }
+      } else if (filterIncompleteChecklistOnly) {
+        if (!incompleteChecklistCarryOverSpkSet.has(item.SPK)) {
+          return false;
+        }
       } else {
-        // Month (plus automatic carry-over & open pending notes from previous months when viewing a single month)
+        // Month (plus automatic carry-over, open pending notes, & incomplete checklist from previous months when viewing a single month)
         if (allowedMonths) {
           const matchesMonth = allowedMonths.includes(String(item.Bulan || '').trim());
           const allowAsCarryOver = includeCarryOver && isCarryOverForMonth;
           const allowAsPendingNoteCarryOver = includePendingNotes && isPendingNoteCarryOverForMonth;
-          if (!matchesMonth && !allowAsCarryOver && !allowAsPendingNoteCarryOver) {
+          const allowAsIncompleteChecklist =
+            includeIncompleteChecklist && isIncompleteChecklistCarryOverForMonth;
+          if (!matchesMonth && !allowAsCarryOver && !allowAsPendingNoteCarryOver && !allowAsIncompleteChecklist) {
             return false;
           }
         }
-        // Year (allow cross-year carry-overs / open pending notes when viewing current year)
+        // Year (allow cross-year carry-overs / open pending notes / incomplete checklists when viewing current year)
         if (filterYear) {
           const dateStr = item['Delivery Time'] || item['Target Design'] || item['Permintaan Drawing/Design'] || '';
           const matchYear = (dateStr && dateStr.startsWith(filterYear)) || (item.SPK && item.SPK.includes(filterYear));
           const allowCrossYearCarryOver = includeCarryOver && isCarryOverForMonth;
           const allowCrossYearPendingNote = includePendingNotes && isPendingNoteCarryOverForMonth;
-          if (!matchYear && !allowCrossYearCarryOver && !allowCrossYearPendingNote) {
+          const allowCrossYearIncompleteChecklist =
+            includeIncompleteChecklist && isIncompleteChecklistCarryOverForMonth;
+          if (!matchYear && !allowCrossYearCarryOver && !allowCrossYearPendingNote && !allowCrossYearIncompleteChecklist) {
             return false;
           }
         }
@@ -945,9 +1003,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     filterCarryOverOnly,
     includePendingNotes,
     filterPendingNotesOnly,
+    includeIncompleteChecklist,
+    filterIncompleteChecklistOnly,
     rolePermissions.pendingNotes,
     carryOverPendingSpkSet,
     pendingNotesSpkSet,
+    incompleteChecklistCarryOverSpkSet,
+    activeChecklistKeys,
     activeSingleMonthIdx,
     currentRealYearNum,
     sortSpkAsc,
@@ -1859,6 +1921,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 setFilterDueSoonOnly(false);
                 setFilterCarryOverOnly(false);
                 setFilterPendingNotesOnly(false);
+                setFilterIncompleteChecklistOnly(false);
               }
               return next;
             });
@@ -1992,6 +2055,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   setFilterMonth(e.target.value);
                   setFilterCarryOverOnly(false);
                   setFilterPendingNotesOnly(false);
+                  setFilterIncompleteChecklistOnly(false);
                   setCurrentPage(1);
                 }}
                 className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 sm:px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-slate-700 w-full sm:w-auto"
@@ -2476,6 +2540,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 setFilterMonth(e.target.value);
                 setFilterCarryOverOnly(false);
                 setFilterPendingNotesOnly(false);
+                setFilterIncompleteChecklistOnly(false);
                 setCurrentPage(1);
               }}
               className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -2527,6 +2592,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setFilterDueSoonOnly(false);
                         setFilterCarryOverOnly(false);
                         setFilterPendingNotesOnly(false);
+                        setFilterIncompleteChecklistOnly(false);
                         setCurrentPage(1);
                       }}
                       title={`${project['Nama Project']} • ${milestone.warningMessage}`}
@@ -2551,6 +2617,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     setFilterDueSoonOnly(false);
                     setFilterCarryOverOnly(false);
                     setFilterPendingNotesOnly(false);
+                    setFilterIncompleteChecklistOnly(false);
                     setFilterMonth('ALL');
                   }
                   return next;
@@ -2591,6 +2658,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       setFilterOverdueOnly(false);
                       setFilterDueSoonOnly(false);
                       setFilterPendingNotesOnly(false);
+                      setFilterIncompleteChecklistOnly(false);
                       setCurrentPage(1);
                     }}
                     title={`${project['Nama Project']} • ${tx('Bulan')} ${formatMonth(project.Bulan)} (${formatStatus(project.Status)})`}
@@ -2607,7 +2675,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 )}
               </div>
               <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && (
+                {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2633,6 +2701,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setFilterOverdueOnly(false);
                         setFilterDueSoonOnly(false);
                         setFilterPendingNotesOnly(false);
+                        setFilterIncompleteChecklistOnly(false);
                       }
                       return next;
                     });
@@ -2693,7 +2762,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   )}
                 </div>
                 <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && (
+                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
                     <button
                       type="button"
                       onClick={() => {
@@ -2722,6 +2791,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         const next = !v;
                         if (next) {
                           setFilterCarryOverOnly(false);
+                          setFilterIncompleteChecklistOnly(false);
                           setFilterOverdueOnly(false);
                           setFilterDueSoonOnly(false);
                         }
@@ -2757,7 +2827,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   </span>
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && (
+                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
                     <button
                       type="button"
                       onClick={() => {
@@ -2792,6 +2862,154 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
         )}
 
+        {/* Cross-Month Reminder Banner for Projects with Incomplete Required Checklist Progress (<100%, excluding Batal) */}
+        {incompleteChecklistCarryOverProjects.length > 0 && (
+          <div className="pt-2.5 border-t border-slate-100">
+            {showIncompleteChecklistPanel ? (
+              <div className="flex flex-wrap items-center gap-2 text-cyan-950 bg-cyan-50/85 border border-cyan-200 rounded-xl px-3 py-2 text-xs">
+                <div className="p-1.5 rounded-lg bg-cyan-600 text-white shrink-0">
+                  <ListChecks className="w-3.5 h-3.5" />
+                </div>
+                <span className="font-semibold">
+                  {tr('Checklist Belum 100% Lintas Bulan:', 'Cross-Month Incomplete Checklist:', '月跨ぎ未完了チェックリスト：')}{' '}
+                  <strong className="tabular-nums text-cyan-900">{incompleteChecklistCarryOverProjects.length}</strong>{' '}
+                  {tr('proyek dari bulan lalu belum tuntas checklist wajib:', 'prior-month projects below 100% checklist:', '件の過去月案件が100%未達：')}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {incompleteChecklistCarryOverProjects.slice(0, 4).map((project) => {
+                    const prog = getProjectChecklistProgress(project, activeChecklistKeys);
+                    return (
+                      <button
+                        key={project.SPK}
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery(project.SPK);
+                          setFilterIncompleteChecklistOnly(true);
+                          setFilterCarryOverOnly(false);
+                          setFilterPendingNotesOnly(false);
+                          setFilterOverdueOnly(false);
+                          setFilterDueSoonOnly(false);
+                          setCurrentPage(1);
+                        }}
+                        title={`${project['Nama Project']} • ${tx('Bulan')} ${formatMonth(project.Bulan)} • ${prog.completedCount}/${prog.totalRequired} (${prog.percent}%)`}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-cyan-100/70 border border-cyan-200 text-[11px] font-mono font-bold text-cyan-950 transition"
+                      >
+                        {project.SPK}{' '}
+                        <span className="text-cyan-700 font-sans">
+                          ({formatMonth(project.Bulan)} · {prog.percent}%)
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {incompleteChecklistCarryOverProjects.length > 4 && (
+                    <span className="text-[11px] font-semibold text-cyan-800">
+                      +{incompleteChecklistCarryOverProjects.length - 4} {tr('lainnya', 'more', '件他')}
+                    </span>
+                  )}
+                </div>
+                <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
+                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIncludeIncompleteChecklist((v) => !v);
+                        setCurrentPage(1);
+                      }}
+                      title={tr('Otomatis tampilkan proyek bulan sebelumnya dengan Progress Checklist < 100% di tabel bulan berjalan', 'Automatically show or hide prior-month projects with incomplete checklist (<100%) in the active month table', 'チェックリスト未完了（100%未満）の過去月案件を当月テーブルに表示／非表示')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        includeIncompleteChecklist
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {includeIncompleteChecklist ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      <span>
+                        {includeIncompleteChecklist
+                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
+                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterIncompleteChecklistOnly((v) => {
+                        const next = !v;
+                        if (next) {
+                          setFilterCarryOverOnly(false);
+                          setFilterPendingNotesOnly(false);
+                          setFilterOverdueOnly(false);
+                          setFilterDueSoonOnly(false);
+                        }
+                        return next;
+                      });
+                      setCurrentPage(1);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
+                      filterIncompleteChecklistOnly
+                        ? 'bg-cyan-600 text-white border-cyan-600'
+                        : 'bg-white text-cyan-800 border-cyan-300 hover:bg-cyan-100'
+                    }`}
+                  >
+                    {filterIncompleteChecklistOnly
+                      ? tr('Tampilkan Semua', 'Show All', 'すべて表示')
+                      : tr('Filter Checklist Belum 100%', 'Filter <100% Checklist', '未完了チェックのみ')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowIncompleteChecklistPanel(false)}
+                    title={tr('Sembunyikan panel Checklist Belum 100% sementara', 'Hide Incomplete Checklist banner', '未完了チェックリストパネルを非表示にする')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-cyan-100/80 text-cyan-900 border border-cyan-300 transition"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>{tr('Hide', 'Hide', '非表示')}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-cyan-50/45 border border-cyan-200/80 rounded-xl px-3 py-1.5">
+                <span className="text-cyan-900 font-semibold inline-flex items-center gap-1.5">
+                  <ListChecks className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                  <span>
+                    {tr('Checklist Belum 100% disembunyikan', 'Incomplete Checklist hidden', '未完了チェックリスト非表示中')} ({incompleteChecklistCarryOverProjects.length} {tr('proyek', 'projects', '案件')})
+                  </span>
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIncludeIncompleteChecklist((v) => !v);
+                        setCurrentPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        includeIncompleteChecklist
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {includeIncompleteChecklist ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      <span>
+                        {includeIncompleteChecklist
+                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
+                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowIncompleteChecklistPanel(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white transition"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{tr('Lihat Checklist Belum 100%', 'Show <100% Checklist', '未完了チェックを表示')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Subtle Target Design <= 3 Days Reminder Bar */}
         {(dueSoonProjects.length > 0 || notifFeedback) && (
           <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2813,6 +3031,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setFilterOverdueOnly(false);
                         setFilterCarryOverOnly(false);
                         setFilterPendingNotesOnly(false);
+                        setFilterIncompleteChecklistOnly(false);
                         setCurrentPage(1);
                       }}
                       title={`${project['Nama Project']} • ${deadline.title}`}
@@ -2836,6 +3055,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         setFilterOverdueOnly(false);
                         setFilterCarryOverOnly(false);
                         setFilterPendingNotesOnly(false);
+                        setFilterIncompleteChecklistOnly(false);
                         setFilterMonth('ALL');
                       }
                       return next;
@@ -3039,6 +3259,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     setFilterMonth('ALL');
                     setFilterCarryOverOnly(false);
                     setFilterPendingNotesOnly(false);
+                    setFilterIncompleteChecklistOnly(false);
                     setCurrentPage(1);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
@@ -3058,6 +3279,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               const isCancelled = item.Status === 'Batal';
               const isCarryOver = isCarryOverInActiveView(item);
               const isPendingNoteCarryOver = isPendingNoteCarryOverInActiveView(item);
+              const isIncompleteChecklistCarryOver = isIncompleteChecklistCarryOverInActiveView(item);
               const openPendingNotes = getOpenPendingNotes(item);
               const allPendingNotes = getProjectPendingNotes(item);
               const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
@@ -3090,6 +3312,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'bg-indigo-50/25 border-indigo-200'
                       : isPendingNoteCarryOver
                       ? 'bg-amber-50/25 border-amber-200'
+                      : isIncompleteChecklistCarryOver
+                      ? 'bg-cyan-50/25 border-cyan-200'
                       : 'bg-white border-indigo-100'
                   }`}
                 >
@@ -3114,6 +3338,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         {isPendingNoteCarryOver && (
                           <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
                             · {tr('Pending dari', 'Pending from', '保留元：')} {formatMonth(item.Bulan)}
+                          </span>
+                        )}
+                        {isIncompleteChecklistCarryOver && (
+                          <span className="text-[10px] font-bold text-cyan-800 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded tabular-nums">
+                            · {tr('Checklist', 'Checklist', 'チェック')} {completedChecklists}/{totalRequiredChecklists} ({checklistPercent}%)
                           </span>
                         )}
                         {(() => {
@@ -3800,6 +4029,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             setFilterMonth('ALL');
                             setFilterCarryOverOnly(false);
                             setFilterPendingNotesOnly(false);
+                            setFilterIncompleteChecklistOnly(false);
                             setCurrentPage(1);
                           }}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
@@ -3821,6 +4051,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   const isCancelled = item.Status === 'Batal';
                   const isCarryOver = isCarryOverInActiveView(item);
                   const isPendingNoteCarryOver = isPendingNoteCarryOverInActiveView(item);
+                  const isIncompleteChecklistCarryOver = isIncompleteChecklistCarryOverInActiveView(item);
                   const openPendingNotes = getOpenPendingNotes(item);
                   const allPendingNotes = getProjectPendingNotes(item);
                   const isLate = !isCancelled && Boolean(actualFinishDate && item['Target Design'] && new Date(actualFinishDate) > new Date(item['Target Design']));
@@ -3842,6 +4073,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? 'bg-indigo-50/30 hover:bg-indigo-50/60'
                       : isPendingNoteCarryOver
                       ? 'bg-amber-50/30 hover:bg-amber-50/60'
+                      : isIncompleteChecklistCarryOver
+                      ? 'bg-cyan-50/30 hover:bg-cyan-50/60'
                       : 'hover:bg-slate-50';
 
                   return (
@@ -4042,6 +4275,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                       className="mt-0.5 text-[9px] font-bold text-amber-700 whitespace-nowrap"
                                     >
                                       {tr('Pending · Lintas Bulan', 'Pending · Carry-Over', '保留・繰越')}
+                                    </span>
+                                  )}
+                                  {isIncompleteChecklistCarryOver && (
+                                    <span
+                                      title={tr(`Proyek bulan ${item.Bulan} ikut muncul karena Progress Checklist wajib belum 100% (${completedCount}/${totalRequired} · ${checklistPercent}%)`, `Shown from ${formatMonth(item.Bulan)} because required checklist is below 100% (${completedCount}/${totalRequired} · ${checklistPercent}%)`, `${formatMonth(item.Bulan)}の必須チェックリストが100%未達のため表示 (${completedCount}/${totalRequired} · ${checklistPercent}%)`)}
+                                      className="mt-0.5 text-[9px] font-bold text-cyan-700 whitespace-nowrap tabular-nums"
+                                    >
+                                      {tr('Checklist', 'Checklist', 'チェック')} {completedCount}/{totalRequired} ({checklistPercent}%)
                                     </span>
                                   )}
                                 </div>
