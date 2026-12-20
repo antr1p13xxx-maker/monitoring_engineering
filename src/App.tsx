@@ -95,7 +95,10 @@ import {
   saveDelegation4M1EToFirestore,
   loadStaffDailyFocusLocally,
   subscribeToFirestoreStaffDailyFocus,
-  saveStaffDailyFocusToFirestore
+  saveStaffDailyFocusToFirestore,
+  loadMeetingBriefWorkspaceLocally,
+  subscribeToFirestoreMeetingBriefWorkspace,
+  saveMeetingBriefWorkspaceToFirestore
 } from './firebase/firestoreService';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
@@ -125,7 +128,8 @@ import {
   DfmaWorkspace,
   Delegation4M1EWorkspace,
   StaffDailyFocusNote,
-  StaffDailyFocusWorkspace
+  StaffDailyFocusWorkspace,
+  MeetingBriefWorkspace
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -203,7 +207,7 @@ export default function App() {
     }
     return null;
   });
-  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor'>('drawingProjects');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief'>('drawingProjects');
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState<boolean>(false);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
     try {
@@ -330,6 +334,10 @@ export default function App() {
 
   const [staffDailyFocusWorkspace, setStaffDailyFocusWorkspace] = useState<StaffDailyFocusWorkspace>(() =>
     loadStaffDailyFocusLocally()
+  );
+
+  const [meetingBriefWorkspace, setMeetingBriefWorkspace] = useState<MeetingBriefWorkspace>(() =>
+    loadMeetingBriefWorkspaceLocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -1070,6 +1078,11 @@ export default function App() {
       setStaffDailyFocusWorkspace(ws);
     });
 
+    // 18. Real-time Ringkasan Meeting (Manager-only) Workspace Listener
+    const unsubMeetingBrief = subscribeToFirestoreMeetingBriefWorkspace((ws) => {
+      setMeetingBriefWorkspace(ws);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -1090,6 +1103,7 @@ export default function App() {
       unsubDfmaWorkspace();
       unsubDelegation4m1e();
       unsubStaffDailyFocus();
+      unsubMeetingBrief();
     };
   }, [activeYear]);
 
@@ -1178,6 +1192,7 @@ export default function App() {
           (userRole === 'Manager' || effectiveRolePermissions.dfmaGuide)) ||
         (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager') ||
         (monitoringSubTab === 'executiveAnalytics' && userRole === 'Manager') ||
+        (monitoringSubTab === 'meetingBrief' && userRole === 'Manager') ||
         (monitoringSubTab === 'staffMonitor' &&
           (userRole === 'Manager' ||
             (userRole === 'Supervisor' && effectiveRolePermissions.staffActivityMonitor))));
@@ -2213,6 +2228,31 @@ export default function App() {
     showToast('Catatan fokus kerja hari ini berhasil disimpan.', 'success');
   };
 
+  const handleSaveMeetingBriefWorkspace = (next: MeetingBriefWorkspace, activityMessage?: string) => {
+    if (userRole !== 'Manager') {
+      showToast('Akses ditolak: Ringkasan Meeting khusus Manager.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const nowIso = new Date().toISOString();
+    const stamped: MeetingBriefWorkspace = {
+      records: Array.isArray(next.records) ? next.records : [],
+      updatedBy: actor,
+      updatedAt: nowIso
+    };
+    setMeetingBriefWorkspace(stamped);
+    saveMeetingBriefWorkspaceToFirestore(stamped, actor).catch((err) =>
+      console.warn('Firestore Meeting Brief save error:', err)
+    );
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: 'Ringkasan Meeting (Manager)',
+      activity: activityMessage || 'Perbarui arsip Ringkasan Meeting',
+      newValue: `${stamped.records.length} arsip meeting`
+    });
+  };
+
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
     if (isReadOnlyRole(userRole)) {
       showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah status checklist.`, 'error');
@@ -3189,6 +3229,8 @@ export default function App() {
             onSaveDelegation4M1E={handleSaveDelegation4M1E}
             staffDailyFocusWorkspace={staffDailyFocusWorkspace}
             onSaveStaffDailyFocusNote={handleSaveStaffDailyFocusNote}
+            meetingBriefWorkspace={meetingBriefWorkspace}
+            onSaveMeetingBriefWorkspace={handleSaveMeetingBriefWorkspace}
             auditLogs={auditLogs}
             onlineSessions={activeOnlineSessions}
             staffAccounts={staffAccounts}

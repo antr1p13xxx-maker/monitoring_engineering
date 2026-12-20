@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput, MeetingBriefWorkspace } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
@@ -27,6 +27,7 @@ import { ExecutiveAnalyticsView } from './ExecutiveAnalyticsView';
 import { DfmaView } from './DfmaView';
 import { Delegation4M1EView } from './Delegation4M1EView';
 import { StaffActivityMonitorView } from './StaffActivityMonitorView';
+import { MeetingBriefView } from './MeetingBriefView';
 import { DailyFocusBanner } from './DailyFocusModalAndBar';
 import { 
   FolderOpen, 
@@ -162,8 +163,8 @@ interface MonitoringViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   onUpdateStandartPartList: (items: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
-  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor';
-  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor') => void;
+  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief';
+  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief') => void;
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
@@ -197,6 +198,8 @@ interface MonitoringViewProps {
   onSaveDelegation4M1E?: (next: Delegation4M1EWorkspace, activityMessage?: string) => void;
   staffDailyFocusWorkspace?: StaffDailyFocusWorkspace;
   onSaveStaffDailyFocusNote?: (note: StaffDailyFocusNote) => Promise<void> | void;
+  meetingBriefWorkspace?: MeetingBriefWorkspace;
+  onSaveMeetingBriefWorkspace?: (next: MeetingBriefWorkspace, activityMessage?: string) => void;
   auditLogs?: AuditLog[];
   onlineSessions?: ActiveSessionPresence[];
   staffAccounts?: StaffAccount[];
@@ -250,6 +253,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onSaveDelegation4M1E,
   staffDailyFocusWorkspace,
   onSaveStaffDailyFocusNote,
+  meetingBriefWorkspace,
+  onSaveMeetingBriefWorkspace,
   auditLogs = [],
   onlineSessions = [],
   staffAccounts = [],
@@ -400,10 +405,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     value: string;
   } | null>(null);
 
-  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs DFMA & Guide Desain vs Delegasi 4M+1E vs Monitor Staff vs Analisa 4M + 1E vs Analisa Eksekutif
-  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor'>('drawingProjects');
+  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs DFMA & Guide Desain vs Delegasi 4M+1E vs Monitor Staff vs Analisa 4M + 1E vs Analisa Eksekutif vs Ringkasan Meeting
+  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief'>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
-  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor') => {
+  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief') => {
     setInternalMonitoringTab(tab);
     if (onChangeMonitoringTab) onChangeMonitoringTab(tab);
   };
@@ -545,10 +550,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       (activeMonitoringTab === 'delegation4m1e' && canDelegationTab) ||
       (activeMonitoringTab === 'staffMonitor' && canStaffMonitorTab) ||
       (activeMonitoringTab === 'analysis4m1e' && canManagerOnlyTab) ||
-      (activeMonitoringTab === 'executiveAnalytics' && canManagerOnlyTab);
+      (activeMonitoringTab === 'executiveAnalytics' && canManagerOnlyTab) ||
+      (activeMonitoringTab === 'meetingBrief' && canManagerOnlyTab);
 
     if (!isTabAllowed) {
-      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' =
+      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief' =
         rolePermissions.monitoringSpk
           ? 'drawingProjects'
           : rolePermissions.standartPart
@@ -1737,6 +1743,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </span>
             </button>
           )}
+          {userRole === 'Manager' && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('meetingBrief')}
+              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                activeMonitoringTab === 'meetingBrief'
+                  ? 'bg-gradient-to-r from-slate-900 to-indigo-900 text-white shadow-md shadow-indigo-900/25 ring-1 ring-amber-400/50'
+                  : 'text-slate-700 hover:text-indigo-900 hover:bg-indigo-50/80 border border-slate-200'
+              }`}
+            >
+              <FileText className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'meetingBrief' ? 'text-amber-300' : 'text-indigo-700'}`} />
+              <span className="truncate">{tx('Ringkasan Meeting')}</span>
+              <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'meetingBrief'
+                  ? 'bg-white/15 text-amber-200'
+                  : 'bg-indigo-50 text-indigo-700 font-semibold'
+              }`}>
+                <Lock className="w-2.5 h-2.5" />
+                {meetingBriefWorkspace?.records?.length ?? 0}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
@@ -1862,6 +1890,31 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onSaveFmeaWorkspace={onSaveFmeaWorkspace}
           executiveWorkspace={executiveWorkspace}
           onSaveExecutiveWorkspace={onSaveExecutiveWorkspace}
+          showToast={showToast}
+          onDelegateAction={createDelegationFromSource}
+          onJumpToSpk={handleJumpToSpk}
+        />
+      ) : activeMonitoringTab === 'meetingBrief' && userRole === 'Manager' ? (
+        <MeetingBriefView
+          userRole={userRole}
+          actorLabel={actorLabel || 'Manager'}
+          workspace={meetingBriefWorkspace || { records: [] }}
+          onSaveWorkspace={onSaveMeetingBriefWorkspace || (() => {})}
+          projects={projects}
+          activeChecklistKeys={activeChecklistKeys}
+          standartPartList={standartPartList}
+          kpiItems={kpiItems}
+          reviewCostList={reviewCostList}
+          reviewErrorList={reviewErrorList}
+          feedbackList={feedbackList}
+          delaySummaries={delaySummaries}
+          dfmaWorkspace={dfmaWorkspace}
+          analysis4m1eWorkspace={analysis4m1eWorkspace}
+          delegation4m1eWorkspace={delegation4m1eWorkspace}
+          fmeaWorkspace={fmeaWorkspace}
+          executiveWorkspace={executiveWorkspace}
+          staffAccounts={staffAccounts}
+          staffDailyFocusWorkspace={staffDailyFocusWorkspace}
           showToast={showToast}
           onDelegateAction={createDelegationFromSource}
           onJumpToSpk={handleJumpToSpk}

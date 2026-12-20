@@ -14,7 +14,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, Delegation4M1EWorkspace, StaffDailyFocusWorkspace } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, Delegation4M1EWorkspace, StaffDailyFocusWorkspace, MeetingBriefWorkspace } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -35,6 +35,7 @@ import { normalizeFmeaWorkspace } from '../utils/executiveAnalytics';
 import { normalizeExecutiveWorkspace } from '../utils/spcAndEightD';
 import { normalizeDfmaWorkspace } from '../utils/dfmaAnalysis';
 import { normalizeStaffDailyFocusWorkspace } from '../utils/staffActivityMonitor';
+import { normalizeMeetingBriefWorkspace } from '../utils/meetingBrief';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -65,6 +66,8 @@ const DFMA_WORKSPACE_DOC_ID = 'dfma_design_workspace';
 const DFMA_WORKSPACE_LOCAL_KEY = 'eng_dfma_workspace_v1';
 const STAFF_DAILY_FOCUS_DOC_ID = 'staff_daily_focus_notes';
 const STAFF_DAILY_FOCUS_LOCAL_KEY = 'eng_staff_daily_focus_v1';
+const MEETING_BRIEF_WORKSPACE_DOC_ID = 'meeting_brief_workspace';
+const MEETING_BRIEF_WORKSPACE_LOCAL_KEY = 'eng_meeting_brief_workspace_v1';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -1926,6 +1929,87 @@ export async function saveDfmaWorkspaceToFirestore(
   });
 }
 
+export function loadMeetingBriefWorkspaceLocally(): MeetingBriefWorkspace {
+  try {
+    const raw = localStorage.getItem(MEETING_BRIEF_WORKSPACE_LOCAL_KEY);
+    if (!raw) return normalizeMeetingBriefWorkspace(null);
+    return normalizeMeetingBriefWorkspace(JSON.parse(raw));
+  } catch {
+    return normalizeMeetingBriefWorkspace(null);
+  }
+}
+
+export function saveMeetingBriefWorkspaceLocally(workspace: MeetingBriefWorkspace): void {
+  try {
+    localStorage.setItem(
+      MEETING_BRIEF_WORKSPACE_LOCAL_KEY,
+      JSON.stringify(normalizeMeetingBriefWorkspace(workspace))
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function subscribeToFirestoreMeetingBriefWorkspace(
+  onUpdate: (workspace: MeetingBriefWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, MEETING_BRIEF_WORKSPACE_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (docSnap) => {
+      if (!docSnap.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeMeetingBriefWorkspace(parsed);
+          saveMeetingBriefWorkspaceLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore Meeting Brief Workspace listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveMeetingBriefWorkspaceToFirestore(
+  workspace: MeetingBriefWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeMeetingBriefWorkspace(workspace);
+  saveMeetingBriefWorkspaceLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, MEETING_BRIEF_WORKSPACE_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'meeting_brief_save',
+    coalesceKey: `meeting_brief:${MEETING_BRIEF_WORKSPACE_DOC_ID}`,
+    label: `Simpan Ringkasan Meeting (${normalized.records.length} arsip)`,
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: MEETING_BRIEF_WORKSPACE_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Manager',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 export function loadDelegation4M1ELocally(): Delegation4M1EWorkspace {
   try {
     const raw = localStorage.getItem(DELEGATION_4M1E_LOCAL_KEY);
@@ -2193,6 +2277,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
       break;
     case 'staff_daily_focus_save':
       await saveStaffDailyFocusToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'meeting_brief_save':
+      await saveMeetingBriefWorkspaceToFirestore(
         item.payload.workspace,
         item.payload.updatedBy,
         { bypassQueue: true }

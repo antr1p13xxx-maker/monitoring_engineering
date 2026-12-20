@@ -6,7 +6,7 @@ import { useI18n } from '../utils/i18n';
 
 interface MobileBottomNavProps {
   currentView: 'monitoring' | 'barcodes' | 'kpi' | 'appsScript';
-  monitoringSubTab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor';
+  monitoringSubTab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief';
   userRole: UserRole;
   rolePermissions?: RoleViewPermissions;
   activeStaffName?: string;
