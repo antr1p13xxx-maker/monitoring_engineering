@@ -79,7 +79,11 @@ import {
   Lock,
   Wrench,
   UserCheck,
-  Activity
+  Activity,
+  Maximize2,
+  Minimize2,
+  PanelRightOpen,
+  PanelRightClose
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -131,6 +135,8 @@ const getTargetDesignDeadlineInfo = (targetDateStr?: string, status?: string): D
 
 const USER_HIDDEN_CORE_COLS_KEY = 'eng_user_hidden_core_cols_v1';
 const USER_FREEZE_MODE_KEY = 'eng_user_freeze_mode_v1';
+const USER_ALERT_SIDEBAR_OPEN_KEY = 'eng_monitoring_alert_sidebar_open_v1';
+const USER_INCOMPLETE_CHECKLIST_MONTHS_KEY = 'eng_incomplete_checklist_months_v1';
 
 type TableFreezeMode = 'full' | 'compact' | 'none';
 
@@ -666,9 +672,38 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [includePendingNotes, setIncludePendingNotes] = useState<boolean>(true);
   const [showPendingNotesPanel, setShowPendingNotesPanel] = useState<boolean>(true);
   const [filterPendingNotesOnly, setFilterPendingNotesOnly] = useState<boolean>(false);
-  const [includeIncompleteChecklist, setIncludeIncompleteChecklist] = useState<boolean>(true);
-  const [showIncompleteChecklistPanel, setShowIncompleteChecklistPanel] = useState<boolean>(true);
+  const [includeIncompleteChecklist, setIncludeIncompleteChecklist] = useState<boolean>(false);
+  const [showIncompleteChecklistPanel, setShowIncompleteChecklistPanel] = useState<boolean>(false);
   const [filterIncompleteChecklistOnly, setFilterIncompleteChecklistOnly] = useState<boolean>(false);
+  const [incompleteChecklistSelectedMonths, setIncompleteChecklistSelectedMonths] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(USER_INCOMPLETE_CHECKLIST_MONTHS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((m): m is string => typeof m === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isAlertSidebarOpen, setIsAlertSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(USER_ALERT_SIDEBAR_OPEN_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isTableFullscreen, setIsTableFullscreen] = useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        USER_INCOMPLETE_CHECKLIST_MONTHS_KEY,
+        JSON.stringify(incompleteChecklistSelectedMonths)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [incompleteChecklistSelectedMonths]);
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
     try {
@@ -678,6 +713,50 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   });
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USER_ALERT_SIDEBAR_OPEN_KEY, isAlertSidebarOpen ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [isAlertSidebarOpen]);
+
+  useEffect(() => {
+    if (activeMonitoringTab !== 'drawingProjects') {
+      setIsTableFullscreen(false);
+    }
+  }, [activeMonitoringTab]);
+
+  useEffect(() => {
+    if (!isTableFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isTableFullscreen]);
+
+  useEffect(() => {
+    if (!isAlertSidebarOpen && !isTableFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (checklistScopeProject || pendingNotesModalProject || isColumnManagerOpen) return;
+      if (isAlertSidebarOpen) {
+        setIsAlertSidebarOpen(false);
+      } else if (isTableFullscreen) {
+        setIsTableFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isAlertSidebarOpen,
+    isTableFullscreen,
+    checklistScopeProject,
+    pendingNotesModalProject,
+    isColumnManagerOpen
+  ]);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -866,8 +945,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return false;
   };
 
+  const incompleteChecklistSelectedMonthSet = useMemo(
+    () => new Set(incompleteChecklistSelectedMonths.map((m) => m.trim().toLowerCase())),
+    [incompleteChecklistSelectedMonths]
+  );
+
+  const matchesIncompleteChecklistMonthFilter = (project: EngineeringProject): boolean => {
+    if (incompleteChecklistSelectedMonthSet.size === 0) return true;
+    const rawMonth = String(project.Bulan || '').trim().toLowerCase();
+    return incompleteChecklistSelectedMonthSet.has(rawMonth);
+  };
+
+  const toggleIncompleteChecklistMonth = (monthName: string) => {
+    setIncompleteChecklistSelectedMonths((prev) => {
+      const exists = prev.some((m) => m.toLowerCase() === monthName.toLowerCase());
+      if (exists) return prev.filter((m) => m.toLowerCase() !== monthName.toLowerCase());
+      return [...prev, monthName];
+    });
+    setCurrentPage(1);
+  };
+
   const isIncompleteChecklistCarryOverInActiveView = (project: EngineeringProject): boolean => {
     if (!isIncompleteChecklistProject(project)) return false;
+    if (!matchesIncompleteChecklistMonthFilter(project)) return false;
     if (activeSingleMonthIdx >= 0) {
       const targetYear = filterYear ? Number(filterYear) : currentRealYearNum;
       return isIncompleteChecklistCarryOverBeforePeriod(project, targetYear, activeSingleMonthIdx);
@@ -875,7 +975,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return isIncompleteChecklistCarryOverBeforePeriod(project, currentRealYearNum, currentRealMonthIdx);
   };
 
-  const incompleteChecklistCarryOverProjects = useMemo(() => {
+  const incompleteChecklistAllProjects = useMemo(() => {
     return projects
       .filter((p) => isIncompleteChecklistCarryOverBeforePeriod(p, currentRealYearNum, currentRealMonthIdx))
       .sort((a, b) => {
@@ -886,6 +986,33 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
       });
   }, [projects, activeChecklistKeys, currentRealYearNum, currentRealMonthIdx]);
+
+  const incompleteChecklistMonthOptions = useMemo(() => {
+    const counts = new Map<string, { month: string; count: number; monthIdx: number }>();
+    incompleteChecklistAllProjects.forEach((p) => {
+      const monthName = String(p.Bulan || '').trim();
+      if (!monthName) return;
+      const monthIdx = FULL_MONTH_NAMES.findIndex((m) => m.toLowerCase() === monthName.toLowerCase());
+      const existing = counts.get(monthName.toLowerCase());
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(monthName.toLowerCase(), {
+          month: monthIdx >= 0 ? FULL_MONTH_NAMES[monthIdx] : monthName,
+          count: 1,
+          monthIdx: monthIdx >= 0 ? monthIdx : 99
+        });
+      }
+    });
+    return Array.from(counts.values()).sort((a, b) => a.monthIdx - b.monthIdx);
+  }, [incompleteChecklistAllProjects]);
+
+  const incompleteChecklistCarryOverProjects = useMemo(() => {
+    if (incompleteChecklistSelectedMonthSet.size === 0) return incompleteChecklistAllProjects;
+    return incompleteChecklistAllProjects.filter((p) =>
+      incompleteChecklistSelectedMonthSet.has(String(p.Bulan || '').trim().toLowerCase())
+    );
+  }, [incompleteChecklistAllProjects, incompleteChecklistSelectedMonthSet]);
 
   const incompleteChecklistCarryOverSpkSet = useMemo(
     () => new Set(incompleteChecklistCarryOverProjects.map((p) => p.SPK)),
@@ -906,6 +1033,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         isPendingNotesCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
       const isIncompleteChecklistCarryOverForMonth =
         activeSingleMonthIdx >= 0 &&
+        matchesIncompleteChecklistMonthFilter(item) &&
         isIncompleteChecklistCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
 
       // Dedicated Carry-Over, Pending Notes, or Incomplete Checklist cross-month filter modes
@@ -1015,6 +1143,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     carryOverPendingSpkSet,
     pendingNotesSpkSet,
     incompleteChecklistCarryOverSpkSet,
+    incompleteChecklistSelectedMonthSet,
     activeChecklistKeys,
     activeSingleMonthIdx,
     currentRealYearNum,
@@ -2623,525 +2752,171 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
         </div>
 
-        {/* Visual Warning Banner for Overdue Target Design Milestones */}
-        {overdueProjects.length > 0 && (
-          <div className="pt-2.5 border-t border-slate-100">
-            <div className="flex flex-wrap items-center gap-2 text-rose-950 bg-rose-50/95 border border-rose-300 rounded-xl px-3 py-2 text-xs shadow-xs">
-              <div className="p-1.5 rounded-lg bg-rose-600 text-white shrink-0 animate-pulse">
-                <AlertTriangle className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-semibold">
-                {tr('Peringatan Milestone:', 'Milestone Warning:', 'マイルストーン警告：')} <strong className="tabular-nums text-rose-700">{overdueProjects.length}</strong> {tr('proyek melewati', 'projects past', '件が超過：')} <strong>Target Design</strong>:
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {overdueProjects.slice(0, 4).map(({ project, milestone }) => (
-                  <button
-                    key={project.SPK}
-                    type="button"
-                      onClick={() => {
-                        setFilterMonth('ALL');
-                        setSearchQuery(project.SPK);
-                        setFilterOverdueOnly(false);
-                        setFilterDueSoonOnly(false);
-                        setFilterCarryOverOnly(false);
-                        setFilterPendingNotesOnly(false);
-                        setFilterIncompleteChecklistOnly(false);
-                        setCurrentPage(1);
-                      }}
-                      title={`${project['Nama Project']} • ${milestone.warningMessage}`}
-                      className="px-2 py-0.5 rounded-md bg-white hover:bg-rose-100/70 border border-rose-300 text-[11px] font-mono font-bold text-rose-900 transition"
-                    >
-                      {project.SPK}{' '}
-                      <span className="text-rose-600 font-sans">({milestone.shortLabel})</span>
-                    </button>
-                  ))}
-                  {overdueProjects.length > 4 && (
-                    <span className="text-[11px] font-semibold text-rose-700">
-                      +{overdueProjects.length - 4} {tr('lainnya', 'more', '件他')}
+        {/* Compact Summary Strip Replacing Stacked Alert Banners (Full Details Live in Collapsible Right Sidebar) */}
+        {(overdueProjects.length > 0 ||
+          carryOverPendingProjects.length > 0 ||
+          (rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
+          incompleteChecklistCarryOverProjects.length > 0 ||
+          dueSoonProjects.length > 0 ||
+          notifFeedback) && (
+          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {overdueProjects.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAlertSidebarOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    filterOverdueOnly
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                      : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                  }`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr('Overdue', 'Overdue', '超過')}</span>
+                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterOverdueOnly ? 'bg-white/25 text-white' : 'bg-white text-rose-700'}`}>
+                    {overdueProjects.length}
+                  </span>
+                </button>
+              )}
+
+              {carryOverPendingProjects.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAlertSidebarOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    filterCarryOverOnly
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                      : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr('Carry-Over', 'Carry-Over', '繰越')}</span>
+                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterCarryOverOnly ? 'bg-white/25 text-white' : 'bg-white text-indigo-700'}`}>
+                    {carryOverPendingProjects.length}
+                  </span>
+                </button>
+              )}
+
+              {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAlertSidebarOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    filterPendingNotesOnly
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                      : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr('Pending', 'Pending', '保留')}</span>
+                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterPendingNotesOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
+                    {projectsWithOpenPendingNotes.length}
+                  </span>
+                </button>
+              )}
+
+              {incompleteChecklistAllProjects.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAlertSidebarOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    filterIncompleteChecklistOnly
+                      ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
+                      : 'bg-cyan-50 text-cyan-900 border-cyan-200 hover:bg-cyan-100'
+                  }`}
+                >
+                  <ListChecks className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr('Checklist <100%', '<100% Checklist', '未完了チェック')}</span>
+                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterIncompleteChecklistOnly ? 'bg-white/25 text-white' : 'bg-white text-cyan-800'}`}>
+                    {incompleteChecklistCarryOverProjects.length}
+                  </span>
+                  {incompleteChecklistSelectedMonths.length > 0 && (
+                    <span className="text-[10px] font-semibold opacity-90">
+                      · {incompleteChecklistSelectedMonths.length} {tr('bln', 'mo', '月')}
                     </span>
                   )}
-                </div>
-            <button
-              type="button"
-              onClick={() => {
-                setFilterOverdueOnly((v) => {
-                  const next = !v;
-                  if (next) {
-                    setFilterDueSoonOnly(false);
+                  {!includeIncompleteChecklist && !filterIncompleteChecklistOnly && (
+                    <span className="text-[10px] font-semibold text-cyan-700/90">
+                      ({tr('Hide', 'Hidden', '非表示')})
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {dueSoonProjects.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAlertSidebarOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    filterDueSoonOnly
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                      : 'bg-amber-50/80 text-amber-900 border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  <Clock3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr('≤3 Hari', '≤3 Days', '3日以内')}</span>
+                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterDueSoonOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
+                    {dueSoonProjects.length}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              {(filterOverdueOnly ||
+                filterCarryOverOnly ||
+                filterPendingNotesOnly ||
+                filterIncompleteChecklistOnly ||
+                filterDueSoonOnly) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterOverdueOnly(false);
                     setFilterCarryOverOnly(false);
                     setFilterPendingNotesOnly(false);
                     setFilterIncompleteChecklistOnly(false);
-                    setFilterMonth('ALL');
-                  }
-                  return next;
-                });
-                setCurrentPage(1);
-              }}
-              className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
-                filterOverdueOnly
-                  ? 'bg-rose-600 text-white border-rose-600'
-                  : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-100'
-              }`}
-            >
-              {filterOverdueOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Overdue', 'Filter Overdue', '超過のみ表示')}
-            </button>
-          </div>
-        </div>
-        )}
-
-        {/* Carry-Over Reminder Banner for Unfinished Previous-Month Projects */}
-        {carryOverPendingProjects.length > 0 && (
-          <div className="pt-2.5 border-t border-slate-100">
-            <div className="flex flex-wrap items-center gap-2 text-indigo-950 bg-indigo-50/85 border border-indigo-200 rounded-xl px-3 py-2 text-xs">
-              <div className="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
-                <History className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-semibold">
-                {tr('Carry-Over Bulan Lalu:', 'Previous Month Carry-Over:', '前月からの繰越：')}{' '}
-                <strong className="tabular-nums text-indigo-800">{carryOverPendingProjects.length}</strong> {tr('pekerjaan dari bulan sebelumnya belum selesai:', 'unfinished tasks from previous months:', '件の未完了繰越案件：')}
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {carryOverPendingProjects.slice(0, 4).map((project) => (
-                  <button
-                    key={project.SPK}
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery(project.SPK);
-                      setFilterCarryOverOnly(true);
-                      setFilterOverdueOnly(false);
-                      setFilterDueSoonOnly(false);
-                      setFilterPendingNotesOnly(false);
-                      setFilterIncompleteChecklistOnly(false);
-                      setCurrentPage(1);
-                    }}
-                    title={`${project['Nama Project']} • ${tx('Bulan')} ${formatMonth(project.Bulan)} (${formatStatus(project.Status)})`}
-                    className="px-2 py-0.5 rounded-md bg-white hover:bg-indigo-100/70 border border-indigo-200 text-[11px] font-mono font-bold text-indigo-900 transition"
-                  >
-                    {project.SPK}{' '}
-                    <span className="text-indigo-600 font-sans">({formatMonth(project.Bulan)})</span>
-                  </button>
-                ))}
-                {carryOverPendingProjects.length > 4 && (
-                  <span className="text-[11px] font-semibold text-indigo-700">
-                    +{carryOverPendingProjects.length - 4} {tr('lainnya', 'more', '件他')}
-                  </span>
-                )}
-              </div>
-              <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIncludeCarryOver((v) => !v);
-                      setCurrentPage(1);
-                    }}
-                    title={tr('Otomatis tampilkan pekerjaan bulan sebelumnya yang belum selesai di tabel bulan aktif', 'Automatically include unfinished tasks from prior months in the active month table', '前月以前の未完了案件を当月一覧に自動統合')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                      includeCarryOver
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    {includeCarryOver ? tr('Auto-Gabung: Aktif', 'Auto-Merge: On', '自動統合: オン') : tr('Auto-Gabung: Mati', 'Auto-Merge: Off', '自動統合: オフ')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterCarryOverOnly((v) => {
-                      const next = !v;
-                      if (next) {
-                        setFilterOverdueOnly(false);
-                        setFilterDueSoonOnly(false);
-                        setFilterPendingNotesOnly(false);
-                        setFilterIncompleteChecklistOnly(false);
-                      }
-                      return next;
-                    });
+                    setFilterDueSoonOnly(false);
                     setCurrentPage(1);
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    filterCarryOverOnly
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
-                  }`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
                 >
-                  {filterCarryOverOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Carry-Over', 'Filter Carry-Over', '繰越のみ表示')}
+                  <X className="w-3 h-3" />
+                  <span>{tr('Reset Filter Peringatan', 'Reset Alert Filters', '警告フィルター解除')}</span>
                 </button>
-              </div>
+              )}
+
+              {notifFeedback && (
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <BellOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>{notifFeedback}</span>
+                  <button
+                    type="button"
+                    onClick={() => setNotifFeedback(null)}
+                    className="text-slate-400 hover:text-slate-700"
+                    aria-label={tr('Tutup pesan notifikasi', 'Close notification message', '通知メッセージを閉じる')}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsAlertSidebarOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-xs transition shrink-0"
+              >
+                {isAlertSidebarOpen ? (
+                  <PanelRightClose className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                ) : (
+                  <PanelRightOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                )}
+                <span>
+                  {isAlertSidebarOpen
+                    ? tr('Tutup Peringatan', 'Hide Alerts', '警告を閉じる')
+                    : tr('Panel Peringatan', 'Alerts Panel', '警告パネル')}
+                </span>
+              </button>
             </div>
-          </div>
-        )}
-
-        {/* Cross-Month Follow-Up Reminder Banner for Projects with Open Pending Notes (Auto-merged on initial load, Show/Hide supported) */}
-        {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
-          <div className="pt-2.5 border-t border-slate-100">
-            {showPendingNotesPanel ? (
-              <div className="flex flex-wrap items-center gap-2 text-amber-950 bg-amber-50/85 border border-amber-200 rounded-xl px-3 py-2 text-xs">
-                <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
-                  <ClipboardList className="w-3.5 h-3.5" />
-                </div>
-                <span className="font-semibold">
-                  {tr('Catatan Pending Lintas Bulan:', 'Cross-Month Pending Notes:', '月跨ぎ保留メモ：')}{' '}
-                  <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> {tr('proyek', 'projects', '案件')} ({' '}
-                  <strong className="tabular-nums text-amber-900">{totalOpenPendingNotesCount}</strong> {tr('item terbuka', 'open items', '件の未解決事項')}
-                  {crossMonthPendingNotesProjects.length > 0 && (
-                    <span className="text-amber-800">
-                      {' '}· {crossMonthPendingNotesProjects.length} {tr('dari bulan lalu', 'from prior months', '件は前月以前')}
-                    </span>
-                  )}
-                  ) {tr('butuh tindak lanjut:', 'need follow-up:', '）要フォロー：')}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {projectsWithOpenPendingNotes.slice(0, 4).map((project) => {
-                    const openCount = getOpenPendingNotes(project).length;
-                    return (
-                      <button
-                        key={project.SPK}
-                        type="button"
-                        onClick={() => openPendingNotesModal(project)}
-                        title={`${tr('Buka & tandai selesai catatan pending', 'Open & resolve pending notes', '保留メモを開いて完了マーク')} ${project.SPK} (${project['Nama Project']})`}
-                        className="px-2 py-0.5 rounded-md bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-mono font-bold text-amber-950 transition"
-                      >
-                        {project.SPK}{' '}
-                        <span className="text-amber-700 font-sans">({openCount} {tr('pending', 'pending', '保留')})</span>
-                      </button>
-                    );
-                  })}
-                  {projectsWithOpenPendingNotes.length > 4 && (
-                    <span className="text-[11px] font-semibold text-amber-800">
-                      +{projectsWithOpenPendingNotes.length - 4} {tr('lainnya', 'more', '件他')}
-                    </span>
-                  )}
-                </div>
-                <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIncludePendingNotes((v) => !v);
-                        setCurrentPage(1);
-                      }}
-                      title={tr('Otomatis tampilkan proyek bulan sebelumnya yang masih punya Catatan Pending di tabel bulan berjalan', 'Automatically show or hide prior-month projects with open Pending Notes in the active month table', '未解決保留メモ付きの過去月案件を当月テーブルに表示／非表示')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                        includePendingNotes
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      {includePendingNotes ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                      <span>
-                        {includePendingNotes
-                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
-                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilterPendingNotesOnly((v) => {
-                        const next = !v;
-                        if (next) {
-                          setFilterCarryOverOnly(false);
-                          setFilterIncompleteChecklistOnly(false);
-                          setFilterOverdueOnly(false);
-                          setFilterDueSoonOnly(false);
-                        }
-                        return next;
-                      });
-                      setCurrentPage(1);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
-                      filterPendingNotesOnly
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
-                    }`}
-                  >
-                    {filterPendingNotesOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Catatan Pending', 'Filter Pending Notes', '保留メモのみ')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowPendingNotesPanel(false)}
-                    title={tr('Sembunyikan panel Catatan Pending sementara', 'Hide Pending Notes banner', '保留メモパネルを非表示にする')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-amber-100/80 text-amber-900 border border-amber-300 transition"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>{tr('Hide', 'Hide', '非表示')}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-amber-50/45 border border-amber-200/80 rounded-xl px-3 py-1.5">
-                <span className="text-amber-900 font-semibold inline-flex items-center gap-1.5">
-                  <ClipboardList className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>
-                    {tr('Catatan Pending disembunyikan', 'Pending Notes hidden', '保留メモ非表示中')} ({projectsWithOpenPendingNotes.length} {tr('proyek', 'projects', '案件')} · {totalOpenPendingNotesCount} {tr('item', 'items', '件')})
-                  </span>
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIncludePendingNotes((v) => !v);
-                        setCurrentPage(1);
-                      }}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                        includePendingNotes
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      {includePendingNotes ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                      <span>
-                        {includePendingNotes
-                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
-                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowPendingNotesPanel(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{tr('Lihat Catatan Pending', 'Show Pending Notes', '保留メモを表示')}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Cross-Month Reminder Banner for Projects with Incomplete Required Checklist Progress (<100%, excluding Batal) */}
-        {incompleteChecklistCarryOverProjects.length > 0 && (
-          <div className="pt-2.5 border-t border-slate-100">
-            {showIncompleteChecklistPanel ? (
-              <div className="flex flex-wrap items-center gap-2 text-cyan-950 bg-cyan-50/85 border border-cyan-200 rounded-xl px-3 py-2 text-xs">
-                <div className="p-1.5 rounded-lg bg-cyan-600 text-white shrink-0">
-                  <ListChecks className="w-3.5 h-3.5" />
-                </div>
-                <span className="font-semibold">
-                  {tr('Checklist Belum 100% Lintas Bulan:', 'Cross-Month Incomplete Checklist:', '月跨ぎ未完了チェックリスト：')}{' '}
-                  <strong className="tabular-nums text-cyan-900">{incompleteChecklistCarryOverProjects.length}</strong>{' '}
-                  {tr('proyek dari bulan lalu belum tuntas checklist wajib:', 'prior-month projects below 100% checklist:', '件の過去月案件が100%未達：')}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {incompleteChecklistCarryOverProjects.slice(0, 4).map((project) => {
-                    const prog = getProjectChecklistProgress(project, activeChecklistKeys);
-                    return (
-                      <button
-                        key={project.SPK}
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery(project.SPK);
-                          setFilterIncompleteChecklistOnly(true);
-                          setFilterCarryOverOnly(false);
-                          setFilterPendingNotesOnly(false);
-                          setFilterOverdueOnly(false);
-                          setFilterDueSoonOnly(false);
-                          setCurrentPage(1);
-                        }}
-                        title={`${project['Nama Project']} • ${tx('Bulan')} ${formatMonth(project.Bulan)} • ${prog.completedCount}/${prog.totalRequired} (${prog.percent}%)`}
-                        className="px-2 py-0.5 rounded-md bg-white hover:bg-cyan-100/70 border border-cyan-200 text-[11px] font-mono font-bold text-cyan-950 transition"
-                      >
-                        {project.SPK}{' '}
-                        <span className="text-cyan-700 font-sans">
-                          ({formatMonth(project.Bulan)} · {prog.percent}%)
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {incompleteChecklistCarryOverProjects.length > 4 && (
-                    <span className="text-[11px] font-semibold text-cyan-800">
-                      +{incompleteChecklistCarryOverProjects.length - 4} {tr('lainnya', 'more', '件他')}
-                    </span>
-                  )}
-                </div>
-                <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
-                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIncludeIncompleteChecklist((v) => !v);
-                        setCurrentPage(1);
-                      }}
-                      title={tr('Otomatis tampilkan proyek bulan sebelumnya dengan Progress Checklist < 100% di tabel bulan berjalan', 'Automatically show or hide prior-month projects with incomplete checklist (<100%) in the active month table', 'チェックリスト未完了（100%未満）の過去月案件を当月テーブルに表示／非表示')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                        includeIncompleteChecklist
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      {includeIncompleteChecklist ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                      <span>
-                        {includeIncompleteChecklist
-                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
-                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilterIncompleteChecklistOnly((v) => {
-                        const next = !v;
-                        if (next) {
-                          setFilterCarryOverOnly(false);
-                          setFilterPendingNotesOnly(false);
-                          setFilterOverdueOnly(false);
-                          setFilterDueSoonOnly(false);
-                        }
-                        return next;
-                      });
-                      setCurrentPage(1);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
-                      filterIncompleteChecklistOnly
-                        ? 'bg-cyan-600 text-white border-cyan-600'
-                        : 'bg-white text-cyan-800 border-cyan-300 hover:bg-cyan-100'
-                    }`}
-                  >
-                    {filterIncompleteChecklistOnly
-                      ? tr('Tampilkan Semua', 'Show All', 'すべて表示')
-                      : tr('Filter Checklist Belum 100%', 'Filter <100% Checklist', '未完了チェックのみ')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowIncompleteChecklistPanel(false)}
-                    title={tr('Sembunyikan panel Checklist Belum 100% sementara', 'Hide Incomplete Checklist banner', '未完了チェックリストパネルを非表示にする')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-cyan-100/80 text-cyan-900 border border-cyan-300 transition"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>{tr('Hide', 'Hide', '非表示')}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-cyan-50/45 border border-cyan-200/80 rounded-xl px-3 py-1.5">
-                <span className="text-cyan-900 font-semibold inline-flex items-center gap-1.5">
-                  <ListChecks className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
-                  <span>
-                    {tr('Checklist Belum 100% disembunyikan', 'Incomplete Checklist hidden', '未完了チェックリスト非表示中')} ({incompleteChecklistCarryOverProjects.length} {tr('proyek', 'projects', '案件')})
-                  </span>
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIncludeIncompleteChecklist((v) => !v);
-                        setCurrentPage(1);
-                      }}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                        includeIncompleteChecklist
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      {includeIncompleteChecklist ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                      <span>
-                        {includeIncompleteChecklist
-                          ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン')
-                          : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowIncompleteChecklistPanel(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white transition"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{tr('Lihat Checklist Belum 100%', 'Show <100% Checklist', '未完了チェックを表示')}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Subtle Target Design <= 3 Days Reminder Bar */}
-        {(dueSoonProjects.length > 0 || notifFeedback) && (
-          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-            {dueSoonProjects.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2 text-amber-900 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 flex-1 min-w-[240px]">
-                <Clock3 className="w-4 h-4 text-amber-600 shrink-0" />
-                <span className="font-semibold">
-                  <strong className="tabular-nums">{dueSoonProjects.length}</strong> {tr('proyek mendekati', 'projects approaching', '件が期限間近：')} <strong>Target Design</strong> ({tr('≤3 hari', '≤3 days', '3日以内')}):
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {dueSoonProjects.slice(0, 3).map(({ project, deadline }) => (
-                    <button
-                      key={project.SPK}
-                      type="button"
-                      onClick={() => {
-                        setFilterMonth('ALL');
-                        setSearchQuery(project.SPK);
-                        setFilterDueSoonOnly(false);
-                        setFilterOverdueOnly(false);
-                        setFilterCarryOverOnly(false);
-                        setFilterPendingNotesOnly(false);
-                        setFilterIncompleteChecklistOnly(false);
-                        setCurrentPage(1);
-                      }}
-                      title={`${project['Nama Project']} • ${deadline.title}`}
-                      className="px-2 py-0.5 rounded-md bg-white/90 hover:bg-white border border-amber-300/80 text-[11px] font-mono font-bold text-amber-900 transition"
-                    >
-                      {project.SPK} <span className="text-amber-700 font-sans">({deadline.label})</span>
-                    </button>
-                  ))}
-                  {dueSoonProjects.length > 3 && (
-                    <span className="text-[11px] font-semibold text-amber-700">
-                      +{dueSoonProjects.length - 3} {tr('lainnya', 'more', '件他')}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterDueSoonOnly((v) => {
-                      const next = !v;
-                      if (next) {
-                        setFilterOverdueOnly(false);
-                        setFilterCarryOverOnly(false);
-                        setFilterPendingNotesOnly(false);
-                        setFilterIncompleteChecklistOnly(false);
-                        setFilterMonth('ALL');
-                      }
-                      return next;
-                    });
-                    setCurrentPage(1);
-                  }}
-                  className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 ${
-                    filterDueSoonOnly
-                      ? 'bg-amber-600 text-white border-amber-600'
-                      : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
-                  }`}
-                >
-                  {filterDueSoonOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter ≤3 Hari', 'Filter ≤3 Days', '3日以内のみ')}
-                </button>
-              </div>
-            ) : (
-              <div />
-            )}
-
-            {notifFeedback && (
-              <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <BellOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>{notifFeedback}</span>
-                <button
-                  type="button"
-                  onClick={() => setNotifFeedback(null)}
-                  className="text-slate-400 hover:text-slate-700"
-                  aria-label={tr('Tutup pesan notifikasi', 'Close notification message', '通知メッセージを閉じる')}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -3821,11 +3596,138 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         </div>
       )}
 
-      {/* Main Table with Frozen Sticky Columns (desktop always, mobile only when toggled to 'table') */}
-      <div className={`${mobileDisplayMode === 'table' ? 'flex' : 'hidden md:flex'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex-col`}>
-        {/* Per-User Quick Column Hide/Show + Dropdown Preset + Sticky Freeze Switcher */}
-        {availableToggleCoreCols.length > 0 && (
-          <div className="px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+      {/* Main Table with Frozen Sticky Columns (supports dedicated Fullscreen mode) */}
+      <div
+        className={
+          isTableFullscreen
+            ? 'fixed inset-0 z-[120] bg-white flex flex-col overflow-hidden'
+            : `${mobileDisplayMode === 'table' ? 'flex' : 'hidden md:flex'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex-col`
+        }
+      >
+        {/* Fullscreen Top Control Bar (Quick Search, Filters, Alert Sidebar Toggle, Exit Fullscreen) */}
+        {isTableFullscreen && (
+          <div className="px-3 sm:px-4 py-2.5 bg-slate-900 text-white border-b border-slate-700 flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 mr-1">
+              <div className="p-1.5 rounded-lg bg-blue-600/90 text-white shrink-0">
+                <Table2 className="w-4 h-4" />
+              </div>
+              <div className="leading-tight hidden sm:block">
+                <div className="text-xs font-extrabold tracking-tight">{tr('Monitoring Drawing SPK', 'Drawing SPK Monitoring', 'SPK図面進捗管理')}</div>
+                <div className="text-[10px] text-slate-300 font-medium">{tr('Mode Layar Penuh · Tekan Esc untuk keluar', 'Fullscreen Mode · Press Esc to exit', '全画面モード · Escキーで終了')}</div>
+              </div>
+            </div>
+
+            <div className="relative flex-1 min-w-[180px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder={tr('Cari SPK, customer, project, PIC...', 'Search SPK, customer, project, PIC...', 'SPK・顧客・案件・担当を検索...')}
+                className="w-full text-xs bg-slate-800 border border-slate-600 rounded-lg pl-8 pr-7 py-1.5 text-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-400 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCurrentPage(1);
+                  }}
+                  className="absolute right-1.5 top-1 p-0.5 rounded text-slate-400 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={filterYear}
+              onChange={(e) => {
+                setFilterYear(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="text-xs bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-400"
+            >
+              <option value="">{tx('Semua Tahun')}</option>
+              {availableProjectYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={filterStatus}
+              onChange={(e) => {
+                setFilterStatus(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="text-xs bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+            >
+              <option value="">{tx('Semua Status')}</option>
+              <option value="Selesai">{formatStatus('Selesai')}</option>
+              <option value="In Progress">{formatStatus('In Progress')}</option>
+              <option value="Revisi">{formatStatus('Revisi')}</option>
+              <option value="Batal">{formatStatus('Batal')}</option>
+            </select>
+
+            <select
+              value={filterMonth}
+              onChange={(e) => {
+                setFilterMonth(e.target.value);
+                setFilterCarryOverOnly(false);
+                setFilterPendingNotesOnly(false);
+                setFilterIncompleteChecklistOnly(false);
+                setCurrentPage(1);
+              }}
+              className="text-xs bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+            >
+              <option value="ALL">{tx('Semua Bulan')}</option>
+              <option value="Q1">Q1</option>
+              <option value="Q2">Q2</option>
+              <option value="Q3">Q3</option>
+              <option value="Q4">Q4</option>
+              {FULL_MONTH_NAMES.map((m) => (
+                <option key={m} value={m}>
+                  {formatMonth(m)}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-1.5 ml-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsAlertSidebarOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 transition"
+              >
+                <PanelRightOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">{tr('Peringatan', 'Alerts', '警告')}</span>
+                <span className="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 font-mono tabular-nums text-[10px]">
+                  {overdueProjects.length +
+                    carryOverPendingProjects.length +
+                    (rolePermissions.pendingNotes ? projectsWithOpenPendingNotes.length : 0) +
+                    incompleteChecklistCarryOverProjects.length +
+                    dueSoonProjects.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsTableFullscreen(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition"
+              >
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{tr('Keluar', 'Exit', '終了')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Per-User Quick Column Hide/Show + Dropdown Preset + Sticky Freeze Switcher + Fullscreen Toggle */}
+        <div className="relative z-20 px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             {/* Quick Individual Toggle Buttons (Opsi 1) */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-bold text-slate-600 mr-0.5 whitespace-nowrap">
@@ -3998,11 +3900,32 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsTableFullscreen((v) => !v)}
+                title={
+                  isTableFullscreen
+                    ? tr('Keluar dari mode layar penuh (Esc)', 'Exit fullscreen mode (Esc)', '全画面モードを終了 (Esc)')
+                    : tr('Tampilkan tabel dalam layar penuh agar area kerja lebih luas', 'Expand table to fullscreen for a wider workspace', 'テーブルを全画面表示にして作業領域を広げる')
+                }
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
+                  isTableFullscreen
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-600'
+                    : 'bg-white hover:bg-blue-50 text-blue-700 border-blue-300 shadow-2xs'
+                }`}
+              >
+                {isTableFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{isTableFullscreen ? tr('Keluar Penuh', 'Exit Full', '全画面終了') : tr('Layar Penuh', 'Fullscreen', '全画面')}</span>
+              </button>
             </div>
           </div>
-        )}
 
-        <div className="overflow-x-auto max-h-[640px] relative scrollbar-thin">
+        <div className={`${isTableFullscreen ? 'flex-1 min-h-0 overflow-auto' : 'overflow-x-auto max-h-[640px]'} relative scrollbar-thin`}>
           <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead>
               <tr className="sticky-header">
@@ -4799,7 +4722,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         </div>
 
         {/* Pagination Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-xs text-slate-500">
             {tr('Menampilkan', 'Showing', '表示')} <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> {tr('dari', 'of', '/')} <strong className="text-slate-800">{filteredProjects.length}</strong> {tr('data proyek', 'projects', '件の案件')}
           </div>
@@ -4825,6 +4748,639 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Floating Minimized Right Sidebar Tab (Desktop/Tablet) */}
+      {!isAlertSidebarOpen &&
+        (overdueProjects.length > 0 ||
+          carryOverPendingProjects.length > 0 ||
+          (rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
+          incompleteChecklistCarryOverProjects.length > 0 ||
+          dueSoonProjects.length > 0) && (
+          <button
+            type="button"
+            onClick={() => setIsAlertSidebarOpen(true)}
+            title={tr('Buka Panel Peringatan & Filter Cepat', 'Open Alerts & Quick Filter Sidebar', '警告＆クイックフィルターパネルを開く')}
+            className="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-[115] flex-col items-center gap-1.5 py-2.5 px-1.5 bg-slate-900/95 hover:bg-slate-900 text-white rounded-l-2xl shadow-xl border border-r-0 border-slate-700 transition-all hover:pr-2.5"
+          >
+            <PanelRightOpen className="w-4 h-4 text-amber-300 shrink-0" />
+            {overdueProjects.length > 0 && (
+              <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterOverdueOnly ? 'bg-rose-500 text-white ring-2 ring-white' : 'bg-rose-500/20 text-rose-200'}`}>
+                {overdueProjects.length}
+              </span>
+            )}
+            {carryOverPendingProjects.length > 0 && (
+              <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterCarryOverOnly ? 'bg-indigo-500 text-white ring-2 ring-white' : 'bg-indigo-500/25 text-indigo-200'}`}>
+                {carryOverPendingProjects.length}
+              </span>
+            )}
+            {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+              <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterPendingNotesOnly ? 'bg-amber-500 text-white ring-2 ring-white' : 'bg-amber-500/25 text-amber-200'}`}>
+                {projectsWithOpenPendingNotes.length}
+              </span>
+            )}
+            {incompleteChecklistCarryOverProjects.length > 0 && (
+              <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterIncompleteChecklistOnly ? 'bg-cyan-500 text-white ring-2 ring-white' : 'bg-cyan-500/25 text-cyan-200'}`}>
+                {incompleteChecklistCarryOverProjects.length}
+              </span>
+            )}
+            {dueSoonProjects.length > 0 && (
+              <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterDueSoonOnly ? 'bg-amber-400 text-slate-950 ring-2 ring-white' : 'bg-yellow-500/25 text-yellow-200'}`}>
+                {dueSoonProjects.length}
+              </span>
+            )}
+          </button>
+        )}
+
+      {/* Collapsible Right Alert Sidebar Drawer */}
+      {isAlertSidebarOpen && (
+        <div
+          className="fixed inset-0 z-[130] flex justify-end bg-slate-950/40 backdrop-blur-[1px]"
+          onClick={() => setIsAlertSidebarOpen(false)}
+        >
+          <aside
+            className="w-full max-w-md sm:w-[420px] h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+            aria-label={tr('Panel Peringatan Monitoring', 'Monitoring Alerts Sidebar', '監視警告サイドバー')}
+          >
+            <div className="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-xl bg-amber-400/20 text-amber-300 shrink-0">
+                  <BellRing className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold truncate">
+                    {tr('Panel Peringatan & Filter Cepat', 'Alerts & Quick Filters', '警告＆クイックフィルター')}
+                  </h3>
+                  <p className="text-[10px] text-slate-300">
+                    {tr('Klik minimize kapan saja agar tabel kembali lega', 'Minimize anytime for maximum table space', 'いつでも最小化してテーブルを広く表示できます')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAlertSidebarOpen(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold transition shrink-0"
+              >
+                <PanelRightClose className="w-3.5 h-3.5 text-amber-300" />
+                <span>{tr('Minimize', 'Minimize', '最小化')}</span>
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/60">
+              {/* 1. Peringatan Milestone Overdue */}
+              {overdueProjects.length > 0 && (
+                <div className="bg-rose-50/95 border border-rose-300 rounded-xl p-3 text-xs text-rose-950 space-y-2 shadow-2xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2">
+                      <div className="p-1.5 rounded-lg bg-rose-600 text-white shrink-0 animate-pulse">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </div>
+                      <span className="font-semibold leading-snug">
+                        {tr('Peringatan Milestone:', 'Milestone Warning:', 'マイルストーン警告：')}{' '}
+                        <strong className="tabular-nums text-rose-700">{overdueProjects.length}</strong>{' '}
+                        {tr('proyek melewati', 'projects past', '件が超過：')} <strong>Target Design</strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {overdueProjects.slice(0, 6).map(({ project, milestone }) => (
+                      <button
+                        key={project.SPK}
+                        type="button"
+                        onClick={() => {
+                          setFilterMonth('ALL');
+                          setSearchQuery(project.SPK);
+                          setFilterOverdueOnly(false);
+                          setFilterDueSoonOnly(false);
+                          setFilterCarryOverOnly(false);
+                          setFilterPendingNotesOnly(false);
+                          setFilterIncompleteChecklistOnly(false);
+                          setCurrentPage(1);
+                          setIsAlertSidebarOpen(false);
+                        }}
+                        title={`${project['Nama Project']} • ${milestone.warningMessage}`}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-rose-100/70 border border-rose-300 text-[11px] font-mono font-bold text-rose-900 transition"
+                      >
+                        {project.SPK} <span className="text-rose-600 font-sans">({milestone.shortLabel})</span>
+                      </button>
+                    ))}
+                    {overdueProjects.length > 6 && (
+                      <span className="text-[11px] font-semibold text-rose-700">
+                        +{overdueProjects.length - 6} {tr('lainnya', 'more', '件他')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterOverdueOnly((v) => {
+                          const next = !v;
+                          if (next) {
+                            setFilterDueSoonOnly(false);
+                            setFilterCarryOverOnly(false);
+                            setFilterPendingNotesOnly(false);
+                            setFilterIncompleteChecklistOnly(false);
+                            setFilterMonth('ALL');
+                          }
+                          return next;
+                        });
+                        setCurrentPage(1);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        filterOverdueOnly
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-100'
+                      }`}
+                    >
+                      {filterOverdueOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Overdue', 'Filter Overdue', '超過のみ表示')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Carry-Over Bulan Lalu */}
+              {carryOverPendingProjects.length > 0 && (
+                <div className="bg-indigo-50/90 border border-indigo-200 rounded-xl p-3 text-xs text-indigo-950 space-y-2 shadow-2xs">
+                  <div className="flex items-start gap-2">
+                    <div className="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
+                      <History className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="font-semibold leading-snug">
+                      {tr('Carry-Over Bulan Lalu:', 'Previous Month Carry-Over:', '前月からの繰越：')}{' '}
+                      <strong className="tabular-nums text-indigo-800">{carryOverPendingProjects.length}</strong>{' '}
+                      {tr('pekerjaan dari bulan sebelumnya belum selesai.', 'unfinished tasks from previous months.', '件の未完了繰越案件。')}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {carryOverPendingProjects.slice(0, 6).map((project) => (
+                      <button
+                        key={project.SPK}
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery(project.SPK);
+                          setFilterCarryOverOnly(true);
+                          setFilterOverdueOnly(false);
+                          setFilterDueSoonOnly(false);
+                          setFilterPendingNotesOnly(false);
+                          setFilterIncompleteChecklistOnly(false);
+                          setCurrentPage(1);
+                          setIsAlertSidebarOpen(false);
+                        }}
+                        title={`${project['Nama Project']} • ${tx('Bulan')} ${formatMonth(project.Bulan)} (${formatStatus(project.Status)})`}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-indigo-100/70 border border-indigo-200 text-[11px] font-mono font-bold text-indigo-900 transition"
+                      >
+                        {project.SPK} <span className="text-indigo-600 font-sans">({formatMonth(project.Bulan)})</span>
+                      </button>
+                    ))}
+                    {carryOverPendingProjects.length > 6 && (
+                      <span className="text-[11px] font-semibold text-indigo-700">
+                        +{carryOverPendingProjects.length - 6} {tr('lainnya', 'more', '件他')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncludeCarryOver((v) => !v);
+                          setCurrentPage(1);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          includeCarryOver
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {includeCarryOver ? tr('Auto-Gabung: Aktif', 'Auto-Merge: On', '自動統合: オン') : tr('Auto-Gabung: Mati', 'Auto-Merge: Off', '自動統合: オフ')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterCarryOverOnly((v) => {
+                          const next = !v;
+                          if (next) {
+                            setFilterOverdueOnly(false);
+                            setFilterDueSoonOnly(false);
+                            setFilterPendingNotesOnly(false);
+                            setFilterIncompleteChecklistOnly(false);
+                          }
+                          return next;
+                        });
+                        setCurrentPage(1);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        filterCarryOverOnly
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
+                      }`}
+                    >
+                      {filterCarryOverOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Carry-Over', 'Filter Carry-Over', '繰越のみ表示')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Catatan Pending Lintas Bulan */}
+              {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+                <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 space-y-2 shadow-2xs">
+                  {showPendingNotesPanel ? (
+                    <>
+                      <div className="flex items-start gap-2">
+                        <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
+                          <ClipboardList className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="font-semibold leading-snug">
+                          {tr('Catatan Pending Lintas Bulan:', 'Cross-Month Pending Notes:', '月跨ぎ保留メモ：')}{' '}
+                          <strong className="tabular-nums text-amber-900">{projectsWithOpenPendingNotes.length}</strong> {tr('proyek', 'projects', '案件')} ({totalOpenPendingNotesCount}{' '}
+                          {tr('item terbuka', 'open items', '件')}
+                          {crossMonthPendingNotesProjects.length > 0 && (
+                            <span className="text-amber-800"> · {crossMonthPendingNotesProjects.length} {tr('dari bulan lalu', 'from prior months', '件は前月以前')}</span>
+                          )})
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {projectsWithOpenPendingNotes.slice(0, 6).map((project) => {
+                          const openCount = getOpenPendingNotes(project).length;
+                          return (
+                            <button
+                              key={project.SPK}
+                              type="button"
+                              onClick={() => openPendingNotesModal(project)}
+                              className="px-2 py-0.5 rounded-md bg-white hover:bg-amber-100/70 border border-amber-200 text-[11px] font-mono font-bold text-amber-950 transition"
+                            >
+                              {project.SPK} <span className="text-amber-700 font-sans">({openCount} {tr('pending', 'pending', '保留')})</span>
+                            </button>
+                          );
+                        })}
+                        {projectsWithOpenPendingNotes.length > 6 && (
+                          <span className="text-[11px] font-semibold text-amber-800">
+                            +{projectsWithOpenPendingNotes.length - 6} {tr('lainnya', 'more', '件他')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIncludePendingNotes((v) => !v);
+                              setCurrentPage(1);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              includePendingNotes
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {includePendingNotes ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            <span>{includePendingNotes ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン') : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterPendingNotesOnly((v) => {
+                              const next = !v;
+                              if (next) {
+                                setFilterCarryOverOnly(false);
+                                setFilterIncompleteChecklistOnly(false);
+                                setFilterOverdueOnly(false);
+                                setFilterDueSoonOnly(false);
+                              }
+                              return next;
+                            });
+                            setCurrentPage(1);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            filterPendingNotesOnly
+                              ? 'bg-amber-600 text-white border-amber-600'
+                              : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+                          }`}
+                        >
+                          {filterPendingNotesOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Catatan Pending', 'Filter Pending Notes', '保留メモのみ')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowPendingNotesPanel(false)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-amber-100/80 text-amber-900 border border-amber-300 transition"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>{tr('Hide', 'Hide', '非表示')}</span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold inline-flex items-center gap-1.5">
+                        <ClipboardList className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        {tr('Catatan Pending disembunyikan', 'Pending Notes hidden', '保留メモ非表示中')} ({projectsWithOpenPendingNotes.length})
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIncludePendingNotes((v) => !v);
+                              setCurrentPage(1);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              includePendingNotes
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {includePendingNotes ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                            <span>{includePendingNotes ? tr('Tampil', 'Shown', '表示') : tr('Hide', 'Hidden', '非表示')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowPendingNotesPanel(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{tr('Lihat', 'Show', '表示')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 4. Checklist Belum 100% Lintas Bulan (Default: Hide + Month Picker) */}
+              {incompleteChecklistAllProjects.length > 0 && (
+                <div className="bg-cyan-50/90 border border-cyan-200 rounded-xl p-3 text-xs text-cyan-950 space-y-2 shadow-2xs">
+                  {showIncompleteChecklistPanel ? (
+                    <>
+                      <div className="flex items-start gap-2">
+                        <div className="p-1.5 rounded-lg bg-cyan-600 text-white shrink-0">
+                          <ListChecks className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="font-semibold leading-snug">
+                          {tr('Checklist Belum 100% Lintas Bulan:', 'Cross-Month Incomplete Checklist:', '月跨ぎ未完了チェックリスト：')}{' '}
+                          <strong className="tabular-nums text-cyan-900">{incompleteChecklistCarryOverProjects.length}</strong>{' '}
+                          {incompleteChecklistSelectedMonths.length > 0
+                            ? `${tr('proyek pada bulan terpilih', 'projects in selected months', '件（選択月）')}`
+                            : `${tr('proyek dari bulan lalu belum tuntas checklist wajib.', 'prior-month projects below 100% checklist.', '件の過去月案件が100%未達。')}`}
+                        </span>
+                      </div>
+
+                      {/* Month Picker (Single / Multi-Select) */}
+                      <div className="bg-white/80 border border-cyan-200 rounded-lg p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800">
+                            {tr('Pilih Bulan Checklist <100%', 'Select Months', '対象月を選択')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIncompleteChecklistSelectedMonths([]);
+                              setCurrentPage(1);
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                              incompleteChecklistSelectedMonths.length === 0
+                                ? 'bg-cyan-600 text-white border-cyan-600'
+                                : 'bg-white text-cyan-700 border-cyan-300 hover:bg-cyan-50'
+                            }`}
+                          >
+                            {tr('Semua Bulan', 'All Months', '全月')} ({incompleteChecklistAllProjects.length})
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {incompleteChecklistMonthOptions.map((opt) => {
+                            const selected = incompleteChecklistSelectedMonthSet.has(opt.month.toLowerCase());
+                            return (
+                              <button
+                                key={opt.month}
+                                type="button"
+                                onClick={() => toggleIncompleteChecklistMonth(opt.month)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition tabular-nums ${
+                                  selected
+                                    ? 'bg-cyan-600 text-white border-cyan-600 shadow-2xs'
+                                    : 'bg-cyan-50/70 text-cyan-900 border-cyan-200 hover:bg-cyan-100'
+                                }`}
+                              >
+                                {formatMonth(opt.month).slice(0, 3)} ({opt.count})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {incompleteChecklistCarryOverProjects.length === 0 ? (
+                        <div className="text-[11px] text-cyan-800 bg-white/70 border border-dashed border-cyan-200 rounded-lg px-2.5 py-2 text-center">
+                          {tr('Tidak ada proyek checklist <100% pada bulan yang dipilih.', 'No incomplete checklist projects in selected months.', '選択した月に未完了チェック案件はありません。')}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {incompleteChecklistCarryOverProjects.slice(0, 6).map((project) => {
+                            const prog = getProjectChecklistProgress(project, activeChecklistKeys);
+                            return (
+                              <button
+                                key={project.SPK}
+                                type="button"
+                                onClick={() => {
+                                  setSearchQuery(project.SPK);
+                                  setFilterIncompleteChecklistOnly(true);
+                                  setFilterCarryOverOnly(false);
+                                  setFilterPendingNotesOnly(false);
+                                  setFilterOverdueOnly(false);
+                                  setFilterDueSoonOnly(false);
+                                  setCurrentPage(1);
+                                  setIsAlertSidebarOpen(false);
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-white hover:bg-cyan-100/70 border border-cyan-200 text-[11px] font-mono font-bold text-cyan-950 transition"
+                              >
+                                {project.SPK} <span className="text-cyan-700 font-sans">({formatMonth(project.Bulan)} · {prog.percent}%)</span>
+                              </button>
+                            );
+                          })}
+                          {incompleteChecklistCarryOverProjects.length > 6 && (
+                            <span className="text-[11px] font-semibold text-cyan-800">
+                              +{incompleteChecklistCarryOverProjects.length - 6} {tr('lainnya', 'more', '件他')}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIncludeIncompleteChecklist((v) => !v);
+                              setCurrentPage(1);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              includeIncompleteChecklist
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {includeIncompleteChecklist ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            <span>{includeIncompleteChecklist ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン') : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterIncompleteChecklistOnly((v) => {
+                              const next = !v;
+                              if (next) {
+                                setFilterCarryOverOnly(false);
+                                setFilterPendingNotesOnly(false);
+                                setFilterOverdueOnly(false);
+                                setFilterDueSoonOnly(false);
+                              }
+                              return next;
+                            });
+                            setCurrentPage(1);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            filterIncompleteChecklistOnly
+                              ? 'bg-cyan-600 text-white border-cyan-600'
+                              : 'bg-white text-cyan-800 border-cyan-300 hover:bg-cyan-100'
+                          }`}
+                        >
+                          {filterIncompleteChecklistOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter Checklist <100%', 'Filter <100% Checklist', '未完了のみ')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowIncompleteChecklistPanel(false)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-cyan-100/80 text-cyan-900 border border-cyan-300 transition"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>{tr('Hide', 'Hide', '非表示')}</span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold inline-flex items-center gap-1.5">
+                        <ListChecks className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                        <span>
+                          {tr('Checklist Belum 100% disembunyikan', 'Incomplete Checklist hidden', '未完了チェックリスト非表示中')} ({incompleteChecklistCarryOverProjects.length}
+                          {incompleteChecklistSelectedMonths.length > 0
+                            ? ` · ${incompleteChecklistSelectedMonths.map((m) => formatMonth(m).slice(0, 3)).join(', ')}`
+                            : ''}
+                          )
+                        </span>
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeSingleMonthIdx >= 0 && !filterCarryOverOnly && !filterPendingNotesOnly && !filterIncompleteChecklistOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIncludeIncompleteChecklist((v) => !v);
+                              setCurrentPage(1);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              includeIncompleteChecklist
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {includeIncompleteChecklist ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                            <span>{includeIncompleteChecklist ? tr('Tampil', 'Shown', '表示') : tr('Hide', 'Hidden', '非表示')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowIncompleteChecklistPanel(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white transition"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{tr('Lihat & Pilih Bulan', 'Show & Pick Month', '表示・月選択')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 5. Target Design <= 3 Hari */}
+              {dueSoonProjects.length > 0 && (
+                <div className="bg-amber-50/80 border border-amber-200/90 rounded-xl p-3 text-xs text-amber-900 space-y-2 shadow-2xs">
+                  <div className="flex items-start gap-2">
+                    <Clock3 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span className="font-semibold leading-snug">
+                      <strong className="tabular-nums">{dueSoonProjects.length}</strong>{' '}
+                      {tr('proyek mendekati', 'projects approaching', '件が期限間近：')} <strong>Target Design</strong> ({tr('≤3 hari', '≤3 days', '3日以内')})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {dueSoonProjects.slice(0, 6).map(({ project, deadline }) => (
+                      <button
+                        key={project.SPK}
+                        type="button"
+                        onClick={() => {
+                          setFilterMonth('ALL');
+                          setSearchQuery(project.SPK);
+                          setFilterDueSoonOnly(false);
+                          setFilterOverdueOnly(false);
+                          setFilterCarryOverOnly(false);
+                          setFilterPendingNotesOnly(false);
+                          setFilterIncompleteChecklistOnly(false);
+                          setCurrentPage(1);
+                          setIsAlertSidebarOpen(false);
+                        }}
+                        title={`${project['Nama Project']} • ${deadline.title}`}
+                        className="px-2 py-0.5 rounded-md bg-white/90 hover:bg-white border border-amber-300/80 text-[11px] font-mono font-bold text-amber-900 transition"
+                      >
+                        {project.SPK} <span className="text-amber-700 font-sans">({deadline.label})</span>
+                      </button>
+                    ))}
+                    {dueSoonProjects.length > 6 && (
+                      <span className="text-[11px] font-semibold text-amber-700">
+                        +{dueSoonProjects.length - 6} {tr('lainnya', 'more', '件他')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterDueSoonOnly((v) => {
+                          const next = !v;
+                          if (next) {
+                            setFilterOverdueOnly(false);
+                            setFilterCarryOverOnly(false);
+                            setFilterPendingNotesOnly(false);
+                            setFilterIncompleteChecklistOnly(false);
+                            setFilterMonth('ALL');
+                          }
+                          return next;
+                        });
+                        setCurrentPage(1);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                        filterDueSoonOnly
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+                      }`}
+                    >
+                      {filterDueSoonOnly ? tr('Tampilkan Semua', 'Show All', 'すべて表示') : tr('Filter ≤3 Hari', 'Filter ≤3 Days', '3日以内のみ')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {overdueProjects.length === 0 &&
+                carryOverPendingProjects.length === 0 &&
+                (!rolePermissions.pendingNotes || projectsWithOpenPendingNotes.length === 0) &&
+                incompleteChecklistAllProjects.length === 0 &&
+                dueSoonProjects.length === 0 && (
+                  <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-300 rounded-xl bg-white">
+                    {tr('Tidak ada peringatan aktif saat ini.', 'No active alerts at the moment.', '現在アクティブな警告はありません。')}
+                  </div>
+                )}
+            </div>
+          </aside>
+        </div>
+      )}
       </>
       )}
 
