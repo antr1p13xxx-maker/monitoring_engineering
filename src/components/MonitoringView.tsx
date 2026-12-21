@@ -984,7 +984,6 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   );
 
   const isIncompleteChecklistProject = (project: EngineeringProject): boolean => {
-    if (project.Status === 'Batal') return false;
     const prog = getProjectChecklistProgress(project, activeChecklistKeys);
     return prog.totalRequired > 0 && prog.completedCount < prog.totalRequired;
   };
@@ -1029,16 +1028,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const isIncompleteChecklistCarryOverInActiveView = (project: EngineeringProject): boolean => {
     if (!isIncompleteChecklistProject(project)) return false;
     if (!matchesIncompleteChecklistMonthFilter(project)) return false;
+    if (filterIncompleteChecklistOnly) return true;
     if (activeSingleMonthIdx >= 0) {
       const targetYear = filterYear ? Number(filterYear) : currentRealYearNum;
       return isIncompleteChecklistCarryOverBeforePeriod(project, targetYear, activeSingleMonthIdx);
     }
-    return isIncompleteChecklistCarryOverBeforePeriod(project, currentRealYearNum, currentRealMonthIdx);
+    return true;
   };
 
   const incompleteChecklistAllProjects = useMemo(() => {
     return projects
-      .filter((p) => isIncompleteChecklistCarryOverBeforePeriod(p, currentRealYearNum, currentRealMonthIdx))
+      .filter((p) => isIncompleteChecklistProject(p))
       .sort((a, b) => {
         const pa = getProjectPeriodInfo(a);
         const pb = getProjectPeriodInfo(b);
@@ -1046,7 +1046,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         if (pa.monthIdx !== pb.monthIdx) return pa.monthIdx - pb.monthIdx;
         return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
       });
-  }, [projects, activeChecklistKeys, currentRealYearNum, currentRealMonthIdx]);
+  }, [projects, activeChecklistKeys]);
 
   const incompleteChecklistMonthOptions = useMemo(() => {
     const counts = new Map<string, { month: string; count: number; monthIdx: number }>();
@@ -1094,8 +1094,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         isPendingNotesCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
       const isIncompleteChecklistCarryOverForMonth =
         activeSingleMonthIdx >= 0 &&
-        matchesIncompleteChecklistMonthFilter(item) &&
-        isIncompleteChecklistCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
+        isIncompleteChecklistProject(item) &&
+        matchesIncompleteChecklistMonthFilter(item);
 
       // Dedicated Carry-Over, Pending Notes, or Incomplete Checklist cross-month filter modes
       if (filterPendingNotesOnly) {
@@ -5168,7 +5168,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           <strong className="tabular-nums text-cyan-900">{incompleteChecklistCarryOverProjects.length}</strong>{' '}
                           {incompleteChecklistSelectedMonths.length > 0
                             ? `${tr('proyek pada bulan terpilih', 'projects in selected months', '件（選択月）')}`
-                            : `${tr('proyek dari bulan lalu belum tuntas checklist wajib.', 'prior-month projects below 100% checklist.', '件の過去月案件が100%未達。')}`}
+                            : `${tr('proyek dengan checklist wajib belum 100%.', 'projects with required checklist below 100%.', '件の必須チェックリストが100%未達。')}`}
                         </span>
                       </div>
 
