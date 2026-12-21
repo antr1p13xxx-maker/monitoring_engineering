@@ -31,6 +31,60 @@ export function getCurrentYearString(date: Date = new Date()): string {
   return String(date.getFullYear());
 }
 
+const MONTH_ALIAS_TO_FULL: Record<string, string> = {
+  jan: 'Januari',
+  januari: 'Januari',
+  january: 'Januari',
+  feb: 'Februari',
+  februari: 'Februari',
+  february: 'Februari',
+  mar: 'Maret',
+  maret: 'Maret',
+  march: 'Maret',
+  apr: 'April',
+  april: 'April',
+  mei: 'Mei',
+  may: 'Mei',
+  jun: 'Juni',
+  juni: 'Juni',
+  june: 'Juni',
+  jul: 'Juli',
+  juli: 'Juli',
+  july: 'Juli',
+  aug: 'Agustus',
+  agu: 'Agustus',
+  agt: 'Agustus',
+  agustus: 'Agustus',
+  august: 'Agustus',
+  sep: 'September',
+  sept: 'September',
+  september: 'September',
+  okt: 'Oktober',
+  oct: 'Oktober',
+  oktober: 'Oktober',
+  october: 'Oktober',
+  nop: 'November',
+  nov: 'November',
+  nopember: 'November',
+  november: 'November',
+  des: 'Desember',
+  dec: 'Desember',
+  desember: 'Desember',
+  december: 'Desember'
+};
+
+export function normalizeIndonesianMonthName(raw?: string | null): string {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return '';
+  if (MONTH_ALIAS_TO_FULL[s]) return MONTH_ALIAS_TO_FULL[s];
+  const token = s.match(/^[a-z]+/)?.[0] || '';
+  if (token && MONTH_ALIAS_TO_FULL[token]) return MONTH_ALIAS_TO_FULL[token];
+  if (token.length >= 3 && MONTH_ALIAS_TO_FULL[token.slice(0, 3)]) {
+    return MONTH_ALIAS_TO_FULL[token.slice(0, 3)];
+  }
+  return String(raw ?? '').trim();
+}
+
 export const CHECKLIST_KEYS = [
   'Konsep 3D/2D',
   'APPROVAL',

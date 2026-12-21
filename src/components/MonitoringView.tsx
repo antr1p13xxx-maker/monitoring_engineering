@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput, MeetingBriefWorkspace } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
-import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
+import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString, normalizeIndonesianMonthName } from '../data/initialData';
 import {
   DEFAULT_MONITORING_COLUMNS,
   computeStickyColumnOffsets,
@@ -660,9 +660,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   }, [checklistScopeProject, pendingNotesModalProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
 
-  // Filters state (always defaults to the current up-to-date month on initial load)
+  // Filters state (always defaults to the current up-to-date month and year on initial load)
   const [filterMonth, setFilterMonth] = useState<string>(() => getCurrentIndonesianMonthName());
-  const [filterYear, setFilterYear] = useState<string>('');
+  const [filterYear, setFilterYear] = useState<string>(() => getCurrentYearString());
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterDueSoonOnly, setFilterDueSoonOnly] = useState<boolean>(false);
@@ -804,28 +804,84 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   }, [projects]);
 
   // Helper to resolve project year & month index for cross-month carry-over detection
+  const parseDateYearMonth = (raw?: string | null): { year: number; monthIdx: number } | null => {
+    const s = String(raw ?? '').trim();
+    if (!s) return null;
+    const iso = /^(\d{4})-(\d{1,2})/.exec(s);
+    if (iso) {
+      const y = Number(iso[1]);
+      const m = Number(iso[2]) - 1;
+      if (y >= 2000 && y <= 2100) {
+        return { year: y, monthIdx: m >= 0 && m <= 11 ? m : -1 };
+      }
+    }
+    const yOnly = /^(\d{4})/.exec(s);
+    if (yOnly) {
+      const y = Number(yOnly[1]);
+      if (y >= 2000 && y <= 2100) return { year: y, monthIdx: -1 };
+    }
+    return null;
+  };
+
+  const getNormalizedProjectMonth = (project: EngineeringProject): string => {
+    const normalized = normalizeIndonesianMonthName(project.Bulan);
+    if (normalized && FULL_MONTH_NAMES.includes(normalized)) return normalized;
+    const dateCandidates = [
+      project['Permintaan Drawing/Design'],
+      project['Target Design'],
+      project['Tanggal Penyelesaian'],
+      project['Delivery Time']
+    ];
+    for (const ds of dateCandidates) {
+      const parsed = parseDateYearMonth(ds);
+      if (parsed && parsed.monthIdx >= 0) {
+        return FULL_MONTH_NAMES[parsed.monthIdx];
+      }
+    }
+    const spkMonthMatch = /^SPK-(\d{2})-/i.exec(String(project.SPK || '').trim());
+    if (spkMonthMatch) {
+      const mIdx = Number(spkMonthMatch[1]) - 1;
+      if (mIdx >= 0 && mIdx <= 11) return FULL_MONTH_NAMES[mIdx];
+    }
+    return normalized;
+  };
+
   const getProjectPeriodInfo = (project: EngineeringProject): { year: number; monthIdx: number } => {
     const currentYearNum = Number(getCurrentYearString());
-    const rawMonth = String(project.Bulan || '').trim().toLowerCase();
-    const monthIdx = FULL_MONTH_NAMES.findIndex((m) => m.toLowerCase() === rawMonth);
+    const resolvedMonthName = getNormalizedProjectMonth(project);
+    const monthIdx = FULL_MONTH_NAMES.findIndex(
+      (m) => m.toLowerCase() === resolvedMonthName.toLowerCase()
+    );
 
-    const dateCandidates = [
-      project['Delivery Time'],
-      project['Target Design'],
+    // Prioritize project creation/design dates over Delivery Time so Nov/Dec SPKs
+    // with Delivery Time falling in the next year stay in their actual project year.
+    const primaryDates = [
       project['Permintaan Drawing/Design'],
+      project['Target Design'],
       project['Tanggal Penyelesaian']
     ];
     let resolvedYear: number | null = null;
-    for (const ds of dateCandidates) {
-      const m = /^(\d{4})/.exec(String(ds || '').trim());
-      if (m) {
-        resolvedYear = Number(m[1]);
+    for (const ds of primaryDates) {
+      const parsed = parseDateYearMonth(ds);
+      if (parsed) {
+        resolvedYear = parsed.year;
         break;
       }
     }
     if (resolvedYear === null) {
       const spkMatch = /(20\d{2})/.exec(String(project.SPK || ''));
       if (spkMatch) resolvedYear = Number(spkMatch[1]);
+    }
+    if (resolvedYear === null) {
+      const deliveryParsed = parseDateYearMonth(project['Delivery Time']);
+      if (deliveryParsed) {
+        // e.g. Bulan = November (10) with Delivery Time = 2027-01 (0) -> actual project year is 2026
+        if (monthIdx >= 0 && deliveryParsed.monthIdx >= 0 && deliveryParsed.monthIdx < monthIdx) {
+          resolvedYear = deliveryParsed.year - 1;
+        } else {
+          resolvedYear = deliveryParsed.year;
+        }
+      }
     }
     return {
       year: resolvedYear ?? currentYearNum,
@@ -946,14 +1002,19 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   };
 
   const incompleteChecklistSelectedMonthSet = useMemo(
-    () => new Set(incompleteChecklistSelectedMonths.map((m) => m.trim().toLowerCase())),
+    () =>
+      new Set(
+        incompleteChecklistSelectedMonths.map((m) =>
+          normalizeIndonesianMonthName(m).toLowerCase()
+        )
+      ),
     [incompleteChecklistSelectedMonths]
   );
 
   const matchesIncompleteChecklistMonthFilter = (project: EngineeringProject): boolean => {
     if (incompleteChecklistSelectedMonthSet.size === 0) return true;
-    const rawMonth = String(project.Bulan || '').trim().toLowerCase();
-    return incompleteChecklistSelectedMonthSet.has(rawMonth);
+    const normalizedMonth = getNormalizedProjectMonth(project).toLowerCase();
+    return incompleteChecklistSelectedMonthSet.has(normalizedMonth);
   };
 
   const toggleIncompleteChecklistMonth = (monthName: string) => {
@@ -990,7 +1051,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const incompleteChecklistMonthOptions = useMemo(() => {
     const counts = new Map<string, { month: string; count: number; monthIdx: number }>();
     incompleteChecklistAllProjects.forEach((p) => {
-      const monthName = String(p.Bulan || '').trim();
+      const monthName = getNormalizedProjectMonth(p);
       if (!monthName) return;
       const monthIdx = FULL_MONTH_NAMES.findIndex((m) => m.toLowerCase() === monthName.toLowerCase());
       const existing = counts.get(monthName.toLowerCase());
@@ -1010,7 +1071,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const incompleteChecklistCarryOverProjects = useMemo(() => {
     if (incompleteChecklistSelectedMonthSet.size === 0) return incompleteChecklistAllProjects;
     return incompleteChecklistAllProjects.filter((p) =>
-      incompleteChecklistSelectedMonthSet.has(String(p.Bulan || '').trim().toLowerCase())
+      incompleteChecklistSelectedMonthSet.has(getNormalizedProjectMonth(p).toLowerCase())
     );
   }, [incompleteChecklistAllProjects, incompleteChecklistSelectedMonthSet]);
 
@@ -1052,7 +1113,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       } else {
         // Month (plus automatic carry-over, open pending notes, & incomplete checklist from previous months when viewing a single month)
         if (allowedMonths) {
-          const matchesMonth = allowedMonths.includes(String(item.Bulan || '').trim());
+          const matchesMonth = allowedMonths.includes(getNormalizedProjectMonth(item));
           const allowAsCarryOver = includeCarryOver && isCarryOverForMonth;
           const allowAsPendingNoteCarryOver = includePendingNotes && isPendingNoteCarryOverForMonth;
           const allowAsIncompleteChecklist =
@@ -1063,8 +1124,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         }
         // Year (allow cross-year carry-overs / open pending notes / incomplete checklists when viewing current year)
         if (filterYear) {
-          const dateStr = item['Delivery Time'] || item['Target Design'] || item['Permintaan Drawing/Design'] || '';
-          const matchYear = (dateStr && dateStr.startsWith(filterYear)) || (item.SPK && item.SPK.includes(filterYear));
+          const dateStr = item['Permintaan Drawing/Design'] || item['Target Design'] || item['Delivery Time'] || '';
+          const periodInfo = getProjectPeriodInfo(item);
+          const matchYear =
+            periodInfo.year === Number(filterYear) ||
+            (dateStr && dateStr.startsWith(filterYear)) ||
+            (item.SPK && item.SPK.includes(filterYear));
           const allowCrossYearCarryOver = includeCarryOver && isCarryOverForMonth;
           const allowCrossYearPendingNote = includePendingNotes && isPendingNoteCarryOverForMonth;
           const allowCrossYearIncompleteChecklist =
@@ -5173,7 +5238,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 }}
                                 className="px-2 py-0.5 rounded-md bg-white hover:bg-cyan-100/70 border border-cyan-200 text-[11px] font-mono font-bold text-cyan-950 transition"
                               >
-                                {project.SPK} <span className="text-cyan-700 font-sans">({formatMonth(project.Bulan)} · {prog.percent}%)</span>
+                                {project.SPK} <span className="text-cyan-700 font-sans">({formatMonth(getNormalizedProjectMonth(project) || project.Bulan)} · {prog.percent}%)</span>
                               </button>
                             );
                           })}
