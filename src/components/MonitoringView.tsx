@@ -1176,6 +1176,191 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       .sort((a, b) => a.deadline.diffDays - b.deadline.diffDays);
   }, [projects]);
 
+  const hasCompactAlertStripContent =
+    overdueProjects.length > 0 ||
+    carryOverPendingProjects.length > 0 ||
+    (rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
+    incompleteChecklistAllProjects.length > 0 ||
+    dueSoonProjects.length > 0 ||
+    Boolean(notifFeedback);
+
+  const renderCompactAlertStrip = (withExitFullscreen = false) => {
+    if (!hasCompactAlertStripContent && !withExitFullscreen) return null;
+    return (
+      <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {overdueProjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsAlertSidebarOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                filterOverdueOnly
+                  ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                  : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{tr('Overdue', 'Overdue', '超過')}</span>
+              <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterOverdueOnly ? 'bg-white/25 text-white' : 'bg-white text-rose-700'}`}>
+                {overdueProjects.length}
+              </span>
+            </button>
+          )}
+
+          {carryOverPendingProjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsAlertSidebarOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                filterCarryOverOnly
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 shrink-0" />
+              <span>{tr('Carry-Over', 'Carry-Over', '繰越')}</span>
+              <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterCarryOverOnly ? 'bg-white/25 text-white' : 'bg-white text-indigo-700'}`}>
+                {carryOverPendingProjects.length}
+              </span>
+            </button>
+          )}
+
+          {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsAlertSidebarOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                filterPendingNotesOnly
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                  : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+              <span>{tr('Pending', 'Pending', '保留')}</span>
+              <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterPendingNotesOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
+                {projectsWithOpenPendingNotes.length}
+              </span>
+            </button>
+          )}
+
+          {incompleteChecklistAllProjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsAlertSidebarOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                filterIncompleteChecklistOnly
+                  ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
+                  : 'bg-cyan-50 text-cyan-900 border-cyan-200 hover:bg-cyan-100'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5 shrink-0" />
+              <span>{tr('Checklist <100%', '<100% Checklist', '未完了チェック')}</span>
+              <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterIncompleteChecklistOnly ? 'bg-white/25 text-white' : 'bg-white text-cyan-800'}`}>
+                {incompleteChecklistCarryOverProjects.length}
+              </span>
+              {incompleteChecklistSelectedMonths.length > 0 && (
+                <span className="text-[10px] font-semibold opacity-90">
+                  · {incompleteChecklistSelectedMonths.length} {tr('bln', 'mo', '月')}
+                </span>
+              )}
+              {!includeIncompleteChecklist && !filterIncompleteChecklistOnly && (
+                <span className="text-[10px] font-semibold text-cyan-700/90">
+                  ({tr('Hide', 'Hidden', '非表示')})
+                </span>
+              )}
+            </button>
+          )}
+
+          {dueSoonProjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsAlertSidebarOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                filterDueSoonOnly
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                  : 'bg-amber-50/80 text-amber-900 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <Clock3 className="w-3.5 h-3.5 shrink-0" />
+              <span>{tr('≤3 Hari', '≤3 Days', '3日以内')}</span>
+              <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterDueSoonOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
+                {dueSoonProjects.length}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          {(filterOverdueOnly ||
+            filterCarryOverOnly ||
+            filterPendingNotesOnly ||
+            filterIncompleteChecklistOnly ||
+            filterDueSoonOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilterOverdueOnly(false);
+                setFilterCarryOverOnly(false);
+                setFilterPendingNotesOnly(false);
+                setFilterIncompleteChecklistOnly(false);
+                setFilterDueSoonOnly(false);
+                setCurrentPage(1);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
+            >
+              <X className="w-3 h-3" />
+              <span>{tr('Reset Filter Peringatan', 'Reset Alert Filters', '警告フィルター解除')}</span>
+            </button>
+          )}
+
+          {notifFeedback && (
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+              <BellOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>{notifFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setNotifFeedback(null)}
+                className="text-slate-400 hover:text-slate-700"
+                aria-label={tr('Tutup pesan notifikasi', 'Close notification message', '通知メッセージを閉じる')}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsAlertSidebarOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-xs transition shrink-0"
+          >
+            {isAlertSidebarOpen ? (
+              <PanelRightClose className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            ) : (
+              <PanelRightOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            )}
+            <span>
+              {isAlertSidebarOpen
+                ? tr('Tutup Peringatan', 'Hide Alerts', '警告を閉じる')
+                : tr('Panel Peringatan', 'Alerts Panel', '警告パネル')}
+            </span>
+          </button>
+
+          {withExitFullscreen && (
+            <button
+              type="button"
+              onClick={() => setIsTableFullscreen(false)}
+              title={tr('Keluar dari mode layar penuh (Esc)', 'Exit fullscreen mode (Esc)', '全画面モードを終了 (Esc)')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition shrink-0"
+            >
+              <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{tr('Keluar (Esc)', 'Exit (Esc)', '終了 (Esc)')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const sendLocalDeadlineNotification = (
     items: Array<{ project: EngineeringProject; deadline: DeadlineAlertInfo & { kind: 'soon' } }>,
     force = false
@@ -1346,12 +1531,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     };
   }, [filteredProjects, stats, filterMonth, filterYear]);
 
-  // Pagination slice
-  const totalPages = Math.ceil(filteredProjects.length / rowsPerPage) || 1;
-  const paginatedData = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredProjects.slice(start, start + rowsPerPage);
-  }, [filteredProjects, currentPage]);
+  // Single scrollable page (no pagination split in fullscreen or normal mode)
+  const totalPages = 1;
+  const paginatedData = filteredProjects;
 
   // 3D Chart Data structures
   const chart1Data3D = useMemo(() => {
@@ -2753,172 +2935,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         </div>
 
         {/* Compact Summary Strip Replacing Stacked Alert Banners (Full Details Live in Collapsible Right Sidebar) */}
-        {(overdueProjects.length > 0 ||
-          carryOverPendingProjects.length > 0 ||
-          (rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
-          incompleteChecklistCarryOverProjects.length > 0 ||
-          dueSoonProjects.length > 0 ||
-          notifFeedback) && (
-          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {overdueProjects.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsAlertSidebarOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    filterOverdueOnly
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                      : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tr('Overdue', 'Overdue', '超過')}</span>
-                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterOverdueOnly ? 'bg-white/25 text-white' : 'bg-white text-rose-700'}`}>
-                    {overdueProjects.length}
-                  </span>
-                </button>
-              )}
-
-              {carryOverPendingProjects.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsAlertSidebarOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    filterCarryOverOnly
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                      : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-                  }`}
-                >
-                  <History className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tr('Carry-Over', 'Carry-Over', '繰越')}</span>
-                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterCarryOverOnly ? 'bg-white/25 text-white' : 'bg-white text-indigo-700'}`}>
-                    {carryOverPendingProjects.length}
-                  </span>
-                </button>
-              )}
-
-              {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsAlertSidebarOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    filterPendingNotesOnly
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                      : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
-                  }`}
-                >
-                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tr('Pending', 'Pending', '保留')}</span>
-                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterPendingNotesOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
-                    {projectsWithOpenPendingNotes.length}
-                  </span>
-                </button>
-              )}
-
-              {incompleteChecklistAllProjects.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsAlertSidebarOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    filterIncompleteChecklistOnly
-                      ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
-                      : 'bg-cyan-50 text-cyan-900 border-cyan-200 hover:bg-cyan-100'
-                  }`}
-                >
-                  <ListChecks className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tr('Checklist <100%', '<100% Checklist', '未完了チェック')}</span>
-                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterIncompleteChecklistOnly ? 'bg-white/25 text-white' : 'bg-white text-cyan-800'}`}>
-                    {incompleteChecklistCarryOverProjects.length}
-                  </span>
-                  {incompleteChecklistSelectedMonths.length > 0 && (
-                    <span className="text-[10px] font-semibold opacity-90">
-                      · {incompleteChecklistSelectedMonths.length} {tr('bln', 'mo', '月')}
-                    </span>
-                  )}
-                  {!includeIncompleteChecklist && !filterIncompleteChecklistOnly && (
-                    <span className="text-[10px] font-semibold text-cyan-700/90">
-                      ({tr('Hide', 'Hidden', '非表示')})
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {dueSoonProjects.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsAlertSidebarOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    filterDueSoonOnly
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                      : 'bg-amber-50/80 text-amber-900 border-amber-200 hover:bg-amber-100'
-                  }`}
-                >
-                  <Clock3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tr('≤3 Hari', '≤3 Days', '3日以内')}</span>
-                  <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterDueSoonOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
-                    {dueSoonProjects.length}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 ml-auto">
-              {(filterOverdueOnly ||
-                filterCarryOverOnly ||
-                filterPendingNotesOnly ||
-                filterIncompleteChecklistOnly ||
-                filterDueSoonOnly) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterOverdueOnly(false);
-                    setFilterCarryOverOnly(false);
-                    setFilterPendingNotesOnly(false);
-                    setFilterIncompleteChecklistOnly(false);
-                    setFilterDueSoonOnly(false);
-                    setCurrentPage(1);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
-                >
-                  <X className="w-3 h-3" />
-                  <span>{tr('Reset Filter Peringatan', 'Reset Alert Filters', '警告フィルター解除')}</span>
-                </button>
-              )}
-
-              {notifFeedback && (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <BellOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>{notifFeedback}</span>
-                  <button
-                    type="button"
-                    onClick={() => setNotifFeedback(null)}
-                    className="text-slate-400 hover:text-slate-700"
-                    aria-label={tr('Tutup pesan notifikasi', 'Close notification message', '通知メッセージを閉じる')}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setIsAlertSidebarOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-xs transition shrink-0"
-              >
-                {isAlertSidebarOpen ? (
-                  <PanelRightClose className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                ) : (
-                  <PanelRightOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                )}
-                <span>
-                  {isAlertSidebarOpen
-                    ? tr('Tutup Peringatan', 'Hide Alerts', '警告を閉じる')
-                    : tr('Panel Peringatan', 'Alerts Panel', '警告パネル')}
-                </span>
-              </button>
-            </div>
-          </div>
-        )}
+        {renderCompactAlertStrip(false)}
       </div>
 
       {/* Pending Checklist Scope Approval Queue (Supervisor -> Manager) */}
@@ -3098,7 +3115,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
           ) : (
             paginatedData.map((item, idx) => {
-              const globalIdx = (currentPage - 1) * rowsPerPage + idx + 1;
+              const globalIdx = idx + 1;
               const milestoneStatus = calculateProjectMilestoneOverdue(item['Target Design'], item.Status);
               const deadlineInfo = getTargetDesignDeadlineInfo(item['Target Design'], item.Status);
               const isOverdue = milestoneStatus.isOverdue;
@@ -3571,27 +3588,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             })
           )}
 
-          {/* Mobile Pagination */}
-          <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
-            <div className="text-xs text-slate-500 text-center">
-              {tr('Menampilkan', 'Showing', '表示中')} <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> {tr('dari', 'of', '／')} <strong className="text-slate-800">{filteredProjects.length}</strong> {tr('proyek', 'projects', '案件')}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold hover:bg-slate-100 disabled:opacity-40 transition"
-              >
-                {tr('Sebelumnya', 'Previous', '前へ')}
-              </button>
-              <button
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages || filteredProjects.length === 0}
-                className="min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold hover:bg-slate-100 disabled:opacity-40 transition"
-              >
-                {tr('Berikutnya', 'Next', '次へ')} ({currentPage}/{totalPages})
-              </button>
-            </div>
+          {/* Mobile Single-Page Summary Footer */}
+          <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-xs text-center text-xs text-slate-500">
+            {tr('Menampilkan semua', 'Showing all', '全件表示')}{' '}
+            <strong className="text-slate-800">{filteredProjects.length}</strong>{' '}
+            {tr('proyek (1 halaman scroll vertikal)', 'projects (1 vertically scrollable page)', '案件（縦スクロール1ページ）')}
           </div>
         </div>
       )}
@@ -3604,125 +3605,118 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             : `${mobileDisplayMode === 'table' ? 'flex' : 'hidden md:flex'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex-col`
         }
       >
-        {/* Fullscreen Top Control Bar (Quick Search, Filters, Alert Sidebar Toggle, Exit Fullscreen) */}
+        {/* Fullscreen Top Control Bar Matching Main Filter Bar & Compact Alert Strip */}
         {isTableFullscreen && (
-          <div className="px-3 sm:px-4 py-2.5 bg-slate-900 text-white border-b border-slate-700 flex flex-wrap items-center gap-2 shrink-0">
-            <div className="flex items-center gap-2 mr-1">
-              <div className="p-1.5 rounded-lg bg-blue-600/90 text-white shrink-0">
-                <Table2 className="w-4 h-4" />
+          <div className="px-3 sm:px-4 py-3 bg-white border-b border-slate-200 space-y-2.5 shrink-0 shadow-2xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              <div className="sm:col-span-3">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-[10px] font-bold text-slate-500">
+                    {tr('Pencarian (SPK, Customer, Nama Project, PO, PIC)', 'Search (SPK, Customer, Project Name, PO, PIC)', '検索 (SPK・顧客・案件名・PO・担当者)')}
+                  </label>
+                  {searchQuery.trim() && (
+                    <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded">
+                      {filteredProjects.length} {tr('hasil disorot', 'highlighted results', '件ヒット')}
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder={tr('Cari No. SPK, nama customer, nama project, No. PO, atau PIC...', 'Search SPK No., customer, project name, PO No., or PIC...', 'SPK番号・顧客名・案件名・PO番号・担当者を検索...')}
+                    className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg pl-8 pr-8 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setCurrentPage(1);
+                      }}
+                      aria-label={tr('Hapus pencarian', 'Clear search', '検索をクリア')}
+                      className="absolute right-2 top-1.5 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="leading-tight hidden sm:block">
-                <div className="text-xs font-extrabold tracking-tight">{tr('Monitoring Drawing SPK', 'Drawing SPK Monitoring', 'SPK図面進捗管理')}</div>
-                <div className="text-[10px] text-slate-300 font-medium">{tr('Mode Layar Penuh · Tekan Esc untuk keluar', 'Fullscreen Mode · Press Esc to exit', '全画面モード · Escキーで終了')}</div>
-              </div>
-            </div>
 
-            <div className="relative flex-1 min-w-[180px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder={tr('Cari SPK, customer, project, PIC...', 'Search SPK, customer, project, PIC...', 'SPK・顧客・案件・担当を検索...')}
-                className="w-full text-xs bg-slate-800 border border-slate-600 rounded-lg pl-8 pr-7 py-1.5 text-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-400 focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">{tr('Tahun Proyek', 'Project Year', '案件年')}</label>
+                <select
+                  value={filterYear}
+                  onChange={(e) => {
+                    setFilterYear(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="absolute right-1.5 top-1 p-0.5 rounded text-slate-400 hover:text-white"
+                  className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-blue-600"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+                  <option value="">{tx('Semua Tahun')}</option>
+                  {availableProjectYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {tx('Tahun')} {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">{tr('Status Desain', 'Design Status', '設計ステータス')}</label>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => {
+                    setFilterStatus(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                >
+                  <option value="">{tx('Semua Status')}</option>
+                  <option value="Selesai">{formatStatus('Selesai')}</option>
+                  <option value="In Progress">{formatStatus('In Progress')}</option>
+                  <option value="Revisi">{formatStatus('Revisi')}</option>
+                  <option value="Batal">{formatStatus('Batal')}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">{tr('Filter Bulan / Kuartal', 'Month / Quarter Filter', '月・四半期フィルター')}</label>
+                <select
+                  value={filterMonth}
+                  onChange={(e) => {
+                    setFilterMonth(e.target.value);
+                    setFilterCarryOverOnly(false);
+                    setFilterPendingNotesOnly(false);
+                    setFilterIncompleteChecklistOnly(false);
+                    setCurrentPage(1);
+                  }}
+                  className="text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                >
+                  <option value="ALL">{tx('Semua Bulan')}</option>
+                  <optgroup label={tr('Kuartal', 'Quarter', '四半期')}>
+                    <option value="Q1">Q1 ({formatMonth('Jan')} - {formatMonth('Mar')})</option>
+                    <option value="Q2">Q2 ({formatMonth('Apr')} - {formatMonth('Jun')})</option>
+                    <option value="Q3">Q3 ({formatMonth('Jul')} - {formatMonth('Sep')})</option>
+                    <option value="Q4">Q4 ({formatMonth('Okt')} - {formatMonth('Des')})</option>
+                  </optgroup>
+                  <optgroup label={tx('Bulan')}>
+                    {FULL_MONTH_NAMES.map((m) => (
+                      <option key={m} value={m}>
+                        {formatMonth(m)}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
             </div>
 
-            <select
-              value={filterYear}
-              onChange={(e) => {
-                setFilterYear(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="text-xs bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-400"
-            >
-              <option value="">{tx('Semua Tahun')}</option>
-              {availableProjectYears.map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={filterStatus}
-              onChange={(e) => {
-                setFilterStatus(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="text-xs bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-            >
-              <option value="">{tx('Semua Status')}</option>
-              <option value="Selesai">{formatStatus('Selesai')}</option>
-              <option value="In Progress">{formatStatus('In Progress')}</option>
-              <option value="Revisi">{formatStatus('Revisi')}</option>
-              <option value="Batal">{formatStatus('Batal')}</option>
-            </select>
-
-            <select
-              value={filterMonth}
-              onChange={(e) => {
-                setFilterMonth(e.target.value);
-                setFilterCarryOverOnly(false);
-                setFilterPendingNotesOnly(false);
-                setFilterIncompleteChecklistOnly(false);
-                setCurrentPage(1);
-              }}
-              className="text-xs bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-            >
-              <option value="ALL">{tx('Semua Bulan')}</option>
-              <option value="Q1">Q1</option>
-              <option value="Q2">Q2</option>
-              <option value="Q3">Q3</option>
-              <option value="Q4">Q4</option>
-              {FULL_MONTH_NAMES.map((m) => (
-                <option key={m} value={m}>
-                  {formatMonth(m)}
-                </option>
-              ))}
-            </select>
-
-            <div className="flex items-center gap-1.5 ml-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAlertSidebarOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 transition"
-              >
-                <PanelRightOpen className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden md:inline">{tr('Peringatan', 'Alerts', '警告')}</span>
-                <span className="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 font-mono tabular-nums text-[10px]">
-                  {overdueProjects.length +
-                    carryOverPendingProjects.length +
-                    (rolePermissions.pendingNotes ? projectsWithOpenPendingNotes.length : 0) +
-                    incompleteChecklistCarryOverProjects.length +
-                    dueSoonProjects.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsTableFullscreen(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition"
-              >
-                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{tr('Keluar', 'Exit', '終了')}</span>
-              </button>
-            </div>
+            {renderCompactAlertStrip(true)}
           </div>
         )}
 
@@ -3925,7 +3919,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
           </div>
 
-        <div className={`${isTableFullscreen ? 'flex-1 min-h-0 overflow-auto' : 'overflow-x-auto max-h-[640px]'} relative scrollbar-thin`}>
+        <div className={`${isTableFullscreen ? 'flex-1 min-h-0 overflow-auto' : 'overflow-auto max-h-[640px]'} relative scrollbar-thin`}>
           <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead>
               <tr className="sticky-header">
@@ -4018,7 +4012,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 </tr>
               ) : (
                 paginatedData.map((item, idx) => {
-                  const globalIdx = (currentPage - 1) * rowsPerPage + idx + 1;
+                  const globalIdx = idx + 1;
                   const milestoneStatus = calculateProjectMilestoneOverdue(item['Target Design'], item.Status);
                   const deadlineInfo = getTargetDesignDeadlineInfo(item['Target Design'], item.Status);
                   const isOverdue = milestoneStatus.isOverdue;
@@ -4721,30 +4715,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </table>
         </div>
 
-        {/* Pagination Footer */}
+        {/* Single-Page Summary Footer */}
         <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-xs text-slate-500">
-            {tr('Menampilkan', 'Showing', '表示')} <strong className="text-slate-800">{filteredProjects.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> - <strong className="text-slate-800">{Math.min(currentPage * rowsPerPage, filteredProjects.length)}</strong> {tr('dari', 'of', '/')} <strong className="text-slate-800">{filteredProjects.length}</strong> {tr('data proyek', 'projects', '件の案件')}
+            {tr('Menampilkan semua', 'Showing all', '全件表示')}{' '}
+            <strong className="text-slate-800">{filteredProjects.length}</strong>{' '}
+            {tr('data proyek', 'projects', '件の案件')}
           </div>
-
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition"
-            >
-              {tx('Sebelumnya')}
-            </button>
-            <span className="text-xs font-semibold px-2 text-slate-700">
-              {tx('Halaman')} {currentPage} {tx('dari')} {totalPages}
-            </span>
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages || filteredProjects.length === 0}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition"
-            >
-              {tx('Berikutnya')}
-            </button>
+          <div className="text-xs font-semibold text-slate-500">
+            {tr('1 halaman • Scroll vertikal untuk melihat semua data', '1 page • Scroll vertically to view all rows', '1ページ表示 • 縦スクロールで全件確認')}
           </div>
         </div>
       </div>
