@@ -4,6 +4,8 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  memoryLocalCache,
+  enableNetwork,
   doc,
   getDocFromServer,
   Firestore
@@ -13,6 +15,7 @@ import configData from '../../firebase-applet-config.json';
 
 // Read active config (with optional localStorage override for flexible in-app configuration)
 const getActiveConfig = () => {
+  if (typeof localStorage === 'undefined') return configData;
   try {
     const saved = localStorage.getItem('custom_firebase_config');
     if (saved) {
@@ -38,22 +41,48 @@ const hasNamedDatabase =
   firebaseConfig.firestoreDatabaseId.trim() !== '' &&
   firebaseConfig.firestoreDatabaseId !== '(default)';
 
+const isBrowser = typeof window !== 'undefined';
+
 function createFirestoreInstance(): Firestore {
-  const localCache = persistentLocalCache({
-    tabManager: persistentMultipleTabManager()
-  });
-  const settings = {
-    localCache,
-    experimentalAutoDetectLongPolling: true
-  };
+  // Force HTTPS long-polling in browsers to avoid WebChannel streaming stalls
+  // behind proxies, antivirus scanners, or iframe environments (10s timeout errors).
+  const transportSettings = isBrowser
+    ? {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 25
+        }
+      }
+    : {};
+
   try {
+    const localCache = isBrowser
+      ? persistentLocalCache({
+          tabManager: persistentMultipleTabManager()
+        })
+      : memoryLocalCache();
+    const settings = {
+      localCache,
+      ...transportSettings
+    };
     return hasNamedDatabase
       ? initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId)
       : initializeFirestore(app, settings);
-  } catch {
-    return hasNamedDatabase
-      ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-      : getFirestore(app);
+  } catch (err) {
+    console.warn('Persistent Firestore cache unavailable, falling back to memory cache:', err);
+    try {
+      const fallbackSettings = {
+        localCache: memoryLocalCache(),
+        ...transportSettings
+      };
+      return hasNamedDatabase
+        ? initializeFirestore(app, fallbackSettings, firebaseConfig.firestoreDatabaseId)
+        : initializeFirestore(app, fallbackSettings);
+    } catch {
+      return hasNamedDatabase
+        ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+        : getFirestore(app);
+    }
   }
 }
 
@@ -63,9 +92,11 @@ export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
 // Auto-authenticate anonymously to support authenticated rules (handles disabled state gracefully)
-signInAnonymously(auth).catch((err) => {
-  console.info('Firebase anonymous auth status (optional):', err.message);
-});
+if (isBrowser) {
+  signInAnonymously(auth).catch((err) => {
+    console.info('Firebase anonymous auth status (optional):', err.message);
+  });
+}
 
 export type FirestoreConnectionStatus = 'connecting' | 'connected' | 'offline' | 'quota_exceeded';
 
@@ -155,30 +186,69 @@ export function resetToDefaultFirebaseConfig(): void {
   }
 }
 
+let activeConnectionCheck: Promise<boolean> | null = null;
+let hasRetriedInitialHandshake = false;
+
 // Test Connection to Firestore (Skill Mandatory Requirement)
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (!isBrowser) return false;
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     setFirestoreStatus('offline');
     return false;
   }
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    setFirestoreStatus('connected');
-    console.info('Firebase Firestore connected successfully to project:', firebaseConfig.projectId);
-    return true;
-  } catch (error: unknown) {
-    reportFirestoreError(error);
-    const msg = error instanceof Error ? error.message : String(error);
-    if (isQuotaExceededError(error)) {
-      console.warn('Firestore daily Spark quota exceeded. Operating with local cache until quota resets.');
-    } else if (msg.includes('the client is offline')) {
-      console.warn('Firebase client is offline or network issue:', msg);
-    } else {
-      console.info('Firestore handshake:', msg);
-    }
-    return false;
+  if (activeConnectionCheck) {
+    return activeConnectionCheck;
   }
+  activeConnectionCheck = (async () => {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      hasRetriedInitialHandshake = false;
+      setFirestoreStatus('connected');
+      console.info('Firebase Firestore connected successfully to project:', firebaseConfig.projectId);
+      return true;
+    } catch (error: unknown) {
+      reportFirestoreError(error);
+      const msg = error instanceof Error ? error.message : String(error);
+      if (isQuotaExceededError(error)) {
+        console.warn('Firestore daily Spark quota exceeded. Operating with local cache until quota resets.');
+      } else if (msg.includes('the client is offline') || msg.includes('Could not reach Cloud Firestore')) {
+        console.warn('Firebase client is offline or network issue:', msg);
+        if (!hasRetriedInitialHandshake && typeof navigator !== 'undefined' && navigator.onLine) {
+          hasRetriedInitialHandshake = true;
+          window.setTimeout(() => {
+            enableNetwork(db)
+              .catch(() => undefined)
+              .finally(() => {
+                void testFirestoreConnection();
+              });
+          }, 2500);
+        }
+      } else {
+        console.info('Firestore handshake:', msg);
+      }
+      return false;
+    } finally {
+      activeConnectionCheck = null;
+    }
+  })();
+  return activeConnectionCheck;
 }
 
-// Run test connection
-testFirestoreConnection();
+if (isBrowser) {
+  window.addEventListener('online', () => {
+    hasRetriedInitialHandshake = false;
+    setFirestoreStatus('connecting');
+    enableNetwork(db)
+      .catch(() => undefined)
+      .finally(() => {
+        void testFirestoreConnection();
+      });
+  });
+  window.addEventListener('offline', () => {
+    if (currentFirestoreStatus !== 'quota_exceeded') {
+      setFirestoreStatus('offline');
+    }
+  });
+  // Run initial test connection check
+  void testFirestoreConnection();
+}

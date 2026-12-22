@@ -98,8 +98,28 @@ import {
   saveStaffDailyFocusToFirestore,
   loadMeetingBriefWorkspaceLocally,
   subscribeToFirestoreMeetingBriefWorkspace,
-  saveMeetingBriefWorkspaceToFirestore
+  saveMeetingBriefWorkspaceToFirestore,
+  migrateProjectSpksInFirestore
 } from './firebase/firestoreService';
+import {
+  buildMergedLegacySpks,
+  buildSpkRenameMap,
+  generateNextSequentialSpk,
+  getMonthNumberFromIndonesianName,
+  remapAnalysis4M1EWorkspace,
+  remapApprovalRequests,
+  remapAuditLogs,
+  remapDelegation4M1EWorkspace,
+  remapDfmaWorkspace,
+  remapExecutiveWorkspace,
+  remapFmeaWorkspace,
+  remapMeetingBriefWorkspace,
+  remapStaffDailyFocusWorkspace,
+  remapStandartPartList,
+  remapTeamChatMessages,
+  resolveProjectYearAndMonth
+} from './utils/spkFormat';
+import type { SpkMigrationExecutionResult } from './components/SpkMigrationModal';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
 import { 
   EngineeringProject, 
@@ -288,13 +308,14 @@ export default function App() {
 
   // Database State (Projects)
   const [projects, setProjects] = useState<EngineeringProject[]>(() => {
-    const saved = localStorage.getItem('eng_projects');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error(e);
+    try {
+      const saved = localStorage.getItem('eng_projects');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
       }
+    } catch (e) {
+      console.error(e);
     }
     return INITIAL_PROJECTS;
   });
@@ -399,9 +420,9 @@ export default function App() {
 
   // Serah Terima Standart Part State
   const [standartPartList, setStandartPartList] = useState<SerahTerimaStandartPartItem[]>(() => {
-    const saved = localStorage.getItem('standart_part_handovers');
-    if (saved) {
-      try {
+    try {
+      const saved = localStorage.getItem('standart_part_handovers');
+      if (saved) {
         const parsed: SerahTerimaStandartPartItem[] = JSON.parse(saved);
         // Clear default dummy part names and placeholder dates if present from initial setup
         return parsed.map((item) => {
@@ -432,9 +453,9 @@ export default function App() {
           }
           return updated;
         });
-      } catch (e) {
-        console.error(e);
       }
+    } catch (e) {
+      console.error(e);
     }
     return INITIAL_STANDART_PART_HANDOVERS;
   });
@@ -1637,7 +1658,16 @@ export default function App() {
       }
     } else {
       const targetSpk =
-        normalizedInputSpk || `SPK-${new Date().getFullYear()}-${String(projects.length + 1).padStart(3, '0')}`;
+        normalizedInputSpk ||
+        (() => {
+          const resolved = resolveProjectYearAndMonth(formData, new Date().getFullYear());
+          const explicitMonth = getMonthNumberFromIndonesianName(formData.Bulan);
+          return generateNextSequentialSpk(
+            projectsRef.current,
+            resolved.year,
+            explicitMonth || resolved.month
+          );
+        })();
       const existingBySpk = projectsRef.current.find(
         (p) => String(p.SPK || '').trim().toLowerCase() === targetSpk.toLowerCase()
       );
@@ -2251,6 +2281,170 @@ export default function App() {
       activity: activityMessage || 'Perbarui arsip Ringkasan Meeting',
       newValue: `${stamped.records.length} arsip meeting`
     });
+  };
+
+  const handleMigrateSpks = async (
+    pairs: Array<{ oldSpk: string; newSpk: string }>
+  ): Promise<SpkMigrationExecutionResult> => {
+    if (userRole !== 'Manager') {
+      throw new Error('Akses ditolak: Migrasi format SPK hanya dapat dilakukan oleh Manager.');
+    }
+    const renameMap = buildSpkRenameMap(pairs);
+    if (renameMap.size === 0) {
+      throw new Error('Tidak ada perubahan nomor SPK yang perlu dimigrasi.');
+    }
+
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+    const nowIso = new Date().toISOString();
+
+    const currentProjects = projectsRef.current;
+    const renamesForFirestore: Array<{ oldSpk: string; project: EngineeringProject }> = [];
+    const nextProjects = currentProjects.map((proj) => {
+      const oldSpk = String(proj.SPK || '').trim();
+      const targetSpk = renameMap.get(oldSpk.toLowerCase());
+      if (!targetSpk || targetSpk === oldSpk) return proj;
+      const legacySpks = buildMergedLegacySpks(proj.legacySpks, oldSpk, targetSpk);
+      const updatedProj: EngineeringProject = {
+        ...proj,
+        SPK: targetSpk,
+        ...(legacySpks.length > 0 ? { legacySpks } : {}),
+        lastModifiedBy: actor,
+        lastModifiedAt: nowStr
+      };
+      renamesForFirestore.push({ oldSpk, project: updatedProj });
+      return updatedProj;
+    });
+
+    if (renamesForFirestore.length === 0) {
+      throw new Error('Tidak ada proyek aktif yang cocok dengan daftar migrasi.');
+    }
+
+    // Prepare cross-module reference updates
+    const spResult = remapStandartPartList(standartPartList, renameMap);
+    const appResult = remapApprovalRequests(approvalRequests, renameMap);
+    const a4mResult = remapAnalysis4M1EWorkspace(analysis4m1eWorkspace, renameMap);
+    const delResult = remapDelegation4M1EWorkspace(delegation4m1eWorkspace, renameMap);
+    const fmeaResult = remapFmeaWorkspace(fmeaWorkspace, renameMap);
+    const execResult = remapExecutiveWorkspace(executiveWorkspace, renameMap);
+    const dfmaResult = remapDfmaWorkspace(dfmaWorkspace, renameMap);
+    const focusResult = remapStaffDailyFocusWorkspace(staffDailyFocusWorkspace, renameMap);
+    const briefResult = remapMeetingBriefWorkspace(meetingBriefWorkspace, renameMap);
+    const chatResult = remapTeamChatMessages(chatMessages, renameMap);
+    const auditResult = remapAuditLogs(auditLogs, renameMap);
+
+    // Mark newly created migrated chat message IDs as seen BEFORE writing so no false unread alerts trigger
+    chatResult.changedPairs.forEach(({ message }) => {
+      seenChatIdsRef.current.add(message.id);
+    });
+
+    // Commit copy-before-delete project docs + changed Standart Part + Approval + Team Chat + Audit Logs FIRST
+    const fsRes = await migrateProjectSpksInFirestore({
+      renames: renamesForFirestore,
+      changedStandartParts: spResult.changedItems,
+      changedApprovals: appResult.changedItems,
+      changedChatMessages: chatResult.changedPairs,
+      changedAuditLogs: auditResult.changedItems
+    });
+
+    // Update local React state & changed workspace docs
+    setProjects(nextProjects);
+    projectsRef.current = nextProjects;
+
+    if (spResult.changedItems.length > 0) {
+      setStandartPartList(spResult.next);
+    }
+    if (appResult.changedItems.length > 0) {
+      setApprovalRequests(appResult.next);
+    }
+    if (chatResult.changedPairs.length > 0) {
+      setChatMessages(chatResult.next);
+    }
+    if (auditResult.changedItems.length > 0) {
+      setAuditLogs(auditResult.next);
+    }
+
+    const wsSaves: Promise<void>[] = [];
+    if (a4mResult.changedCount > 0) {
+      const next = { ...a4mResult.next, updatedBy: actor, updatedAt: nowIso };
+      setAnalysis4m1eWorkspace(next);
+      wsSaves.push(saveAnalysis4M1EToFirestore(next, actor));
+    }
+    if (delResult.changedCount > 0) {
+      const next = { ...delResult.next, updatedBy: actor, updatedAt: nowIso };
+      setDelegation4m1eWorkspace(next);
+      wsSaves.push(saveDelegation4M1EToFirestore(next, actor));
+    }
+    if (fmeaResult.changedCount > 0) {
+      const next = { ...fmeaResult.next, updatedBy: actor, updatedAt: nowIso };
+      setFmeaWorkspace(next);
+      wsSaves.push(saveFmeaToFirestore(next, actor));
+    }
+    if (execResult.changedCount > 0) {
+      const next = { ...execResult.next, updatedBy: actor, updatedAt: nowIso };
+      setExecutiveWorkspace(next);
+      wsSaves.push(saveExecutiveWorkspaceToFirestore(next, actor));
+    }
+    if (dfmaResult.changedCount > 0) {
+      const next = { ...dfmaResult.next, updatedBy: actor, updatedAt: nowIso };
+      setDfmaWorkspace(next);
+      wsSaves.push(saveDfmaWorkspaceToFirestore(next, actor));
+    }
+    if (focusResult.changedCount > 0) {
+      const next = { ...focusResult.next, updatedBy: actor, updatedAt: nowIso };
+      setStaffDailyFocusWorkspace(next);
+      wsSaves.push(saveStaffDailyFocusToFirestore(next, actor));
+    }
+    if (briefResult.changedCount > 0) {
+      const next = { ...briefResult.next, updatedBy: actor, updatedAt: nowIso };
+      setMeetingBriefWorkspace(next);
+      wsSaves.push(saveMeetingBriefWorkspaceToFirestore(next, actor));
+    }
+
+    if (wsSaves.length > 0) {
+      await Promise.allSettled(wsSaves);
+    }
+
+    const updatedRefsTotal =
+      fsRes.updatedStandartParts +
+      fsRes.updatedApprovals +
+      fsRes.updatedChatMessages +
+      fsRes.updatedAuditLogs +
+      a4mResult.changedCount +
+      delResult.changedCount +
+      fmeaResult.changedCount +
+      execResult.changedCount +
+      dfmaResult.changedCount +
+      focusResult.changedCount +
+      briefResult.changedCount;
+
+    const samplePairs = renamesForFirestore
+      .slice(0, 5)
+      .map((r) => `${r.oldSpk}→${r.project.SPK}`)
+      .join(', ');
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'update',
+      target: `Migrasi Format SPK (${fsRes.copiedCount} SPK)`,
+      activity: `Migrasi massal SPK + alias QR, Team Chat (${fsRes.updatedChatMessages}), Audit Log (${fsRes.updatedAuditLogs}), & referensi modul (${updatedRefsTotal})`,
+      oldValue: renamesForFirestore.slice(0, 5).map((r) => r.oldSpk).join(', '),
+      newValue: `${samplePairs}${renamesForFirestore.length > 5 ? ` (+${renamesForFirestore.length - 5} lainnya)` : ''}`
+    });
+
+    showToast(
+      `Migrasi selesai: ${fsRes.copiedCount} SPK + alias QR, ${fsRes.updatedChatMessages} chat, ${fsRes.updatedAuditLogs} log & referensi modul diperbarui.`,
+      'success'
+    );
+
+    return {
+      migratedCount: fsRes.copiedCount,
+      updatedRefsTotal,
+      standartPartCount: fsRes.updatedStandartParts,
+      approvalsCount: fsRes.updatedApprovals,
+      chatMessagesCount: fsRes.updatedChatMessages,
+      auditLogsCount: fsRes.updatedAuditLogs
+    };
   };
 
   const handleChecklistToggle = (spk: string, key: ChecklistKey, isChecked: boolean) => {
@@ -3232,10 +3426,12 @@ export default function App() {
             meetingBriefWorkspace={meetingBriefWorkspace}
             onSaveMeetingBriefWorkspace={handleSaveMeetingBriefWorkspace}
             auditLogs={auditLogs}
+            chatMessages={chatMessages}
             onlineSessions={activeOnlineSessions}
             staffAccounts={staffAccounts}
             activeStaff={activeStaff}
             actorLabel={getActorLabel()}
+            onMigrateSpks={handleMigrateSpks}
           />
         )}
 

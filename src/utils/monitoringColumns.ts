@@ -27,7 +27,7 @@ export const DEFAULT_CHECKLIST_KEY_LIST: readonly string[] = [
 export const DEFAULT_MONITORING_COLUMNS: MonitoringColumnConfig[] = [
   { id: 'col_no', key: '__no__', label: 'No', group: 'core', inputType: 'system', visible: true, frozenWidthPx: 48, align: 'center' },
   { id: 'col_bulan', key: 'Bulan', label: 'Bulan', group: 'core', inputType: 'system', visible: true, frozenWidthPx: 90, align: 'center' },
-  { id: 'col_spk', key: 'SPK', label: 'SPK', group: 'core', inputType: 'system', visible: true, locked: true, frozenWidthPx: 125, align: 'left' },
+  { id: 'col_spk', key: 'SPK', label: 'SPK', group: 'core', inputType: 'system', visible: true, locked: true, frozenWidthPx: 156, align: 'left' },
   { id: 'col_po', key: 'Nomor PO', label: 'Nomor PO', group: 'core', inputType: 'system', visible: true, frozenWidthPx: 115, align: 'left' },
   { id: 'col_customer', key: 'Customer', label: 'Customer', group: 'core', inputType: 'system', visible: true, frozenWidthPx: 160, align: 'left' },
   { id: 'col_status', key: 'Status', label: 'Status', group: 'core', inputType: 'system', visible: true, frozenWidthPx: 110, align: 'center' },
@@ -149,7 +149,7 @@ export function normalizeMonitoringColumns(raw: unknown): MonitoringColumnConfig
       isCustom: Boolean(item.isCustom),
       isDefaultChecklist: Boolean(item.isDefaultChecklist),
       ...(typeof item.frozenWidthPx === 'number'
-        ? { frozenWidthPx: item.frozenWidthPx }
+        ? { frozenWidthPx: key === 'SPK' ? Math.max(item.frozenWidthPx, 156) : item.frozenWidthPx }
         : defaultFrozen
         ? { frozenWidthPx: defaultFrozen }
         : {}),

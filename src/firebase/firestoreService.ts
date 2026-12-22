@@ -2522,3 +2522,204 @@ export async function bulkRestoreBackupToFirestore(
   };
 }
 
+/**
+ * Safe copy-before-delete batch migration for renaming SPK document keys in Firestore.
+ * Copies every renamed project into its new document ID first, then deletes old document IDs
+ * only after all new writes succeed. Also updates changed Standart Part handover docs.
+ */
+export async function migrateProjectSpksInFirestore(params: {
+  renames: Array<{ oldSpk: string; project: EngineeringProject }>;
+  changedStandartParts: SerahTerimaStandartPartItem[];
+  changedApprovals?: KPIApprovalRequest[];
+  changedChatMessages?: Array<{ oldId: string; message: TeamChatMessage }>;
+  changedAuditLogs?: AuditLog[];
+}): Promise<{
+  copiedCount: number;
+  deletedCount: number;
+  updatedStandartParts: number;
+  updatedApprovals: number;
+  updatedChatMessages: number;
+  updatedAuditLogs: number;
+}> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('Tidak dapat menjalankan migrasi SPK saat offline. Pastikan koneksi internet aktif.');
+  }
+  if (isFirestoreQuotaExceeded()) {
+    throw new Error('Kuota Firestore sedang penuh. Coba lagi nanti setelah kuota pulih.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const BATCH_LIMIT = 400;
+
+  // 1. Copy all renamed projects to their NEW document IDs first
+  const copyOps = params.renames.map(({ project }) => {
+    const newDocId = buildProjectDocId(project.SPK);
+    const cleanProject = Object.fromEntries(
+      Object.entries(project).filter(([, v]) => v !== undefined)
+    ) as EngineeringProject;
+    return {
+      ref: doc(db, PROJECTS_COLLECTION, newDocId),
+      data: {
+        ...cleanProject,
+        updatedAt: nowIso,
+      },
+    };
+  });
+
+  for (let i = 0; i < copyOps.length; i += BATCH_LIMIT) {
+    const chunk = copyOps.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach((op) => {
+      batch.set(op.ref, op.data, { merge: true });
+    });
+    await batch.commit();
+  }
+
+  // 2. Delete OLD project document IDs only after copy succeeds (and only if docId actually changed)
+  const newDocIdSet = new Set(params.renames.map((r) => buildProjectDocId(r.project.SPK)));
+  const deleteDocIds: string[] = [];
+  const seenDeleteIds = new Set<string>();
+  params.renames.forEach(({ oldSpk }) => {
+    const oldDocId = buildProjectDocId(oldSpk);
+    if (!newDocIdSet.has(oldDocId) && !seenDeleteIds.has(oldDocId)) {
+      seenDeleteIds.add(oldDocId);
+      deleteDocIds.push(oldDocId);
+    }
+  });
+
+  for (let i = 0; i < deleteDocIds.length; i += BATCH_LIMIT) {
+    const chunk = deleteDocIds.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach((docId) => {
+      batch.delete(doc(db, PROJECTS_COLLECTION, docId));
+    });
+    await batch.commit();
+  }
+
+  // 3. Batch-update changed Standart Part handover docs
+  for (let i = 0; i < params.changedStandartParts.length; i += BATCH_LIMIT) {
+    const chunk = params.changedStandartParts.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach((item) => {
+      const docId = (item.id || `stp_${Date.now()}`).replace(/[\/\\#\s]/g, '_');
+      batch.set(
+        doc(db, STANDART_PART_COLLECTION, docId),
+        {
+          spk: item.spk || '',
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+    });
+    await batch.commit();
+  }
+
+  // 4. Batch-update changed KPI approval request payloads (if any)
+  const changedApprovals = params.changedApprovals || [];
+  for (let i = 0; i < changedApprovals.length; i += BATCH_LIMIT) {
+    const chunk = changedApprovals.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach((req) => {
+      const docId = String(req.id).replace(/[\/\\#\s]/g, '_').slice(0, 120);
+      batch.set(
+        doc(db, KPI_APPROVAL_COLLECTION, docId),
+        {
+          payload: req.payload,
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+    });
+    await batch.commit();
+  }
+
+  // 5. Migrate Team Chat messages safely (create NEW allowlisted doc first, then delete OLD doc)
+  // Compatible with firestore.rules allow update: if false on team_chat_messages.
+  const changedChatMessages = params.changedChatMessages || [];
+  const chatDeleteIds: string[] = [];
+  for (let i = 0; i < changedChatMessages.length; i += BATCH_LIMIT) {
+    const chunk = changedChatMessages.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach(({ oldId, message }) => {
+      const newDocId = String(message.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+      const payload: Record<string, string> = {
+        id: newDocId,
+        roomId: String(message.roomId || 'global').slice(0, 160),
+        senderSessionId: String(message.senderSessionId || 'unknown').slice(0, 120),
+        senderStaffId: String(message.senderStaffId || 'viewer').slice(0, 120),
+        senderName: String(message.senderName || 'Tamu (Viewer)').slice(0, 120),
+        senderRole: String(message.senderRole || 'Viewer').slice(0, 40),
+        text: String(message.text || '-').slice(0, 2000),
+        createdAt: String(message.createdAt || nowIso).slice(0, 64),
+      };
+      if (message.recipientKey) {
+        payload.recipientKey = String(message.recipientKey).slice(0, 120);
+      }
+      if (message.recipientName) {
+        payload.recipientName = String(message.recipientName).slice(0, 120);
+      }
+      if (message.relatedSpk) {
+        payload.relatedSpk = String(message.relatedSpk).slice(0, 120);
+      }
+      if (message.replyToId) {
+        payload.replyToId = String(message.replyToId).slice(0, 120);
+      }
+      if (message.replyToSender) {
+        payload.replyToSender = String(message.replyToSender).slice(0, 120);
+      }
+      if (message.replyToPreview) {
+        payload.replyToPreview = String(message.replyToPreview).slice(0, 240);
+      }
+      batch.set(doc(db, TEAM_CHAT_COLLECTION, newDocId), payload);
+      const cleanOldId = String(oldId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+      if (cleanOldId && cleanOldId !== newDocId) {
+        chatDeleteIds.push(cleanOldId);
+      }
+    });
+    await batch.commit();
+  }
+
+  for (let i = 0; i < chatDeleteIds.length; i += BATCH_LIMIT) {
+    const chunk = chatDeleteIds.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach((oldDocId) => {
+      batch.delete(doc(db, TEAM_CHAT_COLLECTION, oldDocId));
+    });
+    await batch.commit();
+  }
+
+  // 6. Batch-update changed Audit Log records (preserving migratedFromSpk)
+  const changedAuditLogs = params.changedAuditLogs || [];
+  for (let i = 0; i < changedAuditLogs.length; i += BATCH_LIMIT) {
+    const chunk = changedAuditLogs.slice(i, i + BATCH_LIMIT);
+    const batch = writeBatch(db);
+    chunk.forEach((log) => {
+      const docId = String(log.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+      const cleanLog = Object.fromEntries(
+        Object.entries(log).filter(([, v]) => v !== undefined)
+      );
+      batch.set(
+        doc(db, AUDIT_LOGS_COLLECTION, docId),
+        {
+          ...cleanLog,
+          id: docId,
+        },
+        { merge: true }
+      );
+    });
+    await batch.commit();
+  }
+
+  reportFirestoreConnected();
+
+  return {
+    copiedCount: copyOps.length,
+    deletedCount: deleteDocIds.length,
+    updatedStandartParts: params.changedStandartParts.length,
+    updatedApprovals: changedApprovals.length,
+    updatedChatMessages: changedChatMessages.length,
+    updatedAuditLogs: changedAuditLogs.length,
+  };
+}
+
+

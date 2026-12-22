@@ -56,11 +56,12 @@ app.post('/api/ai-insights', async (req, res) => {
 // Development vs Production serving
 if (process.env.NODE_ENV !== 'production') {
   const { createServer } = await import('vite');
+  const disableHmr = process.env.DISABLE_HMR === 'true';
   const vite = await createServer({
     server: {
       middlewareMode: true,
-      ws: { server: httpServer },
-      ...(process.env.DISABLE_HMR === 'true' ? { hmr: false } : {}),
+      ws: disableHmr ? false : { server: httpServer },
+      ...(disableHmr ? { hmr: false } : {}),
     },
     appType: 'spa',
   });

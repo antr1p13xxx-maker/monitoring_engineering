@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput, MeetingBriefWorkspace } from '../types/engineering';
+import React, { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
+import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput, MeetingBriefWorkspace, TeamChatMessage } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString, normalizeIndonesianMonthName } from '../data/initialData';
 import {
@@ -83,7 +83,8 @@ import {
   Maximize2,
   Minimize2,
   PanelRightOpen,
-  PanelRightClose
+  PanelRightClose,
+  Sparkles
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -95,6 +96,8 @@ import { AIInsightsSection } from './AIInsightsSection';
 import { ThreeDChart } from './ThreeDChart';
 import { HighlightedText } from './HighlightedText';
 import { ColumnManagerModal } from './ColumnManagerModal';
+import { SpkMigrationExecutionResult, SpkMigrationModal } from './SpkMigrationModal';
+import { isCanonicalSpk } from '../utils/spkFormat';
 import { useI18n } from '../utils/i18n';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, BarController, LineController, Title, Tooltip, Legend);
@@ -136,7 +139,45 @@ const getTargetDesignDeadlineInfo = (targetDateStr?: string, status?: string): D
 const USER_HIDDEN_CORE_COLS_KEY = 'eng_user_hidden_core_cols_v1';
 const USER_FREEZE_MODE_KEY = 'eng_user_freeze_mode_v1';
 const USER_ALERT_SIDEBAR_OPEN_KEY = 'eng_monitoring_alert_sidebar_open_v1';
-const USER_INCOMPLETE_CHECKLIST_MONTHS_KEY = 'eng_incomplete_checklist_months_v1';
+const USER_ALERT_CATEGORIES_KEY = 'eng_monitoring_alert_categories_v2';
+
+type AlertCategoryKey = 'overdue' | 'carryOver' | 'pending' | 'checklist' | 'dueSoon';
+
+type AlertCategoryVisibility = Record<AlertCategoryKey, boolean>;
+
+const DEFAULT_ALERT_VISIBILITY: AlertCategoryVisibility = {
+  overdue: false,
+  carryOver: false,
+  pending: false,
+  checklist: false,
+  dueSoon: false
+};
+
+const ALL_ALERT_VISIBILITY_ON: AlertCategoryVisibility = {
+  overdue: true,
+  carryOver: true,
+  pending: true,
+  checklist: true,
+  dueSoon: true
+};
+
+const readInitialAlertVisibility = (): AlertCategoryVisibility => {
+  try {
+    const raw = localStorage.getItem(USER_ALERT_CATEGORIES_KEY);
+    if (!raw) return DEFAULT_ALERT_VISIBILITY;
+    const parsed = JSON.parse(raw);
+    return {
+      overdue: parsed?.overdue === true,
+      carryOver: parsed?.carryOver === true,
+      pending: parsed?.pending === true,
+      checklist: parsed?.checklist === true,
+      dueSoon: parsed?.dueSoon === true
+    };
+  } catch {
+    return DEFAULT_ALERT_VISIBILITY;
+  }
+};
+const TABLE_WINDOW_STEP = 60;
 
 type TableFreezeMode = 'full' | 'compact' | 'none';
 
@@ -207,10 +248,14 @@ interface MonitoringViewProps {
   meetingBriefWorkspace?: MeetingBriefWorkspace;
   onSaveMeetingBriefWorkspace?: (next: MeetingBriefWorkspace, activityMessage?: string) => void;
   auditLogs?: AuditLog[];
+  chatMessages?: TeamChatMessage[];
   onlineSessions?: ActiveSessionPresence[];
   staffAccounts?: StaffAccount[];
   activeStaff?: StaffAccount | null;
   actorLabel?: string;
+  onMigrateSpks?: (
+    pairs: Array<{ oldSpk: string; newSpk: string }>
+  ) => Promise<SpkMigrationExecutionResult>;
 }
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
@@ -262,10 +307,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   meetingBriefWorkspace,
   onSaveMeetingBriefWorkspace,
   auditLogs = [],
+  chatMessages = [],
   onlineSessions = [],
   staffAccounts = [],
   activeStaff = null,
-  actorLabel
+  actorLabel,
+  onMigrateSpks
 }) => {
   const { lang, tx, tr, formatMonth, formatStatus } = useI18n();
   // Per-user column visibility & sticky freeze preference (available to ALL roles)
@@ -404,6 +451,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   };
 
   const [isColumnManagerOpen, setIsColumnManagerOpen] = useState(false);
+  const [isSpkMigrationOpen, setIsSpkMigrationOpen] = useState(false);
+  const legacySpkCount = useMemo(
+    () =>
+      projects.filter((p) => {
+        const s = String(p.SPK || '').trim();
+        return s.length > 0 && !isCanonicalSpk(s);
+      }).length,
+    [projects]
+  );
   const [editingCustomCell, setEditingCustomCell] = useState<{
     spk: string;
     key: string;
@@ -665,26 +721,19 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const [filterYear, setFilterYear] = useState<string>(() => getCurrentYearString());
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [alertEnabled, setAlertEnabled] = useState<AlertCategoryVisibility>(() => readInitialAlertVisibility());
   const [filterDueSoonOnly, setFilterDueSoonOnly] = useState<boolean>(false);
   const [filterOverdueOnly, setFilterOverdueOnly] = useState<boolean>(false);
-  const [includeCarryOver, setIncludeCarryOver] = useState<boolean>(true);
+  const [includeCarryOver, setIncludeCarryOver] = useState<boolean>(() => readInitialAlertVisibility().carryOver);
   const [filterCarryOverOnly, setFilterCarryOverOnly] = useState<boolean>(false);
-  const [includePendingNotes, setIncludePendingNotes] = useState<boolean>(true);
+  const [includePendingNotes, setIncludePendingNotes] = useState<boolean>(() => readInitialAlertVisibility().pending);
   const [showPendingNotesPanel, setShowPendingNotesPanel] = useState<boolean>(true);
   const [filterPendingNotesOnly, setFilterPendingNotesOnly] = useState<boolean>(false);
   const [includeIncompleteChecklist, setIncludeIncompleteChecklist] = useState<boolean>(false);
   const [showIncompleteChecklistPanel, setShowIncompleteChecklistPanel] = useState<boolean>(false);
   const [filterIncompleteChecklistOnly, setFilterIncompleteChecklistOnly] = useState<boolean>(false);
-  const [incompleteChecklistSelectedMonths, setIncompleteChecklistSelectedMonths] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(USER_INCOMPLETE_CHECKLIST_MONTHS_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter((m): m is string => typeof m === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
+  const [visibleRowCount, setVisibleRowCount] = useState<number>(TABLE_WINDOW_STEP);
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [isAlertSidebarOpen, setIsAlertSidebarOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem(USER_ALERT_SIDEBAR_OPEN_KEY) === 'true';
@@ -693,17 +742,6 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   });
   const [isTableFullscreen, setIsTableFullscreen] = useState<boolean>(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        USER_INCOMPLETE_CHECKLIST_MONTHS_KEY,
-        JSON.stringify(incompleteChecklistSelectedMonths)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }, [incompleteChecklistSelectedMonths]);
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
     try {
@@ -721,6 +759,88 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       // Ignore storage errors
     }
   }, [isAlertSidebarOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USER_ALERT_CATEGORIES_KEY, JSON.stringify(alertEnabled));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [alertEnabled]);
+
+  const toggleAlertCategoryEnabled = (key: AlertCategoryKey) => {
+    setAlertEnabled((prev) => {
+      const nextVal = !prev[key];
+      if (!nextVal) {
+        if (key === 'overdue') setFilterOverdueOnly(false);
+        if (key === 'carryOver') {
+          setFilterCarryOverOnly(false);
+          setIncludeCarryOver(false);
+        }
+        if (key === 'pending') {
+          setFilterPendingNotesOnly(false);
+          setIncludePendingNotes(false);
+        }
+        if (key === 'checklist') {
+          setFilterIncompleteChecklistOnly(false);
+          setIncludeIncompleteChecklist(false);
+        }
+        if (key === 'dueSoon') setFilterDueSoonOnly(false);
+        setCurrentPage(1);
+      } else {
+        if (key === 'carryOver') setIncludeCarryOver(true);
+        if (key === 'pending') setIncludePendingNotes(true);
+      }
+      return { ...prev, [key]: nextVal };
+    });
+  };
+
+  const disableAllAlertCategories = () => {
+    setAlertEnabled({
+      overdue: false,
+      carryOver: false,
+      pending: false,
+      checklist: false,
+      dueSoon: false
+    });
+    setFilterOverdueOnly(false);
+    setFilterCarryOverOnly(false);
+    setFilterPendingNotesOnly(false);
+    setFilterIncompleteChecklistOnly(false);
+    setFilterDueSoonOnly(false);
+    setIncludeCarryOver(false);
+    setIncludePendingNotes(false);
+    setIncludeIncompleteChecklist(false);
+    setCurrentPage(1);
+  };
+
+  const enableAllAlertCategories = () => {
+    setAlertEnabled(ALL_ALERT_VISIBILITY_ON);
+    setIncludeCarryOver(true);
+    setIncludePendingNotes(true);
+  };
+
+  const enabledAlertCategoryCount = Object.values(alertEnabled).filter(Boolean).length;
+
+  const activateAlertFilterOnly = (key: AlertCategoryKey) => {
+    const isCurrentlyActive =
+      (key === 'overdue' && filterOverdueOnly) ||
+      (key === 'carryOver' && filterCarryOverOnly) ||
+      (key === 'pending' && filterPendingNotesOnly) ||
+      (key === 'checklist' && filterIncompleteChecklistOnly) ||
+      (key === 'dueSoon' && filterDueSoonOnly);
+
+    const nextActive = !isCurrentlyActive;
+    setFilterOverdueOnly(nextActive && key === 'overdue');
+    setFilterCarryOverOnly(nextActive && key === 'carryOver');
+    setFilterPendingNotesOnly(nextActive && key === 'pending');
+    setFilterIncompleteChecklistOnly(nextActive && key === 'checklist');
+    setFilterDueSoonOnly(nextActive && key === 'dueSoon');
+    if (nextActive && (key === 'overdue' || key === 'dueSoon')) {
+      setFilterMonth('ALL');
+    }
+    setCurrentPage(1);
+  };
 
   useEffect(() => {
     if (activeMonitoringTab !== 'drawingProjects') {
@@ -838,7 +958,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         return FULL_MONTH_NAMES[parsed.monthIdx];
       }
     }
-    const spkMonthMatch = /^SPK-(\d{2})-/i.exec(String(project.SPK || '').trim());
+    const spkMonthMatch = /^SPK-(?:20\d{2}-)?(\d{2})-/i.exec(String(project.SPK || '').trim());
     if (spkMonthMatch) {
       const mIdx = Number(spkMonthMatch[1]) - 1;
       if (mIdx >= 0 && mIdx <= 11) return FULL_MONTH_NAMES[mIdx];
@@ -984,8 +1104,24 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   );
 
   const isIncompleteChecklistProject = (project: EngineeringProject): boolean => {
+    if (project.Status === 'Batal') return false;
     const prog = getProjectChecklistProgress(project, activeChecklistKeys);
     return prog.totalRequired > 0 && prog.completedCount < prog.totalRequired;
+  };
+
+  const matchesProjectYear = (project: EngineeringProject, yearStr: string): boolean => {
+    if (!yearStr) return true;
+    const dateStr =
+      project['Permintaan Drawing/Design'] ||
+      project['Target Design'] ||
+      project['Delivery Time'] ||
+      '';
+    const periodInfo = getProjectPeriodInfo(project);
+    return (
+      periodInfo.year === Number(yearStr) ||
+      (Boolean(dateStr) && dateStr.startsWith(yearStr)) ||
+      Boolean(project.SPK && project.SPK.includes(yearStr))
+    );
   };
 
   const isIncompleteChecklistCarryOverBeforePeriod = (
@@ -1000,34 +1136,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return false;
   };
 
-  const incompleteChecklistSelectedMonthSet = useMemo(
-    () =>
-      new Set(
-        incompleteChecklistSelectedMonths.map((m) =>
-          normalizeIndonesianMonthName(m).toLowerCase()
-        )
-      ),
-    [incompleteChecklistSelectedMonths]
-  );
-
-  const matchesIncompleteChecklistMonthFilter = (project: EngineeringProject): boolean => {
-    if (incompleteChecklistSelectedMonthSet.size === 0) return true;
-    const normalizedMonth = getNormalizedProjectMonth(project).toLowerCase();
-    return incompleteChecklistSelectedMonthSet.has(normalizedMonth);
-  };
-
-  const toggleIncompleteChecklistMonth = (monthName: string) => {
-    setIncompleteChecklistSelectedMonths((prev) => {
-      const exists = prev.some((m) => m.toLowerCase() === monthName.toLowerCase());
-      if (exists) return prev.filter((m) => m.toLowerCase() !== monthName.toLowerCase());
-      return [...prev, monthName];
-    });
-    setCurrentPage(1);
-  };
-
   const isIncompleteChecklistCarryOverInActiveView = (project: EngineeringProject): boolean => {
     if (!isIncompleteChecklistProject(project)) return false;
-    if (!matchesIncompleteChecklistMonthFilter(project)) return false;
+    if (filterYear && !matchesProjectYear(project, filterYear)) return false;
     if (filterIncompleteChecklistOnly) return true;
     if (activeSingleMonthIdx >= 0) {
       const targetYear = filterYear ? Number(filterYear) : currentRealYearNum;
@@ -1036,9 +1147,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return true;
   };
 
+  // All incomplete non-Batal checklist projects within the active filterYear (single source of truth)
   const incompleteChecklistAllProjects = useMemo(() => {
     return projects
-      .filter((p) => isIncompleteChecklistProject(p))
+      .filter((p) => isIncompleteChecklistProject(p) && matchesProjectYear(p, filterYear))
       .sort((a, b) => {
         const pa = getProjectPeriodInfo(a);
         const pb = getProjectPeriodInfo(b);
@@ -1046,7 +1158,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         if (pa.monthIdx !== pb.monthIdx) return pa.monthIdx - pb.monthIdx;
         return a.SPK.localeCompare(b.SPK, undefined, { numeric: true });
       });
-  }, [projects, activeChecklistKeys]);
+  }, [projects, activeChecklistKeys, filterYear]);
 
   const incompleteChecklistMonthOptions = useMemo(() => {
     const counts = new Map<string, { month: string; count: number; monthIdx: number }>();
@@ -1068,19 +1180,21 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return Array.from(counts.values()).sort((a, b) => a.monthIdx - b.monthIdx);
   }, [incompleteChecklistAllProjects]);
 
+  // Unified with the main top filterMonth & filterYear controls (no separate hidden localStorage lock)
   const incompleteChecklistCarryOverProjects = useMemo(() => {
-    if (incompleteChecklistSelectedMonthSet.size === 0) return incompleteChecklistAllProjects;
+    const allowedMonths = getMonthsForFilter(filterMonth);
+    if (!allowedMonths) return incompleteChecklistAllProjects;
     return incompleteChecklistAllProjects.filter((p) =>
-      incompleteChecklistSelectedMonthSet.has(getNormalizedProjectMonth(p).toLowerCase())
+      allowedMonths.includes(getNormalizedProjectMonth(p))
     );
-  }, [incompleteChecklistAllProjects, incompleteChecklistSelectedMonthSet]);
+  }, [incompleteChecklistAllProjects, filterMonth]);
 
   const incompleteChecklistCarryOverSpkSet = useMemo(
     () => new Set(incompleteChecklistCarryOverProjects.map((p) => p.SPK)),
     [incompleteChecklistCarryOverProjects]
   );
 
-  // Filtered dataset for statistics & table
+  // Filtered dataset for statistics & table (uses deferredSearchQuery so typing stays instant)
   const filteredProjects = useMemo(() => {
     const allowedMonths = getMonthsForFilter(filterMonth);
     const activeTargetYear = filterYear ? Number(filterYear) : currentRealYearNum;
@@ -1094,10 +1208,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         isPendingNotesCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
       const isIncompleteChecklistCarryOverForMonth =
         activeSingleMonthIdx >= 0 &&
-        isIncompleteChecklistProject(item) &&
-        matchesIncompleteChecklistMonthFilter(item);
+        matchesProjectYear(item, filterYear) &&
+        isIncompleteChecklistCarryOverBeforePeriod(item, activeTargetYear, activeSingleMonthIdx);
 
-      // Dedicated Carry-Over, Pending Notes, or Incomplete Checklist cross-month filter modes
+      // Dedicated Carry-Over, Pending Notes, or Incomplete Checklist filter modes
       if (filterPendingNotesOnly) {
         if (!pendingNotesSpkSet.has(item.SPK)) {
           return false;
@@ -1111,7 +1225,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           return false;
         }
       } else {
-        // Month (plus automatic carry-over, open pending notes, & incomplete checklist from previous months when viewing a single month)
+        // Month (plus automatic carry-over, open pending notes, & optional prior-month incomplete checklist when viewing a single month)
         if (allowedMonths) {
           const matchesMonth = allowedMonths.includes(getNormalizedProjectMonth(item));
           const allowAsCarryOver = includeCarryOver && isCarryOverForMonth;
@@ -1122,19 +1236,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             return false;
           }
         }
-        // Year (allow cross-year carry-overs / open pending notes / incomplete checklists when viewing current year)
+        // Year (allow cross-year carry-overs / open pending notes when viewing current year)
         if (filterYear) {
-          const dateStr = item['Permintaan Drawing/Design'] || item['Target Design'] || item['Delivery Time'] || '';
-          const periodInfo = getProjectPeriodInfo(item);
-          const matchYear =
-            periodInfo.year === Number(filterYear) ||
-            (dateStr && dateStr.startsWith(filterYear)) ||
-            (item.SPK && item.SPK.includes(filterYear));
+          const matchYear = matchesProjectYear(item, filterYear);
           const allowCrossYearCarryOver = includeCarryOver && isCarryOverForMonth;
           const allowCrossYearPendingNote = includePendingNotes && isPendingNoteCarryOverForMonth;
-          const allowCrossYearIncompleteChecklist =
-            includeIncompleteChecklist && isIncompleteChecklistCarryOverForMonth;
-          if (!matchYear && !allowCrossYearCarryOver && !allowCrossYearPendingNote && !allowCrossYearIncompleteChecklist) {
+          if (!matchYear && !allowCrossYearCarryOver && !allowCrossYearPendingNote) {
             return false;
           }
         }
@@ -1145,7 +1252,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         return false;
       }
       // Unified search: SPK, Customer, Nama Project, Nomor PO, PIC, Keterangan, Pending Notes + custom text fields
-      const q = searchQuery.trim().toLowerCase();
+      const q = deferredSearchQuery.trim().toLowerCase();
       if (q) {
         const customSearchValues = customFormColumns
           .filter((col) => col.inputType === 'text' || col.inputType === 'number')
@@ -1155,6 +1262,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         );
         const searchable = [
           item.SPK,
+          ...(item.legacySpks || []),
           item.Customer,
           item['Nama Project'],
           item['Nomor PO'],
@@ -1195,7 +1303,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     filterMonth,
     filterYear,
     filterStatus,
-    searchQuery,
+    deferredSearchQuery,
     filterDueSoonOnly,
     filterOverdueOnly,
     includeCarryOver,
@@ -1208,12 +1316,65 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     carryOverPendingSpkSet,
     pendingNotesSpkSet,
     incompleteChecklistCarryOverSpkSet,
-    incompleteChecklistSelectedMonthSet,
     activeChecklistKeys,
     activeSingleMonthIdx,
     currentRealYearNum,
     sortSpkAsc,
     customFormColumns
+  ]);
+
+  // Smart year-end hand-off summary when a newly opened year/period has no projects yet
+  const yearEndHandoffInfo = useMemo(() => {
+    if (
+      filteredProjects.length > 0 ||
+      !filterYear ||
+      searchQuery.trim() !== '' ||
+      filterStatus !== '' ||
+      filterDueSoonOnly ||
+      filterOverdueOnly
+    ) {
+      return null;
+    }
+    const targetYearNum = Number(filterYear);
+    if (!Number.isFinite(targetYearNum)) return null;
+    const prevYearCandidates = new Map<
+      number,
+      { total: number; unfinished: number; incompleteChecklist: number }
+    >();
+    projects.forEach((p) => {
+      const y = getProjectPeriodInfo(p).year;
+      if (y >= targetYearNum) return;
+      const cur = prevYearCandidates.get(y) || {
+        total: 0,
+        unfinished: 0,
+        incompleteChecklist: 0
+      };
+      cur.total += 1;
+      if (carryOverPendingSpkSet.has(p.SPK)) {
+        cur.unfinished += 1;
+      }
+      if (isIncompleteChecklistProject(p)) {
+        cur.incompleteChecklist += 1;
+      }
+      prevYearCandidates.set(y, cur);
+    });
+    if (prevYearCandidates.size === 0) return null;
+    const latestPrevYear = Math.max(...Array.from(prevYearCandidates.keys()));
+    const summary = prevYearCandidates.get(latestPrevYear)!;
+    return {
+      prevYear: String(latestPrevYear),
+      ...summary
+    };
+  }, [
+    filteredProjects.length,
+    filterYear,
+    searchQuery,
+    filterStatus,
+    filterDueSoonOnly,
+    filterOverdueOnly,
+    projects,
+    carryOverPendingSpkSet,
+    activeChecklistKeys
   ]);
 
   // Projects whose Target Design milestone is overdue compared to current date (excluding Selesai)
@@ -1242,11 +1403,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   }, [projects]);
 
   const hasCompactAlertStripContent =
-    overdueProjects.length > 0 ||
-    carryOverPendingProjects.length > 0 ||
-    (rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
-    incompleteChecklistAllProjects.length > 0 ||
-    dueSoonProjects.length > 0 ||
+    (alertEnabled.overdue && overdueProjects.length > 0) ||
+    (alertEnabled.carryOver && carryOverPendingProjects.length > 0) ||
+    (alertEnabled.pending && rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
+    (alertEnabled.checklist && incompleteChecklistAllProjects.length > 0) ||
+    (alertEnabled.dueSoon && dueSoonProjects.length > 0) ||
+    enabledAlertCategoryCount < 5 ||
     Boolean(notifFeedback);
 
   const renderCompactAlertStrip = (withExitFullscreen = false) => {
@@ -1254,17 +1416,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return (
       <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          {overdueProjects.length > 0 && (
+          {alertEnabled.overdue && overdueProjects.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsAlertSidebarOpen(true)}
+              onClick={() => activateAlertFilterOnly('overdue')}
+              title={
+                filterOverdueOnly
+                  ? tr('Klik untuk menonaktifkan filter Overdue', 'Click to deactivate Overdue filter', '超過フィルターを解除')
+                  : tr('Klik untuk mengaktifkan filter Overdue', 'Click to activate Overdue filter', '超過フィルターを有効化')
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                 filterOverdueOnly
                   ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
                   : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
               }`}
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              {filterOverdueOnly ? <Check className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
               <span>{tr('Overdue', 'Overdue', '超過')}</span>
               <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterOverdueOnly ? 'bg-white/25 text-white' : 'bg-white text-rose-700'}`}>
                 {overdueProjects.length}
@@ -1272,17 +1439,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </button>
           )}
 
-          {carryOverPendingProjects.length > 0 && (
+          {alertEnabled.carryOver && carryOverPendingProjects.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsAlertSidebarOpen(true)}
+              onClick={() => activateAlertFilterOnly('carryOver')}
+              title={
+                filterCarryOverOnly
+                  ? tr('Klik untuk menonaktifkan filter Carry-Over', 'Click to deactivate Carry-Over filter', '繰越フィルターを解除')
+                  : tr('Klik untuk mengaktifkan filter Carry-Over', 'Click to activate Carry-Over filter', '繰越フィルターを有効化')
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                 filterCarryOverOnly
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                   : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
               }`}
             >
-              <History className="w-3.5 h-3.5 shrink-0" />
+              {filterCarryOverOnly ? <Check className="w-3.5 h-3.5 shrink-0" /> : <History className="w-3.5 h-3.5 shrink-0" />}
               <span>{tr('Carry-Over', 'Carry-Over', '繰越')}</span>
               <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterCarryOverOnly ? 'bg-white/25 text-white' : 'bg-white text-indigo-700'}`}>
                 {carryOverPendingProjects.length}
@@ -1290,17 +1462,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </button>
           )}
 
-          {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+          {alertEnabled.pending && rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsAlertSidebarOpen(true)}
+              onClick={() => activateAlertFilterOnly('pending')}
+              title={
+                filterPendingNotesOnly
+                  ? tr('Klik untuk menonaktifkan filter Pending', 'Click to deactivate Pending filter', '保留フィルターを解除')
+                  : tr('Klik untuk mengaktifkan filter Pending', 'Click to activate Pending filter', '保留フィルターを有効化')
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                 filterPendingNotesOnly
                   ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                   : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
               }`}
             >
-              <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+              {filterPendingNotesOnly ? <Check className="w-3.5 h-3.5 shrink-0" /> : <ClipboardList className="w-3.5 h-3.5 shrink-0" />}
               <span>{tr('Pending', 'Pending', '保留')}</span>
               <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterPendingNotesOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
                 {projectsWithOpenPendingNotes.length}
@@ -1308,24 +1485,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </button>
           )}
 
-          {incompleteChecklistAllProjects.length > 0 && (
+          {alertEnabled.checklist && incompleteChecklistAllProjects.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsAlertSidebarOpen(true)}
+              onClick={() => activateAlertFilterOnly('checklist')}
+              title={
+                filterIncompleteChecklistOnly
+                  ? tr('Klik untuk menonaktifkan filter Checklist <100%', 'Click to deactivate Incomplete Checklist filter', '未完了チェックフィルターを解除')
+                  : tr('Klik untuk mengaktifkan filter Checklist <100%', 'Click to activate Incomplete Checklist filter', '未完了チェックフィルターを有効化')
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                 filterIncompleteChecklistOnly
                   ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
                   : 'bg-cyan-50 text-cyan-900 border-cyan-200 hover:bg-cyan-100'
               }`}
             >
-              <ListChecks className="w-3.5 h-3.5 shrink-0" />
+              {filterIncompleteChecklistOnly ? <Check className="w-3.5 h-3.5 shrink-0" /> : <ListChecks className="w-3.5 h-3.5 shrink-0" />}
               <span>{tr('Checklist <100%', '<100% Checklist', '未完了チェック')}</span>
               <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterIncompleteChecklistOnly ? 'bg-white/25 text-white' : 'bg-white text-cyan-800'}`}>
                 {incompleteChecklistCarryOverProjects.length}
               </span>
-              {incompleteChecklistSelectedMonths.length > 0 && (
+              {filterYear && (
                 <span className="text-[10px] font-semibold opacity-90">
-                  · {incompleteChecklistSelectedMonths.length} {tr('bln', 'mo', '月')}
+                  · {filterYear}
                 </span>
               )}
               {!includeIncompleteChecklist && !filterIncompleteChecklistOnly && (
@@ -1336,22 +1518,33 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </button>
           )}
 
-          {dueSoonProjects.length > 0 && (
+          {alertEnabled.dueSoon && dueSoonProjects.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsAlertSidebarOpen(true)}
+              onClick={() => activateAlertFilterOnly('dueSoon')}
+              title={
+                filterDueSoonOnly
+                  ? tr('Klik untuk menonaktifkan filter Proyek Mendekati (≤3 Hari)', 'Click to deactivate Due Soon (≤3 Days) filter', '期限間近(3日以内)フィルターを解除')
+                  : tr('Klik untuk mengaktifkan filter Proyek Mendekati (≤3 Hari)', 'Click to activate Due Soon (≤3 Days) filter', '期限間近(3日以内)フィルターを有効化')
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                 filterDueSoonOnly
                   ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                   : 'bg-amber-50/80 text-amber-900 border-amber-200 hover:bg-amber-100'
               }`}
             >
-              <Clock3 className="w-3.5 h-3.5 shrink-0" />
-              <span>{tr('≤3 Hari', '≤3 Days', '3日以内')}</span>
+              {filterDueSoonOnly ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Clock3 className="w-3.5 h-3.5 shrink-0" />}
+              <span>{tr('Proyek Mendekati ≤3 Hari', 'Due Soon ≤3d', '期限間近3日')}</span>
               <span className={`px-1.5 py-0.2 rounded-md font-mono tabular-nums ${filterDueSoonOnly ? 'bg-white/25 text-white' : 'bg-white text-amber-800'}`}>
                 {dueSoonProjects.length}
               </span>
             </button>
+          )}
+
+          {enabledAlertCategoryCount === 0 && (
+            <span className="text-[11px] font-semibold text-slate-400 italic">
+              {tr('Semua peringatan dinonaktifkan', 'All alerts turned off', 'すべての警告がオフです')}
+            </span>
           )}
         </div>
 
@@ -1395,6 +1588,41 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
           <button
             type="button"
+            onClick={() => (enabledAlertCategoryCount > 0 ? disableAllAlertCategories() : enableAllAlertCategories())}
+            title={
+              enabledAlertCategoryCount > 0
+                ? tr(
+                    'Nonaktifkan sekaligus Overdue, Carry-Over, Pending, Checklist <100%, dan Proyek Mendekati (≤3 Hari)',
+                    'Turn off Overdue, Carry-Over, Pending, <100% Checklist, and Due Soon (≤3d) at once',
+                    '超過・繰越・保留・未完了チェック・期限間近をすべてオフにする'
+                  )
+                : tr(
+                    'Aktifkan kembali semua kategori peringatan',
+                    'Re-enable all alert categories',
+                    'すべての警告カテゴリを再度有効にする'
+                  )
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition shrink-0 ${
+              enabledAlertCategoryCount > 0
+                ? 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs'
+            }`}
+          >
+            {enabledAlertCategoryCount > 0 ? (
+              <>
+                <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                <span>{tr('Nonaktifkan Semua', 'Turn Off All', 'すべてオフ')}</span>
+              </>
+            ) : (
+              <>
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>{tr('Aktifkan Semua', 'Turn On All', 'すべてオン')}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsAlertSidebarOpen((v) => !v)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-xs transition shrink-0"
           >
@@ -1408,6 +1636,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 ? tr('Tutup Peringatan', 'Hide Alerts', '警告を閉じる')
                 : tr('Panel Peringatan', 'Alerts Panel', '警告パネル')}
             </span>
+            {enabledAlertCategoryCount < 5 && (
+              <span className="px-1.5 py-0.2 rounded-md bg-white/15 text-amber-200 text-[10px] font-mono tabular-nums">
+                {enabledAlertCategoryCount}/5
+              </span>
+            )}
           </button>
 
           {withExitFullscreen && (
@@ -1596,9 +1829,38 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     };
   }, [filteredProjects, stats, filterMonth, filterYear]);
 
-  // Single scrollable page (no pagination split in fullscreen or normal mode)
+  // Single scrollable page with lightweight progressive row windowing (keeps large tables smooth)
+  useEffect(() => {
+    setVisibleRowCount(TABLE_WINDOW_STEP);
+  }, [
+    filterMonth,
+    filterYear,
+    filterStatus,
+    deferredSearchQuery,
+    filterDueSoonOnly,
+    filterOverdueOnly,
+    filterCarryOverOnly,
+    filterPendingNotesOnly,
+    filterIncompleteChecklistOnly,
+    includeIncompleteChecklist,
+    sortSpkAsc,
+    isTableFullscreen
+  ]);
+
   const totalPages = 1;
-  const paginatedData = filteredProjects;
+  const paginatedData = useMemo(
+    () => filteredProjects.slice(0, visibleRowCount),
+    [filteredProjects, visibleRowCount]
+  );
+  const hasMoreRows = filteredProjects.length > paginatedData.length;
+
+  const handleTableScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (!hasMoreRows) return;
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 280) {
+      setVisibleRowCount((prev) => Math.min(filteredProjects.length, prev + TABLE_WINDOW_STEP));
+    }
+  };
 
   // 3D Chart Data structures
   const chart1Data3D = useMemo(() => {
@@ -2824,6 +3086,27 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               )}
             </button>
 
+            {userRole === 'Manager' && onMigrateSpks && (
+              <button
+                type="button"
+                onClick={() => setIsSpkMigrationOpen(true)}
+                className="min-h-[42px] bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs px-3 py-2 rounded-xl transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
+                title={tr(
+                  'Konversi otomatis nomor SPK lama ke format SPK-YYYY-MM-NNN dengan preview aman',
+                  'Bulk-convert legacy SPK numbers to SPK-YYYY-MM-NNN with safe preview',
+                  '旧SPK形式をSPK-YYYY-MM-NNNへ安全にプレビュー付き一括変換'
+                )}
+              >
+                <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span className="truncate">{tr('Format SPK', 'SPK Format', 'SPK形式')}</span>
+                {legacySpkCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono font-bold tabular-nums">
+                    {legacySpkCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             {userRole === 'Manager' && onSaveColumns && (
               <button
                 type="button"
@@ -3156,26 +3439,100 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       {mobileDisplayMode === 'cards' && (
         <div className="md:hidden space-y-3">
           {paginatedData.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center text-slate-500 border border-slate-200 text-xs space-y-2.5">
-              <p className="italic">
-                {filterMonth !== 'ALL'
-                  ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
-                  : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
-              </p>
-              {filterMonth !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterMonth('ALL');
-                    setFilterCarryOverOnly(false);
-                    setFilterPendingNotesOnly(false);
-                    setFilterIncompleteChecklistOnly(false);
-                    setCurrentPage(1);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
-                >
-                  {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
-                </button>
+            <div className="bg-white rounded-2xl p-6 text-center text-slate-500 border border-slate-200 text-xs space-y-3">
+              {yearEndHandoffInfo ? (
+                <>
+                  <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 mx-auto">
+                    <History className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-bold text-slate-800 text-sm">
+                      {tr(
+                        `Belum ada proyek untuk ${filterMonth === 'ALL' ? `tahun ${filterYear}` : `${filterMonth} ${filterYear}`}`,
+                        `No projects yet for ${filterMonth === 'ALL' ? filterYear : `${formatMonth(filterMonth)} ${filterYear}`}`,
+                        `${filterYear}年${filterMonth === 'ALL' ? '' : formatMonth(filterMonth)}の案件はまだありません`
+                      )}
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      {tr(
+                        `Data tahun ${yearEndHandoffInfo.prevYear} tersedia: ${yearEndHandoffInfo.total} proyek • ${yearEndHandoffInfo.unfinished} belum selesai • ${yearEndHandoffInfo.incompleteChecklist} checklist <100%.`,
+                        `Previous year (${yearEndHandoffInfo.prevYear}): ${yearEndHandoffInfo.total} projects • ${yearEndHandoffInfo.unfinished} unfinished • ${yearEndHandoffInfo.incompleteChecklist} checklist <100%.`,
+                        `前年(${yearEndHandoffInfo.prevYear})のデータ: 全${yearEndHandoffInfo.total}件 • 未完了${yearEndHandoffInfo.unfinished}件 • 未達チェック${yearEndHandoffInfo.incompleteChecklist}件。`
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterYear(yearEndHandoffInfo.prevYear);
+                        setFilterMonth('ALL');
+                        setFilterCarryOverOnly(false);
+                        setFilterPendingNotesOnly(false);
+                        setFilterIncompleteChecklistOnly(false);
+                        setCurrentPage(1);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                    >
+                      {tr(`Lihat Tahun ${yearEndHandoffInfo.prevYear}`, `View ${yearEndHandoffInfo.prevYear}`, `${yearEndHandoffInfo.prevYear}年を表示`)}
+                    </button>
+                    {yearEndHandoffInfo.unfinished > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFilterYear(yearEndHandoffInfo.prevYear);
+                          setFilterMonth('ALL');
+                          setFilterCarryOverOnly(true);
+                          setFilterPendingNotesOnly(false);
+                          setFilterIncompleteChecklistOnly(false);
+                          setCurrentPage(1);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition"
+                      >
+                        {tr(`Belum Selesai (${yearEndHandoffInfo.unfinished})`, `Unfinished (${yearEndHandoffInfo.unfinished})`, `未完了 (${yearEndHandoffInfo.unfinished})`)}
+                      </button>
+                    )}
+                    {yearEndHandoffInfo.incompleteChecklist > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFilterYear(yearEndHandoffInfo.prevYear);
+                          setFilterMonth('ALL');
+                          setFilterIncompleteChecklistOnly(true);
+                          setFilterCarryOverOnly(false);
+                          setFilterPendingNotesOnly(false);
+                          setCurrentPage(1);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs shadow-xs transition"
+                      >
+                        {tr(`Checklist <100% (${yearEndHandoffInfo.incompleteChecklist})`, `Checklist <100% (${yearEndHandoffInfo.incompleteChecklist})`, `未達 (${yearEndHandoffInfo.incompleteChecklist})`)}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="italic">
+                    {filterMonth !== 'ALL'
+                      ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
+                      : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
+                  </p>
+                  {filterMonth !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterMonth('ALL');
+                        setFilterCarryOverOnly(false);
+                        setFilterPendingNotesOnly(false);
+                        setFilterIncompleteChecklistOnly(false);
+                        setCurrentPage(1);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                    >
+                      {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           ) : (
@@ -3234,7 +3591,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold tabular-nums">
                           #{globalIdx}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[11px] font-bold max-w-full whitespace-normal break-words [overflow-wrap:anywhere] leading-snug">
                           <HighlightedText text={item.SPK} query={searchQuery} />
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
@@ -3654,10 +4011,32 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           )}
 
           {/* Mobile Single-Page Summary Footer */}
-          <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-xs text-center text-xs text-slate-500">
-            {tr('Menampilkan semua', 'Showing all', '全件表示')}{' '}
-            <strong className="text-slate-800">{filteredProjects.length}</strong>{' '}
-            {tr('proyek (1 halaman scroll vertikal)', 'projects (1 vertically scrollable page)', '案件（縦スクロール1ページ）')}
+          <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-xs text-center text-xs text-slate-500 space-y-2">
+            <div>
+              {tr('Menampilkan', 'Showing', '表示中')}{' '}
+              <strong className="text-slate-800">{paginatedData.length}</strong>{' '}
+              {tr('dari', 'of', '／')}{' '}
+              <strong className="text-slate-800">{filteredProjects.length}</strong>{' '}
+              {tr('proyek (1 halaman scroll vertikal)', 'projects (1 vertically scrollable page)', '案件（縦スクロール1ページ）')}
+            </div>
+            {hasMoreRows && (
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleRowCount((prev) => Math.min(filteredProjects.length, prev + TABLE_WINDOW_STEP))}
+                  className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs transition"
+                >
+                  {tr(`Muat +${Math.min(TABLE_WINDOW_STEP, filteredProjects.length - paginatedData.length)}`, `Load +${Math.min(TABLE_WINDOW_STEP, filteredProjects.length - paginatedData.length)}`, `+${Math.min(TABLE_WINDOW_STEP, filteredProjects.length - paginatedData.length)}件表示`)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleRowCount(filteredProjects.length)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-xs transition"
+                >
+                  {tr('Muat Semua', 'Load All', '全件表示')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -3984,7 +4363,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
           </div>
 
-        <div className={`${isTableFullscreen ? 'flex-1 min-h-0 overflow-auto' : 'overflow-auto max-h-[640px]'} relative scrollbar-thin`}>
+        <div
+          onScroll={handleTableScroll}
+          className={`${isTableFullscreen ? 'flex-1 min-h-0 overflow-auto' : 'overflow-auto max-h-[640px]'} relative scrollbar-thin`}
+        >
           <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead>
               <tr className="sticky-header">
@@ -4051,26 +4433,100 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               {paginatedData.length === 0 ? (
                 <tr>
                   <td colSpan={Math.max(1, visibleColumns.length)} className="p-8 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center gap-2.5">
-                      <span className="italic">
-                        {filterMonth !== 'ALL'
-                          ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
-                          : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
-                      </span>
-                      {filterMonth !== 'ALL' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFilterMonth('ALL');
-                            setFilterCarryOverOnly(false);
-                            setFilterPendingNotesOnly(false);
-                            setFilterIncompleteChecklistOnly(false);
-                            setCurrentPage(1);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
-                        >
-                          {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
-                        </button>
+                    <div className="flex flex-col items-center justify-center gap-3 max-w-xl mx-auto">
+                      {yearEndHandoffInfo ? (
+                        <>
+                          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-indigo-50 text-indigo-600">
+                            <History className="w-5 h-5" />
+                          </div>
+                          <div className="space-y-1">
+                            <p className="font-bold text-slate-800 text-sm">
+                              {tr(
+                                `Belum ada proyek untuk periode ${filterMonth === 'ALL' ? `tahun ${filterYear}` : `${filterMonth} ${filterYear}`}`,
+                                `No projects yet for ${filterMonth === 'ALL' ? filterYear : `${formatMonth(filterMonth)} ${filterYear}`}`,
+                                `${filterYear}年${filterMonth === 'ALL' ? '' : formatMonth(filterMonth)}の案件はまだありません`
+                              )}
+                            </p>
+                            <p className="text-xs text-slate-600">
+                              {tr(
+                                `Transisi Tahun Baru: Data ${yearEndHandoffInfo.prevYear} masih tersimpan lengkap (${yearEndHandoffInfo.total} proyek total • ${yearEndHandoffInfo.unfinished} masih In Progress/Revisi • ${yearEndHandoffInfo.incompleteChecklist} checklist wajib <100%).`,
+                                `Year-End Hand-Off: ${yearEndHandoffInfo.prevYear} has ${yearEndHandoffInfo.total} projects • ${yearEndHandoffInfo.unfinished} unfinished • ${yearEndHandoffInfo.incompleteChecklist} with checklist <100%.`,
+                                `年次引き継ぎ：${yearEndHandoffInfo.prevYear}年のデータは全${yearEndHandoffInfo.total}件（未完了${yearEndHandoffInfo.unfinished}件・チェック未達${yearEndHandoffInfo.incompleteChecklist}件）あります。`
+                              )}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterYear(yearEndHandoffInfo.prevYear);
+                                setFilterMonth('ALL');
+                                setFilterCarryOverOnly(false);
+                                setFilterPendingNotesOnly(false);
+                                setFilterIncompleteChecklistOnly(false);
+                                setCurrentPage(1);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                            >
+                              {tr(`Lihat Data Tahun ${yearEndHandoffInfo.prevYear}`, `View ${yearEndHandoffInfo.prevYear} Data`, `${yearEndHandoffInfo.prevYear}年を表示`)}
+                            </button>
+                            {yearEndHandoffInfo.unfinished > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFilterYear(yearEndHandoffInfo.prevYear);
+                                  setFilterMonth('ALL');
+                                  setFilterCarryOverOnly(true);
+                                  setFilterPendingNotesOnly(false);
+                                  setFilterIncompleteChecklistOnly(false);
+                                  setCurrentPage(1);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition"
+                              >
+                                {tr(`Proyek Belum Selesai (${yearEndHandoffInfo.unfinished})`, `Unfinished (${yearEndHandoffInfo.unfinished})`, `未完了案件 (${yearEndHandoffInfo.unfinished})`)}
+                              </button>
+                            )}
+                            {yearEndHandoffInfo.incompleteChecklist > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFilterYear(yearEndHandoffInfo.prevYear);
+                                  setFilterMonth('ALL');
+                                  setFilterIncompleteChecklistOnly(true);
+                                  setFilterCarryOverOnly(false);
+                                  setFilterPendingNotesOnly(false);
+                                  setCurrentPage(1);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs shadow-xs transition"
+                              >
+                                {tr(`Checklist <100% (${yearEndHandoffInfo.incompleteChecklist})`, `Checklist <100% (${yearEndHandoffInfo.incompleteChecklist})`, `未達チェック (${yearEndHandoffInfo.incompleteChecklist})`)}
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <span className="italic">
+                            {filterMonth !== 'ALL'
+                              ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
+                              : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
+                          </span>
+                          {filterMonth !== 'ALL' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterMonth('ALL');
+                                setFilterCarryOverOnly(false);
+                                setFilterPendingNotesOnly(false);
+                                setFilterIncompleteChecklistOnly(false);
+                                setCurrentPage(1);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                            >
+                              {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </td>
@@ -4328,10 +4784,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               <td
                                 key={col.id}
                                 style={stickyStyle}
-                                className={`p-3 font-bold text-blue-600 font-mono ${stickyClass} ${firstColIndicator}`}
+                                className={`p-3 font-bold text-blue-600 font-mono whitespace-normal break-words align-top ${stickyClass} ${firstColIndicator}`}
                               >
-                                <div className="flex flex-col items-start gap-0.5">
-                                  <span>
+                                <div className="flex flex-col items-start gap-0.5 min-w-0 w-full">
+                                  <span className="w-full whitespace-normal break-words [overflow-wrap:anywhere] leading-snug">
                                     <HighlightedText text={item.SPK} query={searchQuery} />
                                   </span>
                                   {isOverdue && (
@@ -4780,26 +5236,52 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </table>
         </div>
 
-        {/* Single-Page Summary Footer */}
+        {/* Single-Page Summary Footer with Lightweight Scroll Loading */}
         <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-xs text-slate-500">
-            {tr('Menampilkan semua', 'Showing all', '全件表示')}{' '}
+            {tr('Menampilkan', 'Showing', '表示中')}{' '}
+            <strong className="text-slate-800">{paginatedData.length}</strong>{' '}
+            {tr('dari', 'of', '／')}{' '}
             <strong className="text-slate-800">{filteredProjects.length}</strong>{' '}
             {tr('data proyek', 'projects', '件の案件')}
           </div>
-          <div className="text-xs font-semibold text-slate-500">
-            {tr('1 halaman • Scroll vertikal untuk melihat semua data', '1 page • Scroll vertically to view all rows', '1ページ表示 • 縦スクロールで全件確認')}
+          <div className="flex flex-wrap items-center gap-2">
+            {hasMoreRows ? (
+              <>
+                <span className="text-xs text-slate-500 hidden sm:inline">
+                  {tr('Scroll ke bawah untuk muat otomatis', 'Scroll down to load more', '下へスクロールして自動読込')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVisibleRowCount((prev) => Math.min(filteredProjects.length, prev + TABLE_WINDOW_STEP))}
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs transition"
+                >
+                  {tr(`+${Math.min(TABLE_WINDOW_STEP, filteredProjects.length - paginatedData.length)} baris`, `+${Math.min(TABLE_WINDOW_STEP, filteredProjects.length - paginatedData.length)} rows`, `+${Math.min(TABLE_WINDOW_STEP, filteredProjects.length - paginatedData.length)}件`)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleRowCount(filteredProjects.length)}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs transition"
+                >
+                  {tr('Muat Semua', 'Load All', '全件表示')}
+                </button>
+              </>
+            ) : (
+              <div className="text-xs font-semibold text-slate-500">
+                {tr('1 halaman • Semua data telah dimuat', '1 page • All rows loaded', '1ページ表示 • 全件読込完了')}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Floating Minimized Right Sidebar Tab (Desktop/Tablet) */}
       {!isAlertSidebarOpen &&
-        (overdueProjects.length > 0 ||
-          carryOverPendingProjects.length > 0 ||
-          (rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
-          incompleteChecklistCarryOverProjects.length > 0 ||
-          dueSoonProjects.length > 0) && (
+        ((alertEnabled.overdue && overdueProjects.length > 0) ||
+          (alertEnabled.carryOver && carryOverPendingProjects.length > 0) ||
+          (alertEnabled.pending && rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0) ||
+          (alertEnabled.checklist && incompleteChecklistCarryOverProjects.length > 0) ||
+          (alertEnabled.dueSoon && dueSoonProjects.length > 0)) && (
           <button
             type="button"
             onClick={() => setIsAlertSidebarOpen(true)}
@@ -4807,27 +5289,27 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             className="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-[115] flex-col items-center gap-1.5 py-2.5 px-1.5 bg-slate-900/95 hover:bg-slate-900 text-white rounded-l-2xl shadow-xl border border-r-0 border-slate-700 transition-all hover:pr-2.5"
           >
             <PanelRightOpen className="w-4 h-4 text-amber-300 shrink-0" />
-            {overdueProjects.length > 0 && (
+            {alertEnabled.overdue && overdueProjects.length > 0 && (
               <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterOverdueOnly ? 'bg-rose-500 text-white ring-2 ring-white' : 'bg-rose-500/20 text-rose-200'}`}>
                 {overdueProjects.length}
               </span>
             )}
-            {carryOverPendingProjects.length > 0 && (
+            {alertEnabled.carryOver && carryOverPendingProjects.length > 0 && (
               <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterCarryOverOnly ? 'bg-indigo-500 text-white ring-2 ring-white' : 'bg-indigo-500/25 text-indigo-200'}`}>
                 {carryOverPendingProjects.length}
               </span>
             )}
-            {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+            {alertEnabled.pending && rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
               <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterPendingNotesOnly ? 'bg-amber-500 text-white ring-2 ring-white' : 'bg-amber-500/25 text-amber-200'}`}>
                 {projectsWithOpenPendingNotes.length}
               </span>
             )}
-            {incompleteChecklistCarryOverProjects.length > 0 && (
+            {alertEnabled.checklist && incompleteChecklistCarryOverProjects.length > 0 && (
               <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterIncompleteChecklistOnly ? 'bg-cyan-500 text-white ring-2 ring-white' : 'bg-cyan-500/25 text-cyan-200'}`}>
                 {incompleteChecklistCarryOverProjects.length}
               </span>
             )}
-            {dueSoonProjects.length > 0 && (
+            {alertEnabled.dueSoon && dueSoonProjects.length > 0 && (
               <span className={`w-7 py-0.5 rounded-lg text-[10px] font-mono font-bold text-center tabular-nums ${filterDueSoonOnly ? 'bg-amber-400 text-slate-950 ring-2 ring-white' : 'bg-yellow-500/25 text-yellow-200'}`}>
                 {dueSoonProjects.length}
               </span>
@@ -4871,8 +5353,106 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/60">
+              {/* Saklar Aktif / Nonaktif Kategori Peringatan */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 shadow-2xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-slate-800">
+                    {tr('Aktif / Nonaktif Peringatan', 'Enable / Disable Alerts', '警告の有効・無効')}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-500 tabular-nums">
+                      {enabledAlertCategoryCount}/5 {tr('Aktif', 'On', '有効')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        enabledAlertCategoryCount > 0 ? disableAllAlertCategories() : enableAllAlertCategories()
+                      }
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition ${
+                        enabledAlertCategoryCount > 0
+                          ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {enabledAlertCategoryCount > 0
+                        ? tr('Nonaktifkan Semua', 'Turn Off All', 'すべてオフ')
+                        : tr('Aktifkan Semua', 'Enable All', 'すべて有効')}
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {([
+                    {
+                      key: 'overdue' as AlertCategoryKey,
+                      label: tr('Overdue (Lewat Target)', 'Overdue (Past Target)', '超過 (期限切れ)'),
+                      count: overdueProjects.length,
+                      activeCls: 'bg-rose-600 text-white border-rose-600',
+                      offCls: 'bg-slate-50 text-slate-500 border-slate-200'
+                    },
+                    {
+                      key: 'carryOver' as AlertCategoryKey,
+                      label: tr('Carry-Over (Lanjutan)', 'Carry-Over (Unfinished)', '繰越 (前月未完了)'),
+                      count: carryOverPendingProjects.length,
+                      activeCls: 'bg-indigo-600 text-white border-indigo-600',
+                      offCls: 'bg-slate-50 text-slate-500 border-slate-200'
+                    },
+                    ...(rolePermissions.pendingNotes
+                      ? [
+                          {
+                            key: 'pending' as AlertCategoryKey,
+                            label: tr('Pending (Catatan Terbuka)', 'Pending (Open Notes)', '保留 (未解決メモ)'),
+                            count: projectsWithOpenPendingNotes.length,
+                            activeCls: 'bg-amber-600 text-white border-amber-600',
+                            offCls: 'bg-slate-50 text-slate-500 border-slate-200'
+                          }
+                        ]
+                      : []),
+                    {
+                      key: 'checklist' as AlertCategoryKey,
+                      label: tr('Checklist (<100%)', 'Checklist (<100%)', 'チェック未完了 (<100%)'),
+                      count: incompleteChecklistCarryOverProjects.length,
+                      activeCls: 'bg-cyan-600 text-white border-cyan-600',
+                      offCls: 'bg-slate-50 text-slate-500 border-slate-200'
+                    },
+                    {
+                      key: 'dueSoon' as AlertCategoryKey,
+                      label: tr('Proyek Mendekati (≤3 Hari)', 'Due Soon (≤3 Days)', '期限間近 (3日以内)'),
+                      count: dueSoonProjects.length,
+                      activeCls: 'bg-amber-500 text-white border-amber-500',
+                      offCls: 'bg-slate-50 text-slate-500 border-slate-200'
+                    }
+                  ]).map((item) => {
+                    const isOn = alertEnabled[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => toggleAlertCategoryEnabled(item.key)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 transition text-left"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`text-[11px] font-bold truncate ${isOn ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                            {item.label}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-slate-500 tabular-nums shrink-0">
+                            ({item.count})
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 transition ${
+                            isOn ? item.activeCls : item.offCls
+                          }`}
+                        >
+                          {isOn ? tr('Aktif', 'On', '有効') : tr('Nonaktif', 'Off', '無効')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* 1. Peringatan Milestone Overdue */}
-              {overdueProjects.length > 0 && (
+              {alertEnabled.overdue && overdueProjects.length > 0 && (
                 <div className="bg-rose-50/95 border border-rose-300 rounded-xl p-3 text-xs text-rose-950 space-y-2 shadow-2xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2">
@@ -4944,7 +5524,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               )}
 
               {/* 2. Carry-Over Bulan Lalu */}
-              {carryOverPendingProjects.length > 0 && (
+              {alertEnabled.carryOver && carryOverPendingProjects.length > 0 && (
                 <div className="bg-indigo-50/90 border border-indigo-200 rounded-xl p-3 text-xs text-indigo-950 space-y-2 shadow-2xs">
                   <div className="flex items-start gap-2">
                     <div className="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
@@ -5028,7 +5608,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               )}
 
               {/* 3. Catatan Pending Lintas Bulan */}
-              {rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
+              {alertEnabled.pending && rolePermissions.pendingNotes && projectsWithOpenPendingNotes.length > 0 && (
                 <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 space-y-2 shadow-2xs">
                   {showPendingNotesPanel ? (
                     <>
@@ -5154,8 +5734,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 </div>
               )}
 
-              {/* 4. Checklist Belum 100% Lintas Bulan (Default: Hide + Month Picker) */}
-              {incompleteChecklistAllProjects.length > 0 && (
+              {/* 4. Checklist Belum 100% (Default: Hide, Unified with Main filterMonth & filterYear, Excludes Batal) */}
+              {alertEnabled.checklist && incompleteChecklistAllProjects.length > 0 && (
                 <div className="bg-cyan-50/90 border border-cyan-200 rounded-xl p-3 text-xs text-cyan-950 space-y-2 shadow-2xs">
                   {showIncompleteChecklistPanel ? (
                     <>
@@ -5163,29 +5743,41 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         <div className="p-1.5 rounded-lg bg-cyan-600 text-white shrink-0">
                           <ListChecks className="w-3.5 h-3.5" />
                         </div>
-                        <span className="font-semibold leading-snug">
-                          {tr('Checklist Belum 100% Lintas Bulan:', 'Cross-Month Incomplete Checklist:', '月跨ぎ未完了チェックリスト：')}{' '}
-                          <strong className="tabular-nums text-cyan-900">{incompleteChecklistCarryOverProjects.length}</strong>{' '}
-                          {incompleteChecklistSelectedMonths.length > 0
-                            ? `${tr('proyek pada bulan terpilih', 'projects in selected months', '件（選択月）')}`
-                            : `${tr('proyek dengan checklist wajib belum 100%.', 'projects with required checklist below 100%.', '件の必須チェックリストが100%未達。')}`}
-                        </span>
+                        <div className="space-y-0.5">
+                          <span className="font-semibold leading-snug block">
+                            {tr('Checklist Belum 100%:', 'Incomplete Checklist:', '未完了チェックリスト：')}{' '}
+                            <strong className="tabular-nums text-cyan-900">{incompleteChecklistCarryOverProjects.length}</strong>{' '}
+                            {tr('proyek', 'projects', '件')}
+                            <span className="text-cyan-700 font-normal">
+                              {' '}
+                              ({filterYear ? `${tx('Tahun')} ${filterYear}` : tx('Semua Tahun')}
+                              {filterMonth !== 'ALL' ? ` · ${formatMonth(filterMonth)}` : ''})
+                            </span>
+                          </span>
+                          <span className="text-[10px] text-cyan-700 block">
+                            {tr(
+                              'Mengikuti filter Tahun & Bulan utama. Status Batal & checklist wajib 100% dikecualikan.',
+                              'Synced with main Year & Month filters. Cancelled projects & 100% required checklists are excluded.',
+                              '上部の年・月フィルターと連動。キャンセル案件・必須100%完了案件は除外されます。'
+                            )}
+                          </span>
+                        </div>
                       </div>
 
-                      {/* Month Picker (Single / Multi-Select) */}
+                      {/* Unified Month Picker (syncs directly with main filterMonth) */}
                       <div className="bg-white/80 border border-cyan-200 rounded-lg p-2 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800">
-                            {tr('Pilih Bulan Checklist <100%', 'Select Months', '対象月を選択')}
+                            {tr('Filter Bulan Utama', 'Main Month Filter', '対象月フィルター')}
                           </span>
                           <button
                             type="button"
                             onClick={() => {
-                              setIncompleteChecklistSelectedMonths([]);
+                              setFilterMonth('ALL');
                               setCurrentPage(1);
                             }}
                             className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
-                              incompleteChecklistSelectedMonths.length === 0
+                              filterMonth === 'ALL'
                                 ? 'bg-cyan-600 text-white border-cyan-600'
                                 : 'bg-white text-cyan-700 border-cyan-300 hover:bg-cyan-50'
                             }`}
@@ -5195,12 +5787,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {incompleteChecklistMonthOptions.map((opt) => {
-                            const selected = incompleteChecklistSelectedMonthSet.has(opt.month.toLowerCase());
+                            const selected = filterMonth === opt.month;
                             return (
                               <button
                                 key={opt.month}
                                 type="button"
-                                onClick={() => toggleIncompleteChecklistMonth(opt.month)}
+                                onClick={() => {
+                                  setFilterMonth(selected ? 'ALL' : opt.month);
+                                  setCurrentPage(1);
+                                }}
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition tabular-nums ${
                                   selected
                                     ? 'bg-cyan-600 text-white border-cyan-600 shadow-2xs'
@@ -5216,7 +5811,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                       {incompleteChecklistCarryOverProjects.length === 0 ? (
                         <div className="text-[11px] text-cyan-800 bg-white/70 border border-dashed border-cyan-200 rounded-lg px-2.5 py-2 text-center">
-                          {tr('Tidak ada proyek checklist <100% pada bulan yang dipilih.', 'No incomplete checklist projects in selected months.', '選択した月に未完了チェック案件はありません。')}
+                          {tr('Tidak ada proyek checklist <100% pada filter bulan ini.', 'No incomplete checklist projects for this month filter.', 'この月の未完了チェック案件はありません。')}
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -5265,7 +5860,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                             }`}
                           >
                             {includeIncompleteChecklist ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                            <span>{includeIncompleteChecklist ? tr('Bulan Berjalan: Tampil', 'Current Month: Shown', '当月表示: オン') : tr('Bulan Berjalan: Hide', 'Current Month: Hidden', '当月表示: オフ')}</span>
+                            <span>{includeIncompleteChecklist ? tr('Bulan Sebelumnya: Tampil', 'Prior Months: Shown', '前月以前: オン') : tr('Bulan Sebelumnya: Hide', 'Prior Months: Hidden', '前月以前: オフ')}</span>
                           </button>
                         )}
                         <button
@@ -5307,9 +5902,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         <ListChecks className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
                         <span>
                           {tr('Checklist Belum 100% disembunyikan', 'Incomplete Checklist hidden', '未完了チェックリスト非表示中')} ({incompleteChecklistCarryOverProjects.length}
-                          {incompleteChecklistSelectedMonths.length > 0
-                            ? ` · ${incompleteChecklistSelectedMonths.map((m) => formatMonth(m).slice(0, 3)).join(', ')}`
-                            : ''}
+                          {filterYear ? ` · ${filterYear}` : ''}
+                          {filterMonth !== 'ALL' ? ` · ${formatMonth(filterMonth).slice(0, 3)}` : ''}
                           )
                         </span>
                       </span>
@@ -5346,7 +5940,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               )}
 
               {/* 5. Target Design <= 3 Hari */}
-              {dueSoonProjects.length > 0 && (
+              {alertEnabled.dueSoon && dueSoonProjects.length > 0 && (
                 <div className="bg-amber-50/80 border border-amber-200/90 rounded-xl p-3 text-xs text-amber-900 space-y-2 shadow-2xs">
                   <div className="flex items-start gap-2">
                     <Clock3 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -5839,6 +6433,29 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onClose={() => setIsColumnManagerOpen(false)}
           columns={effectiveColumns}
           onSaveColumns={onSaveColumns}
+        />
+      )}
+
+      {/* Manager-Only SPK Format Migration Modal */}
+      {userRole === 'Manager' && onMigrateSpks && (
+        <SpkMigrationModal
+          isOpen={isSpkMigrationOpen}
+          onClose={() => setIsSpkMigrationOpen(false)}
+          projects={projects}
+          sources={{
+            standartPartList,
+            analysis4m1eWorkspace,
+            delegation4m1eWorkspace,
+            fmeaWorkspace,
+            executiveWorkspace,
+            dfmaWorkspace,
+            staffDailyFocusWorkspace,
+            meetingBriefWorkspace,
+            approvalRequests,
+            chatMessages,
+            auditLogs
+          }}
+          onExecuteMigration={onMigrateSpks}
         />
       )}
     </div>

@@ -439,6 +439,7 @@ export interface EngineeringProject {
   No: number;
   Bulan: string;
   SPK: string;
+  legacySpks?: string[];
   'Nomor PO': string;
   Customer: string;
   Status: 'Selesai' | 'In Progress' | 'Revisi' | 'Batal';
@@ -555,6 +556,7 @@ export interface AuditLog {
   month: string;
   oldValue?: string;
   newValue: string;
+  migratedFromSpk?: string;
 }
 
 export interface StandartPartAttachment {

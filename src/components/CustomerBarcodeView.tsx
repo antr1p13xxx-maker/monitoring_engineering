@@ -28,6 +28,7 @@ import {
   buildSpkOfflinePayload,
   normalizeCustomerKey
 } from '../utils/customerBarcode';
+import { matchesProjectSpkOrLegacy } from '../utils/spkFormat';
 import {
   CustomerBarcodeGraphic,
   downloadCustomerStickerPng,
@@ -199,17 +200,26 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
 
     const found =
       projects.find((p) => getSpkBarcodeId(p).toUpperCase() === upper) ||
-      projects.find((p) => p.SPK.toUpperCase().includes(upper));
+      projects.find((p) => matchesProjectSpkOrLegacy(p, raw)) ||
+      projects.find((p) => p.SPK.toUpperCase().includes(upper)) ||
+      projects.find((p) => (p.legacySpks || []).some((old) => old.toUpperCase().includes(upper)));
 
     setBarcodeViewMode('spk');
     if (found) {
+      const matchedViaLegacy = getSpkBarcodeId(found).toUpperCase() !== upper && matchesProjectSpkOrLegacy(found, raw);
       setSelectedSpkProjectSpk(found.SPK);
       showToast(
-        tr(
-          `Progress SPK ${found.SPK} (${found['Nama Project']}) dibuka.`,
-          `SPK ${found.SPK} progress (${found['Nama Project']}) opened.`,
-          `SPK ${found.SPK} (${found['Nama Project']}) の進捗を開きました。`
-        ),
+        matchedViaLegacy
+          ? tr(
+              `Barcode lama "${raw}" dialihkan ke SPK baru ${found.SPK} (${found['Nama Project']}).`,
+              `Legacy barcode "${raw}" redirected to new SPK ${found.SPK} (${found['Nama Project']}).`,
+              `旧バーコード「${raw}」を新SPK ${found.SPK}（${found['Nama Project']}）へ転送しました。`
+            )
+          : tr(
+              `Progress SPK ${found.SPK} (${found['Nama Project']}) dibuka.`,
+              `SPK ${found.SPK} progress (${found['Nama Project']}) opened.`,
+              `SPK ${found.SPK} (${found['Nama Project']}) の進捗を開きました。`
+            ),
         'success'
       );
     } else {
@@ -343,6 +353,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       if (!q) return true;
       return (
         (p.SPK || '').toLowerCase().includes(q) ||
+        (p.legacySpks || []).some((old) => old.toLowerCase().includes(q)) ||
         (p['Nomor PO'] || '').toLowerCase().includes(q) ||
         (p['Nama Project'] || '').toLowerCase().includes(q) ||
         (p.Customer || '').toLowerCase().includes(q) ||
@@ -451,6 +462,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         : selectedCustomer.projects.filter((p) => {
             const hitMeta =
               (p.SPK || '').toLowerCase().includes(q) ||
+              (p.legacySpks || []).some((old) => old.toLowerCase().includes(q)) ||
               (p['Nomor PO'] || '').toLowerCase().includes(q) ||
               (p['Nama Project'] || '').toLowerCase().includes(q) ||
               (p.PIC || '').toLowerCase().includes(q) ||
@@ -590,9 +602,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         const parsed = new URL(trimmed);
         const spkParam = parsed.searchParams.get('spk_barcode') || parsed.searchParams.get('spk');
         if (spkParam) {
-          const hitProj = projects.find(
-            (p) => getSpkBarcodeId(p).toUpperCase() === spkParam.trim().toUpperCase()
-          );
+          const hitProj =
+            projects.find((p) => getSpkBarcodeId(p).toUpperCase() === spkParam.trim().toUpperCase()) ||
+            projects.find((p) => matchesProjectSpkOrLegacy(p, spkParam));
           if (hitProj) return { type: 'spk', project: hitProj };
         }
         const bc = parsed.searchParams.get('customer_barcode');
@@ -614,9 +626,9 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
     if (trimmed.includes('KMIL PROGRESS SPK')) {
       const spkMatch = trimmed.match(/SPK:\s*([^\r\n]+)/i);
       if (spkMatch) {
-        const hitProj = projects.find(
-          (p) => getSpkBarcodeId(p).toUpperCase() === spkMatch[1].trim().toUpperCase()
-        );
+        const hitProj =
+          projects.find((p) => getSpkBarcodeId(p).toUpperCase() === spkMatch[1].trim().toUpperCase()) ||
+          projects.find((p) => matchesProjectSpkOrLegacy(p, spkMatch[1]));
         if (hitProj) return { type: 'spk', project: hitProj };
       }
     }
@@ -628,9 +640,11 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
       if (hit) return { type: 'customer', customer: hit };
     }
 
-    // 4. Direct match by SPK first (exact SPK barcode scan)
+    // 4. Direct match by SPK (or legacy SPK alias) first
     const upper = trimmed.toUpperCase();
-    const exactSpk = projects.find((p) => getSpkBarcodeId(p).toUpperCase() === upper);
+    const exactSpk =
+      projects.find((p) => getSpkBarcodeId(p).toUpperCase() === upper) ||
+      projects.find((p) => matchesProjectSpkOrLegacy(p, trimmed));
     if (exactSpk) return { type: 'spk', project: exactSpk };
 
     // 5. Direct match by customer barcodeId or customerName
@@ -1902,8 +1916,8 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500">
-                            <span className="font-bold text-slate-900">{spkId}</span>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500 min-w-0">
+                            <span className="font-bold text-slate-900 break-words [overflow-wrap:anywhere] leading-snug max-w-full">{spkId}</span>
                             <span aria-hidden="true">·</span>
                             <span>{formatMonth(p.Bulan)}</span>
                           </div>
@@ -2810,8 +2824,20 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               {/* Header */}
               <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50/70">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 font-mono">
-                    <span className="font-bold text-slate-900">{spkId}</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 font-mono min-w-0">
+                    <span className="font-bold text-slate-900 break-words [overflow-wrap:anywhere] leading-snug max-w-full">{spkId}</span>
+                    {selectedSpkProject.legacySpks && selectedSpkProject.legacySpks.length > 0 && (
+                      <span
+                        className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono font-semibold text-[10px] break-words [overflow-wrap:anywhere] leading-snug max-w-full"
+                        title={tr(
+                          'Alias barcode lama yang masih aktif diarahkan ke SPK ini',
+                          'Legacy barcode alias still redirecting to this SPK',
+                          'このSPKに転送される旧バーコードエイリアス'
+                        )}
+                      >
+                        Ex: {selectedSpkProject.legacySpks.join(', ')}
+                      </span>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span>PO: {selectedSpkProject['Nomor PO'] || '-'}</span>
                     <span aria-hidden="true">·</span>

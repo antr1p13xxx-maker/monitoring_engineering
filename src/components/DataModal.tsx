@@ -11,7 +11,12 @@ import {
   normalizePendingNotes
 } from '../utils/pendingNotes';
 import { useI18n } from '../utils/i18n';
-import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus, ClipboardList, Trash2 } from 'lucide-react';
+import {
+  generateNextSequentialSpk,
+  getMonthNumberFromIndonesianName,
+  resolveProjectYearAndMonth
+} from '../utils/spkFormat';
+import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus, ClipboardList, Trash2, RotateCw } from 'lucide-react';
 
 interface DataModalProps {
   isOpen: boolean;
@@ -54,6 +59,7 @@ export const DataModal: React.FC<DataModalProps> = ({
   const customFormColumns = useMemo(() => getCustomFormColumns(columns), [columns]);
   const noteCategories = useMemo(() => getPendingNoteCategories(activeChecklistKeys), [activeChecklistKeys]);
   const [bulanTouched, setBulanTouched] = useState(false);
+  const [spkTouched, setSpkTouched] = useState(false);
   const [newNoteCategory, setNewNoteCategory] = useState<string>('list material');
   const [newNoteText, setNewNoteText] = useState<string>('');
   const [formData, setFormData] = useState<Partial<EngineeringProject>>({
@@ -77,6 +83,7 @@ export const DataModal: React.FC<DataModalProps> = ({
 
   useEffect(() => {
     setBulanTouched(false);
+    setSpkTouched(false);
     setNewNoteCategory('list material');
     setNewNoteText('');
     if (initialData) {
@@ -90,9 +97,11 @@ export const DataModal: React.FC<DataModalProps> = ({
       const today = now.toISOString().split('T')[0];
       const currentMonthName = getCurrentIndonesianMonthName(now);
       const currentYear = now.getFullYear();
+      const currentMonthNum = now.getMonth() + 1;
+      const autoSpk = generateNextSequentialSpk(existingProjects, currentYear, currentMonthNum);
       setFormData({
         Bulan: currentMonthName,
-        SPK: `SPK-${currentYear}-${String(Math.floor(Math.random() * 900) + 100)}`,
+        SPK: autoSpk,
         'Nomor PO': `PO/${currentYear}/${String(Math.floor(Math.random() * 900) + 100)}`,
         Customer: '',
         Status: 'In Progress',
@@ -251,10 +260,34 @@ export const DataModal: React.FC<DataModalProps> = ({
     );
   };
 
+  const computeAutoSpkForDraft = (draft: Partial<EngineeringProject>): string => {
+    const resolved = resolveProjectYearAndMonth(
+      { ...draft, SPK: '' },
+      new Date().getFullYear()
+    );
+    const explicitMonth = getMonthNumberFromIndonesianName(draft.Bulan);
+    return generateNextSequentialSpk(
+      existingProjects,
+      resolved.year,
+      explicitMonth || resolved.month
+    );
+  };
+
+  const handleRegenerateAutoSpk = () => {
+    setSpkTouched(false);
+    setFormData((prev) => ({
+      ...prev,
+      SPK: computeAutoSpkForDraft(prev)
+    }));
+  };
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
     if (name === 'Bulan') {
       setBulanTouched(true);
+    }
+    if (name === 'SPK') {
+      setSpkTouched(true);
     }
     setFormData((prev) => {
       const next = {
@@ -270,6 +303,16 @@ export const DataModal: React.FC<DataModalProps> = ({
         if (inferredMonth) {
           next.Bulan = inferredMonth;
         }
+      }
+      if (
+        !initialData &&
+        !spkTouched &&
+        (name === 'Bulan' ||
+          name === 'Permintaan Drawing/Design' ||
+          name === 'Target Design' ||
+          name === 'Delivery Time')
+      ) {
+        next.SPK = computeAutoSpkForDraft(next);
       }
       return next;
     });
@@ -329,20 +372,54 @@ export const DataModal: React.FC<DataModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">{tr('Nomor SPK', 'SPK Number', 'SPK番号')} *</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-bold text-slate-700">
+                  {tr('Nomor SPK', 'SPK Number', 'SPK番号')} *
+                </label>
+                {!initialData && (
+                  <button
+                    type="button"
+                    onClick={handleRegenerateAutoSpk}
+                    title={tr(
+                      'Buat ulang nomor urut otomatis (SPK-YYYY-MM-NNN) sesuai bulan & tahun proyek',
+                      'Regenerate sequential SPK (SPK-YYYY-MM-NNN) based on project month & year',
+                      '案件の年月に合わせて自動連番(SPK-YYYY-MM-NNN)を再生成'
+                    )}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold transition"
+                  >
+                    <RotateCw className="w-2.5 h-2.5" />
+                    <span>{tr('Auto Urut', 'Auto Seq', '自動連番')}</span>
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 name="SPK"
                 value={formData.SPK || ''}
                 onChange={handleChange}
                 required
-                placeholder={tr('Cth: SPK-2025-021 atau SPK/2024/01', 'e.g. SPK-2025-021 or SPK/2024/01', '例: SPK-2025-021')}
+                placeholder={tr('Cth: SPK-2027-01-001', 'e.g. SPK-2027-01-001', '例: SPK-2027-01-001')}
                 className={`w-full text-base sm:text-xs bg-slate-50 border rounded-xl p-2.5 focus:ring-2 focus:outline-none font-mono ${
                   existingSpkMatch
                     ? 'border-amber-400 focus:ring-amber-500'
                     : 'border-slate-300 focus:ring-blue-500'
                 }`}
               />
+              {!initialData && (
+                <p className="mt-1 text-[10px] text-slate-500">
+                  {spkTouched
+                    ? tr(
+                        'Mode edit manual aktif — klik "Auto Urut" untuk mengikuti urutan otomatis.',
+                        'Manual edit mode — click "Auto Seq" to revert to sequential format.',
+                        '手動編集モード — 「自動連番」を押すと連番に戻ります。'
+                      )
+                    : tr(
+                        'Otomatis berurutan (SPK-YYYY-MM-NNN) & tetap bisa diedit manual.',
+                        'Auto-sequential (SPK-YYYY-MM-NNN) and still manually editable.',
+                        '自動連番(SPK-YYYY-MM-NNN)・手動編集も可能です。'
+                      )}
+                </p>
+              )}
             </div>
 
             <div>
