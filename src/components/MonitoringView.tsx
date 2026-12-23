@@ -3692,7 +3692,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                     {/* Project Title & Client */}
                     <div>
-                      <h4 className={`text-sm font-extrabold leading-snug ${isCancelled ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-900'}`}>
+                      <h4 className={`text-sm font-extrabold leading-snug whitespace-normal break-words [overflow-wrap:anywhere] ${isCancelled ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-900'}`}>
                         <HighlightedText text={item['Nama Project']} query={searchQuery} />
                       </h4>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-600">
@@ -4927,12 +4927,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               <td
                                 key={col.id}
                                 style={stickyStyle}
-                                className={`p-3 font-semibold max-w-[220px] truncate ${
+                                className={`p-3 font-semibold whitespace-normal break-words align-top ${
+                                  sticky ? '' : 'min-w-[200px] max-w-[260px]'
+                                } ${
                                   isCancelled ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-800'
                                 } ${stickyClass} ${firstColIndicator}`}
                                 title={item['Nama Project']}
                               >
-                                <HighlightedText text={item['Nama Project']} query={searchQuery} />
+                                <div className="w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] leading-snug">
+                                  <HighlightedText text={item['Nama Project']} query={searchQuery} />
+                                </div>
                               </td>
                             );
                           case 'PIC':

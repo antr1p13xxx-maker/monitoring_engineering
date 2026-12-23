@@ -149,7 +149,14 @@ export function normalizeMonitoringColumns(raw: unknown): MonitoringColumnConfig
       isCustom: Boolean(item.isCustom),
       isDefaultChecklist: Boolean(item.isDefaultChecklist),
       ...(typeof item.frozenWidthPx === 'number'
-        ? { frozenWidthPx: key === 'SPK' ? Math.max(item.frozenWidthPx, 156) : item.frozenWidthPx }
+        ? {
+            frozenWidthPx:
+              key === 'SPK'
+                ? Math.max(item.frozenWidthPx, 156)
+                : key === 'Nama Project'
+                ? Math.max(item.frozenWidthPx, 200)
+                : item.frozenWidthPx,
+          }
         : defaultFrozen
         ? { frozenWidthPx: defaultFrozen }
         : {}),
