@@ -1084,6 +1084,7 @@ export function subscribeToFirestoreAuditLogs(
             month: String(data.month || '-'),
             oldValue: data.oldValue ? String(data.oldValue) : undefined,
             newValue: String(data.newValue || '-'),
+            migratedFromSpk: data.migratedFromSpk ? String(data.migratedFromSpk) : undefined,
           });
         }
       });

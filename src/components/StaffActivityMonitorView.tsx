@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Calendar,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -39,6 +40,7 @@ import {
   StaffActivitySummary,
 } from '../utils/staffActivityMonitor';
 import { useI18n } from '../utils/i18n';
+import { StaffDailyRecapTab } from './StaffDailyRecapTab';
 
 interface StaffActivityMonitorViewProps {
   userRole: UserRole;
@@ -56,6 +58,7 @@ interface StaffActivityMonitorViewProps {
 }
 
 type DrilldownTab = 'spk' | 'delegation' | 'focus' | 'audit';
+type MonitorMainTab = 'overview' | 'dailyRecap';
 
 export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> = ({
   userRole,
@@ -72,6 +75,7 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
   onJumpToDelegation,
 }) => {
   const { tr, formatRole, lang } = useI18n();
+  const [mainTab, setMainTab] = useState<MonitorMainTab>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
   const [flagFilter, setFlagFilter] = useState<'ALL' | StaffActivityStatusFlag>('ALL');
@@ -436,7 +440,7 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
               )}
             </p>
           </div>
-          {canExportData && (
+          {canExportData && mainTab === 'overview' && (
             <button
               type="button"
               onClick={handleExportPdf}
@@ -449,6 +453,46 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
         </div>
       </div>
 
+      {/* Main View Switcher */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-1.5 shadow-xs inline-flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setMainTab('overview')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+            mainTab === 'overview'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          {tr('Ringkasan & Beban Kerja', 'Workload Overview', '負荷サマリー')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMainTab('dailyRecap')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+            mainTab === 'dailyRecap'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+          }`}
+        >
+          <Calendar className="w-4 h-4" />
+          {tr('Rekap Harian Pekerjaan', 'Daily Work Recap', '日次業務レポート')}
+        </button>
+      </div>
+
+      {mainTab === 'dailyRecap' ? (
+        <StaffDailyRecapTab
+          userRole={userRole}
+          staffAccounts={staffAccounts}
+          projects={projects}
+          auditLogs={auditLogs}
+          dailyFocusNotes={staffDailyFocusWorkspace?.notes || []}
+          canExportData={canExportData}
+          onJumpToSpk={onJumpToSpk}
+        />
+      ) : (
+        <>
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
@@ -794,6 +838,8 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
             );
           })}
         </div>
+      )}
+        </>
       )}
 
       {/* Drill-down Detail Modal */}
