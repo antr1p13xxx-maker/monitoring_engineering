@@ -84,7 +84,8 @@ import {
   Minimize2,
   PanelRightOpen,
   PanelRightClose,
-  Sparkles
+  Sparkles,
+  GripHorizontal
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, PointElement, LineElement, BarController, LineController } from 'chart.js';
 import { jsPDF } from 'jspdf';
@@ -742,6 +743,84 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   });
   const [isTableFullscreen, setIsTableFullscreen] = useState<boolean>(false);
+  const [isFsHeaderCollapsed, setIsFsHeaderCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('eng_table_fs_header_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isFsHeaderAnimating, setIsFsHeaderAnimating] = useState<boolean>(false);
+  const fsHeaderDragStartYRef = useRef<number | null>(null);
+  const fsHeaderDraggedRef = useRef<boolean>(false);
+  const fsHeaderAnimTimerRef = useRef<number | null>(null);
+
+  const setFsHeaderCollapsed = (next: boolean) => {
+    setIsFsHeaderAnimating(true);
+    setIsFsHeaderCollapsed(next);
+    try {
+      localStorage.setItem('eng_table_fs_header_collapsed', next ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+    if (fsHeaderAnimTimerRef.current) {
+      window.clearTimeout(fsHeaderAnimTimerRef.current);
+    }
+    fsHeaderAnimTimerRef.current = window.setTimeout(() => {
+      setIsFsHeaderAnimating(false);
+    }, 320);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (fsHeaderAnimTimerRef.current) {
+        window.clearTimeout(fsHeaderAnimTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleFsSlidePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    fsHeaderDragStartYRef.current = e.clientY;
+    fsHeaderDraggedRef.current = false;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+  };
+
+  const handleFsSlidePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (fsHeaderDragStartYRef.current === null) return;
+    const deltaY = e.clientY - fsHeaderDragStartYRef.current;
+    if (Math.abs(deltaY) >= 8) {
+      fsHeaderDraggedRef.current = true;
+    }
+    if (!isFsHeaderCollapsed && deltaY <= -20) {
+      fsHeaderDragStartYRef.current = null;
+      setFsHeaderCollapsed(true);
+    } else if (isFsHeaderCollapsed && deltaY >= 20) {
+      fsHeaderDragStartYRef.current = null;
+      setFsHeaderCollapsed(false);
+    }
+  };
+
+  const handleFsSlidePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    fsHeaderDragStartYRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture was already released
+    }
+  };
+
+  const handleFsSlideClick = () => {
+    if (fsHeaderDraggedRef.current) {
+      fsHeaderDraggedRef.current = false;
+      return;
+    }
+    setFsHeaderCollapsed(!isFsHeaderCollapsed);
+  };
+
   const [sortSpkAsc, setSortSpkAsc] = useState<boolean>(true);
   const [deadlineNotifEnabled, setDeadlineNotifEnabled] = useState<boolean>(() => {
     try {
@@ -4051,9 +4130,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             : `${mobileDisplayMode === 'table' ? 'flex' : 'hidden md:flex'} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex-col`
         }
       >
+        {/* Fullscreen Collapsible Header Wrapper (Filter Bar + Quick Column Toolbar) */}
+        <div
+          className={
+            isTableFullscreen
+              ? `grid shrink-0 transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+                  isFsHeaderCollapsed
+                    ? 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                    : 'grid-rows-[1fr] opacity-100'
+                }`
+              : ''
+          }
+        >
+          <div
+            className={
+              isTableFullscreen && (isFsHeaderCollapsed || isFsHeaderAnimating)
+                ? 'overflow-hidden min-h-0'
+                : 'min-h-0'
+            }
+          >
         {/* Fullscreen Top Control Bar Matching Main Filter Bar & Compact Alert Strip */}
         {isTableFullscreen && (
-          <div className="px-3 sm:px-4 py-3 bg-white border-b border-slate-200 space-y-2.5 shrink-0 shadow-2xs">
+          <div className="px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 bg-white border-b border-slate-200 space-y-2.5 shrink-0 shadow-2xs">
             <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               <div className="sm:col-span-3">
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -4364,6 +4462,65 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </button>
             </div>
           </div>
+          </div>
+        </div>
+
+        {/* Fullscreen Vertical Slide-Tab Handle (always right above frozen NO..AKSI table header row) */}
+        {isTableFullscreen && (
+          <div
+            className={`shrink-0 flex items-center justify-between gap-2 px-2.5 bg-slate-900 border-b border-cyan-400/35 text-white z-30 shadow-sm ${
+              isFsHeaderCollapsed ? 'pt-[max(0.25rem,env(safe-area-inset-top))] pb-1' : 'py-1'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={handleFsSlideClick}
+              onPointerDown={handleFsSlidePointerDown}
+              onPointerMove={handleFsSlidePointerMove}
+              onPointerUp={handleFsSlidePointerUp}
+              onPointerCancel={handleFsSlidePointerUp}
+              aria-expanded={!isFsHeaderCollapsed}
+              aria-label={
+                isFsHeaderCollapsed
+                  ? tr('Tampilkan filter & kolom tabel', 'Show table filters & columns', 'フィルターと列を表示')
+                  : tr('Sembunyikan filter & kolom ke atas', 'Slide filters & columns up', 'フィルターと列を上に隠す')
+              }
+              className="flex-1 min-w-0 min-h-[28px] select-none touch-none cursor-ns-resize flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:bg-white/20 px-2.5 py-1 text-[11px] font-bold transition"
+            >
+              <GripHorizontal className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span className="truncate">
+                {isFsHeaderCollapsed
+                  ? tr('Filter & Kolom', 'Filters & Columns', 'フィルター・列')
+                  : tr('Tutup Header Atas', 'Hide Top Bar', '上部バーを閉じる')}
+              </span>
+              {isFsHeaderCollapsed && (searchQuery.trim() || filterYear || filterStatus || filterMonth !== 'ALL') && (
+                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title={tr('Filter aktif', 'Active filter', 'フィルター適用中')} />
+              )}
+              {isFsHeaderCollapsed && (
+                <span className="px-1.5 py-0.2 rounded bg-cyan-500/25 text-cyan-100 text-[10px] font-extrabold tabular-nums shrink-0">
+                  {filteredProjects.length}
+                </span>
+              )}
+              {isFsHeaderCollapsed ? (
+                <ChevronDown className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              )}
+            </button>
+
+            {isFsHeaderCollapsed && (
+              <button
+                type="button"
+                onClick={() => setIsTableFullscreen(false)}
+                className="min-h-[28px] px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition"
+                title={tr('Keluar dari mode layar penuh', 'Exit fullscreen mode', '全画面モードを終了')}
+              >
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{tr('Keluar', 'Exit', '終了')}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         <div
           onScroll={handleTableScroll}
