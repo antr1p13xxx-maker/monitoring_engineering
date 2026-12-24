@@ -23,6 +23,8 @@ import {
   EyeOff,
   LogOut,
   ChevronDown,
+  ChevronUp,
+  GripHorizontal,
   Activity,
   MessageCircle,
   Sliders,
@@ -101,7 +103,97 @@ export const Header: React.FC<HeaderProps> = ({
   const [enteredPin, setEnteredPin] = useState<string>('');
   const [showTypedPin, setShowTypedPin] = useState<boolean>(false);
   const [pinError, setPinError] = useState<string>('');
+  const [isHeaderCollapsed, setIsHeaderCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('eng_header_vertical_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isHeaderAnimating, setIsHeaderAnimating] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const headerDragStartYRef = useRef<number | null>(null);
+  const headerDraggedRef = useRef<boolean>(false);
+  const headerAnimTimerRef = useRef<number | null>(null);
+
+  const setHeaderCollapsed = (next: boolean) => {
+    setIsHeaderAnimating(true);
+    setIsHeaderCollapsed(next);
+    try {
+      localStorage.setItem('eng_header_vertical_collapsed', String(next));
+    } catch {
+      // Ignore storage errors
+    }
+    if (headerAnimTimerRef.current) {
+      window.clearTimeout(headerAnimTimerRef.current);
+    }
+    headerAnimTimerRef.current = window.setTimeout(() => {
+      setIsHeaderAnimating(false);
+    }, 340);
+  };
+
+  const toggleHeaderCollapsed = () => {
+    setHeaderCollapsed(!isHeaderCollapsed);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (headerAnimTimerRef.current) {
+        window.clearTimeout(headerAnimTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSlideTabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    headerDragStartYRef.current = e.clientY;
+    headerDraggedRef.current = false;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+  };
+
+  const handleSlideTabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (headerDragStartYRef.current === null) return;
+    const deltaY = e.clientY - headerDragStartYRef.current;
+    if (Math.abs(deltaY) >= 8) {
+      headerDraggedRef.current = true;
+    }
+    if (!isHeaderCollapsed && deltaY <= -22) {
+      headerDragStartYRef.current = null;
+      setHeaderCollapsed(true);
+    } else if (isHeaderCollapsed && deltaY >= 22) {
+      headerDragStartYRef.current = null;
+      setHeaderCollapsed(false);
+    }
+  };
+
+  const handleSlideTabPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    headerDragStartYRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture was already released
+    }
+  };
+
+  const handleSlideTabClick = () => {
+    if (headerDraggedRef.current) {
+      headerDraggedRef.current = false;
+      return;
+    }
+    toggleHeaderCollapsed();
+  };
+
+  const activeViewLabel =
+    currentView === 'monitoring'
+      ? tx('Monitoring Drawing')
+      : currentView === 'barcodes'
+      ? tx('Barcode Kastamer')
+      : currentView === 'kpi'
+      ? tx('Dashboard KPI CDR')
+      : 'Code.gs / GAS';
 
   const activeStaffOptions = React.useMemo(
     () => staffAccounts.filter((s) => s.isActive),
@@ -201,9 +293,23 @@ export const Header: React.FC<HeaderProps> = ({
     : formatRole(userRole);
 
   return (
-    <header className="theme-header-bg text-white shadow-lg shadow-slate-950/20 sticky top-0 z-50 border-b border-white/15">
-      <div className="h-0.5 w-full theme-accent-line" />
-      <div className="max-w-[99%] mx-auto px-3 sm:px-4 py-1.5 sm:py-2.5 flex justify-between items-center gap-2 sm:gap-3">
+    <>
+    <header className="sticky top-0 z-50">
+      {/* Slim accent anchor visible at top edge when desktop header is slid up */}
+      {isHeaderCollapsed && (
+        <div className="hidden md:block h-0.5 w-full theme-accent-line shadow-sm" />
+      )}
+      <div
+        className={`md:grid md:transition-[grid-template-rows,opacity,transform] md:duration-300 md:ease-in-out ${
+          isHeaderCollapsed
+            ? 'md:grid-rows-[0fr] md:opacity-0 md:-translate-y-2 md:pointer-events-none'
+            : 'md:grid-rows-[1fr] md:opacity-100 md:translate-y-0'
+        }`}
+      >
+        <div className={isHeaderCollapsed || isHeaderAnimating ? 'md:overflow-hidden min-h-0' : 'min-h-0'}>
+          <div className="theme-header-bg text-white shadow-lg shadow-slate-950/20 border-b border-white/15">
+            <div className="h-0.5 w-full theme-accent-line" />
+            <div className="max-w-[99%] mx-auto px-3 sm:px-4 py-1.5 sm:py-2.5 flex justify-between items-center gap-2 sm:gap-3">
         {/* Brand & Logo */}
         <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
           <div 
@@ -764,9 +870,67 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-          </button>
+            </button>
+          </div>
         </div>
       </div>
+        </div>
+      </div>
+
+      {/* Desktop / Full-Screen Vertical Slide-Tab Handle */}
+      <div className="hidden md:flex justify-center pointer-events-none absolute left-0 right-0 top-full z-50">
+        <button
+          type="button"
+          onClick={handleSlideTabClick}
+          onPointerDown={handleSlideTabPointerDown}
+          onPointerMove={handleSlideTabPointerMove}
+          onPointerUp={handleSlideTabPointerUp}
+          onPointerCancel={handleSlideTabPointerUp}
+          aria-expanded={!isHeaderCollapsed}
+          aria-label={
+            isHeaderCollapsed
+              ? tr('Tampilkan Header (klik atau geser ke bawah)', 'Show Header (click or drag down)', 'ヘッダーを表示')
+              : tr('Sembunyikan Header (klik atau geser ke atas)', 'Hide Header (click or drag up)', 'ヘッダーを隠す')
+          }
+          title={
+            isHeaderCollapsed
+              ? tr('Klik atau tarik ke bawah untuk membuka header', 'Click or drag down to expand header', 'クリックまたは下にドラッグしてヘッダーを開く')
+              : tr('Klik atau tarik ke atas untuk menyembunyikan header (mode layar penuh)', 'Click or drag up to collapse header (full-screen mode)', 'クリックまたは上にドラッグしてヘッダーを隠す')
+          }
+          className={`pointer-events-auto select-none touch-none cursor-ns-resize flex items-center gap-1.5 px-3 rounded-b-xl border border-t-0 shadow-md backdrop-blur-md transition-all duration-200 ${
+            isHeaderCollapsed
+              ? unreadChatCount > 0
+                ? 'h-7 animate-chat-blink text-white border-yellow-300/90 shadow-lg'
+                : 'h-7 bg-slate-900/95 hover:bg-slate-800 text-cyan-100 border-cyan-400/45 shadow-slate-950/35'
+              : 'h-5 bg-slate-900/80 hover:bg-slate-900 text-slate-200 hover:text-white border-white/25 opacity-80 hover:opacity-100'
+          }`}
+        >
+          <GripHorizontal className="w-3 h-3 opacity-70 shrink-0" />
+          {isHeaderCollapsed ? (
+            <>
+              <span className="text-[11px] font-bold tracking-tight whitespace-nowrap">
+                {activeViewLabel}
+              </span>
+              {unreadChatCount > 0 ? (
+                <span className="px-1.5 min-w-[16px] h-4 rounded-full bg-white text-rose-700 text-[9px] font-black flex items-center justify-center leading-none shadow">
+                  {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                </span>
+              ) : userRole === 'Manager' && editingOnlineCount > 0 ? (
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+              ) : null}
+              <ChevronDown className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            </>
+          ) : (
+            <>
+              <span className="text-[10px] font-semibold tracking-wide whitespace-nowrap">
+                {tr('Layar Penuh', 'Full View', '全画面')}
+              </span>
+              <ChevronUp className="w-3 h-3 shrink-0" />
+            </>
+          )}
+        </button>
+      </div>
+    </header>
 
       {/* Unified Staff Account & PIN Login Modal (Desktop & Mobile) */}
       {showAccountModal && (
@@ -945,6 +1109,6 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 };
