@@ -437,9 +437,9 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
 
               <button
                 type="submit"
-                className="min-h-[40px] px-4 py-2 rounded-xl theme-btn-primary text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ml-auto"
+                className="min-h-[42px] sm:min-h-[40px] w-full sm:w-auto px-4 py-2 rounded-xl theme-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ml-0 sm:ml-auto"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 shrink-0" />
                 <span>{tr('Tambah Kolom', 'Add Column', '列を追加')}</span>
               </button>
             </div>
@@ -455,11 +455,11 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
           {/* Existing Columns List */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 overflow-x-auto no-scrollbar max-w-full w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setGroupFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                  className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
                     groupFilter === 'all'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -470,7 +470,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setGroupFilter('core')}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                  className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
                     groupFilter === 'core'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -481,7 +481,7 @@ export const ColumnManagerModal: React.FC<ColumnManagerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setGroupFilter('checklist')}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                  className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
                     groupFilter === 'checklist'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'

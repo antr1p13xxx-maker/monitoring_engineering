@@ -624,24 +624,24 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handleRunAutoScan}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
+            className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition"
           >
-            <RotateCw className="w-3.5 h-3.5 text-blue-600" />
-            <span>{tr('Analisa Otomatis Data', 'Auto-Scan Data', 'データ自動分析')}</span>
+            <RotateCw className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+            <span className="truncate">{tr('Analisa Otomatis Data', 'Auto-Scan Data', 'データ自動分析')}</span>
           </button>
 
           <button
             type="button"
             disabled={isGeneratingAI}
             onClick={handleGenerateAISynthesis}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
+            className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition"
           >
-            <Sparkles className={`w-3.5 h-3.5 text-amber-600 ${isGeneratingAI ? 'animate-spin' : ''}`} />
-            <span>
+            <Sparkles className={`w-3.5 h-3.5 text-amber-600 shrink-0 ${isGeneratingAI ? 'animate-spin' : ''}`} />
+            <span className="truncate">
               {isGeneratingAI
                 ? tr('Menganalisa...', 'Analyzing...', '分析中...')
                 : tr('Analisa Cerdas AI', 'AI Smart Analysis', 'AI 高度分析')}
@@ -651,20 +651,20 @@ export const Analysis4M1EView: React.FC<Analysis4M1EViewProps> = ({
           <button
             type="button"
             onClick={openCreateModal}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap shadow-xs"
+            className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs"
           >
-            <Plus className="w-4 h-4" />
-            <span>{tr('Buat Analisa Baru', 'Create Analysis', '新規分析作成')}</span>
+            <Plus className="w-4 h-4 shrink-0" />
+            <span className="truncate">{tr('Buat Analisa Baru', 'Create Analysis', '新規分析作成')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportPdf}
             disabled={cases.length === 0}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
+            className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition"
           >
-            <FileDown className="w-4 h-4" />
-            <span>{tr('Cetak PDF 4M+1E', 'Print 4M+1E PDF', '4M+1E PDF出力')}</span>
+            <FileDown className="w-4 h-4 shrink-0" />
+            <span className="truncate">{tr('Cetak PDF 4M+1E', 'Print 4M+1E PDF', '4M+1E PDF出力')}</span>
           </button>
         </div>
       </div>

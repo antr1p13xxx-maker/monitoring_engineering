@@ -868,24 +868,24 @@ export const DfmaView: React.FC<DfmaViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
             {canExportData && (
               <>
                 <button
                   type="button"
                   onClick={handleExportPdf}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm transition-colors cursor-pointer"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm transition-colors cursor-pointer"
                 >
-                  <FileDown className="w-3.5 h-3.5 text-rose-600" />
-                  {tr('Export PDF Tab Ini', 'Export Tab PDF', '表示中タブPDF出力')}
+                  <FileDown className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span className="truncate">{tr('Export PDF Tab Ini', 'Export Tab PDF', '表示中タブPDF出力')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleExportFullDfmaPdf}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-white hover:bg-slate-900 shadow-sm transition-colors cursor-pointer"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-800 text-white hover:bg-slate-900 shadow-sm transition-colors cursor-pointer"
                 >
-                  <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                  {tr('PDF Lengkap', 'Full DFMA PDF', '完全版DFMA PDF')}
+                  <FileDown className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                  <span className="truncate">{tr('PDF Lengkap', 'Full DFMA PDF', '完全版DFMA PDF')}</span>
                 </button>
               </>
             )}
@@ -896,18 +896,18 @@ export const DfmaView: React.FC<DfmaViewProps> = ({
                   type="button"
                   onClick={handleAutoScanProjects}
                   disabled={isScanning}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  <Sparkles className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-                  {tr('Scan Proyek SPK Otomatis', 'Auto-Scan SPK Projects', 'SPK案件を自動スキャン')}
+                  <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isScanning ? 'animate-spin' : ''}`} />
+                  <span className="truncate">{tr('Scan Proyek SPK Otomatis', 'Auto-Scan SPK Projects', 'SPK案件を自動スキャン')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={openCreateAssessmentModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  {tr('Buat DFMA Baru', 'Create DFMA', 'DFMA新規作成')}
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tr('Buat DFMA Baru', 'Create DFMA', 'DFMA新規作成')}</span>
                 </button>
               </>
             )}
@@ -917,18 +917,18 @@ export const DfmaView: React.FC<DfmaViewProps> = ({
                 <button
                   type="button"
                   onClick={handleResetDefaultGuidelines}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm transition-colors cursor-pointer"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm transition-colors cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  {tr('Reset 12 Standar', 'Reset 12 Defaults', '標準12件に戻す')}
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tr('Reset 12 Standar', 'Reset 12 Defaults', '標準12件に戻す')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={openCreateGuidelineModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  {tr('Tambah Panduan Desain', 'Add Design Guideline', '設計ガイドライン追加')}
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tr('Tambah Panduan Desain', 'Add Design Guideline', '設計ガイドライン追加')}</span>
                 </button>
               </>
             )}
@@ -996,24 +996,28 @@ export const DfmaView: React.FC<DfmaViewProps> = ({
 
         {/* Inner Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-100">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setInnerTab('guidelines')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`min-h-[42px] w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-left transition-all cursor-pointer ${
                 innerTab === 'guidelines'
                   ? 'bg-teal-600 text-white shadow-sm'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              <BookOpen className="w-4 h-4" />
-              {tr(
-                'Panduan Desain DFMA (Design Guide & Pre-Release Check)',
-                'DFMA Design Guidelines & Pre-Release Check',
-                'DFMA設計ガイド＆リリース前チェック'
-              )}
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span className="min-w-0 leading-snug">
+                  {tr(
+                    'Panduan Desain DFMA (Design Guide & Pre-Release Check)',
+                    'DFMA Design Guidelines & Pre-Release Check',
+                    'DFMA設計ガイド＆リリース前チェック'
+                  )}
+                </span>
+              </span>
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                   innerTab === 'guidelines' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
                 }`}
               >
@@ -1024,26 +1028,30 @@ export const DfmaView: React.FC<DfmaViewProps> = ({
             <button
               type="button"
               onClick={() => setInnerTab('assessments')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              className={`min-h-[42px] w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-left transition-all cursor-pointer ${
                 innerTab === 'assessments'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              <ClipboardCheck className="w-4 h-4" />
-              {isManager
-                ? tr(
-                    'Scorecard & Analisa DFMA Proyek (Kelola Manager)',
-                    'Project DFMA Scorecard & Analysis (Manager)',
-                    '案件別DFMAスコアカード＆分析（マネージャー管理）'
-                  )
-                : tr(
-                    'Referensi Scorecard DFMA Proyek (Read-Only)',
-                    'Project DFMA Scorecard Reference (Read-Only)',
-                    '案件別DFMAスコアカード参照（閲覧専用）'
-                  )}
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <ClipboardCheck className="w-4 h-4 shrink-0" />
+                <span className="min-w-0 leading-snug">
+                  {isManager
+                    ? tr(
+                        'Scorecard & Analisa DFMA Proyek (Kelola Manager)',
+                        'Project DFMA Scorecard & Analysis (Manager)',
+                        '案件別DFMAスコアカード＆分析（マネージャー管理）'
+                      )
+                    : tr(
+                        'Referensi Scorecard DFMA Proyek (Read-Only)',
+                        'Project DFMA Scorecard Reference (Read-Only)',
+                        '案件別DFMAスコアカード参照（閲覧専用）'
+                      )}
+                </span>
+              </span>
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                   innerTab === 'assessments' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
                 }`}
               >

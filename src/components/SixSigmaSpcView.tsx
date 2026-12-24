@@ -524,13 +524,13 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Source Switcher Card */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center p-1 bg-slate-100 rounded-lg border border-slate-200">
+      <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="w-full sm:w-auto">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:inline-flex items-stretch sm:items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setSpcSourceMode('qcManual')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`min-w-0 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold whitespace-normal sm:whitespace-nowrap text-center leading-tight transition-colors ${
                 spcSourceMode === 'qcManual'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -541,7 +541,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
             <button
               type="button"
               onClick={() => setSpcSourceMode('operational')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`min-w-0 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold whitespace-normal sm:whitespace-nowrap text-center leading-tight transition-colors ${
                 spcSourceMode === 'operational'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -552,22 +552,22 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handleExportPdf}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>PDF SPC</span>
+            <FileDown className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">PDF SPC</span>
           </button>
           <button
             type="button"
             onClick={openCreateParamModal}
-            className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{tr('Buat Parameter SPC Baru', 'New SPC Parameter', '新規SPC項目追加')}</span>
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{tr('Buat Parameter SPC Baru', 'New SPC Parameter', '新規SPC項目追加')}</span>
           </button>
         </div>
       </div>
@@ -576,11 +576,11 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
       {spcSourceMode === 'operational' && (
         <div className="space-y-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-0.5 sm:pb-0 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setOpSeriesType('leadTime')}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
                   opSeriesType === 'leadTime'
                     ? 'bg-slate-900 border-slate-900 text-white'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -591,7 +591,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
               <button
                 type="button"
                 onClick={() => setOpSeriesType('approval')}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
                   opSeriesType === 'approval'
                     ? 'bg-slate-900 border-slate-900 text-white'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -602,7 +602,7 @@ export const SixSigmaSpcView: React.FC<SixSigmaSpcViewProps> = ({
               <button
                 type="button"
                 onClick={() => setOpSeriesType('pchart')}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
                   opSeriesType === 'pchart'
                     ? 'bg-slate-900 border-slate-900 text-white'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'

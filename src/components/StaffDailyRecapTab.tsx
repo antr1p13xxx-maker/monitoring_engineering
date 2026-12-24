@@ -514,9 +514,9 @@ export const StaffDailyRecapTab: React.FC<StaffDailyRecapTabProps> = ({
       {/* Period & Filters Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 mr-1">
-              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+          <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0 w-full lg:w-auto">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 mr-1 shrink-0 whitespace-nowrap">
+              <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
               {tr('Periode:', 'Period:', '期間:')}
             </span>
             {(
@@ -532,7 +532,7 @@ export const StaffDailyRecapTab: React.FC<StaffDailyRecapTabProps> = ({
                 key={preset.key}
                 type="button"
                 onClick={() => applyPreset(preset.key)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                   activePreset === preset.key
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-200'
@@ -544,22 +544,22 @@ export const StaffDailyRecapTab: React.FC<StaffDailyRecapTabProps> = ({
           </div>
 
           {canExportData && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-extrabold shadow-xs transition cursor-pointer"
               >
-                <FileSpreadsheet className="w-4 h-4" />
-                {tr('Export Excel (.xlsx)', 'Export Excel (.xlsx)', 'Excel出力')}
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                <span className="truncate">{tr('Export Excel (.xlsx)', 'Export Excel (.xlsx)', 'Excel出力')}</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] sm:text-xs font-extrabold shadow-xs transition cursor-pointer"
               >
-                <FileDown className="w-4 h-4" />
-                {tr('Export PDF Rekap', 'Export Recap PDF', 'PDF出力')}
+                <FileDown className="w-4 h-4 shrink-0" />
+                <span className="truncate">{tr('Export PDF Rekap', 'Export Recap PDF', 'PDF出力')}</span>
               </button>
             </div>
           )}

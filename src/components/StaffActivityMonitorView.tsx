@@ -454,30 +454,30 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
       </div>
 
       {/* Main View Switcher */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-1.5 shadow-xs inline-flex flex-wrap items-center gap-1.5">
+      <div className="bg-white rounded-2xl border border-slate-200 p-1.5 shadow-xs grid grid-cols-2 sm:inline-flex items-stretch sm:items-center gap-1.5 w-full sm:w-auto">
         <button
           type="button"
           onClick={() => setMainTab('overview')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+          className={`min-w-0 min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight transition cursor-pointer ${
             mainTab === 'overview'
               ? 'bg-slate-900 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <Users className="w-4 h-4" />
-          {tr('Ringkasan & Beban Kerja', 'Workload Overview', '負荷サマリー')}
+          <Users className="w-4 h-4 shrink-0" />
+          <span className="min-w-0">{tr('Ringkasan & Beban Kerja', 'Workload Overview', '負荷サマリー')}</span>
         </button>
         <button
           type="button"
           onClick={() => setMainTab('dailyRecap')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+          className={`min-w-0 min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight transition cursor-pointer ${
             mainTab === 'dailyRecap'
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
           }`}
         >
-          <Calendar className="w-4 h-4" />
-          {tr('Rekap Harian Pekerjaan', 'Daily Work Recap', '日次業務レポート')}
+          <Calendar className="w-4 h-4 shrink-0" />
+          <span className="min-w-0">{tr('Rekap Harian Pekerjaan', 'Daily Work Recap', '日次業務レポート')}</span>
         </button>
       </div>
 

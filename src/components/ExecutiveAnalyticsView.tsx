@@ -1040,12 +1040,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
             <select
               aria-label={tr('Filter Bulan Analisa', 'Analysis Month Filter', '分析対象月フィルター')}
               value={filterMonth}
               onChange={(e) => setFilterMonth(e.target.value)}
-              className="min-h-[38px] text-xs font-medium bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] text-xs font-medium bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
             >
               <option value="ALL">{tr('Semua Bulan', 'All Months', '全月')}</option>
               {FULL_MONTH_NAMES.map((m) => (
@@ -1059,7 +1059,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               aria-label={tr('Filter Tahun Analisa', 'Analysis Year Filter', '分析対象年フィルター')}
               value={filterYear}
               onChange={(e) => setFilterYear(e.target.value)}
-              className="min-h-[38px] text-xs font-medium bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] text-xs font-medium bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 focus:ring-2 focus:ring-slate-900 focus:outline-none"
             >
               <option value="ALL">{tr('Semua Tahun', 'All Years', '全年')}</option>
               {availableYears.map((y) => (
@@ -1073,14 +1073,14 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               type="button"
               onClick={handleGenerateAIBrief}
               disabled={isGeneratingAI}
-              className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-4 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
             >
               {isGeneratingAI ? (
-                <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                <RotateCw className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
               )}
-              <span>
+              <span className="truncate">
                 {isGeneratingAI
                   ? tr('Menganalisa...', 'Analyzing...', '分析中...')
                   : tr('Ringkasan AI', 'AI Summary', 'AI要約')}
@@ -1090,25 +1090,25 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
             <button
               type="button"
               onClick={handleExportPDF}
-              className="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>{tr('Cetak PDF', 'Print PDF', 'PDF出力')}</span>
+              <FileDown className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{tr('Cetak PDF', 'Print PDF', 'PDF出力')}</span>
             </button>
 
             <button
               type="button"
               onClick={handleExportAllModulesPDF}
-              className="min-h-[38px] px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>{tr('PDF Lengkap (7 Modul)', 'Full PDF (7 Modules)', '全7モジュールPDF')}</span>
+              <FileDown className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{tr('PDF Lengkap (7 Modul)', 'Full PDF (7 Modules)', '全7モジュールPDF')}</span>
             </button>
           </div>
         </div>
 
         {/* 7-Module Segmented Navigation */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 overflow-x-auto">
+        <div className="flex sm:flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => {

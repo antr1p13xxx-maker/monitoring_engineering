@@ -950,69 +950,71 @@ export const MeetingBriefView: React.FC<MeetingBriefViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleCreateNew}
-              className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center gap-1.5 transition-colors"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center gap-1.5 transition-colors"
             >
-              <Plus className="w-4 h-4" />
-              Baru
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Baru</span>
             </button>
             <button
               type="button"
               onClick={handleDuplicate}
-              className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center gap-1.5 transition-colors"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center gap-1.5 transition-colors"
             >
-              <Copy className="w-4 h-4" />
-              Duplikat
+              <Copy className="w-4 h-4 shrink-0" />
+              <span className="truncate">Duplikat</span>
             </button>
             {savedRecords.some((r) => r.id === draft.id) && (
               confirmDeleteId === draft.id ? (
-                <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-xl px-2 py-1">
+                <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-start gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5 min-h-[40px]">
                   <span className="text-[11px] font-bold text-rose-700">Hapus?</span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteRecord(draft.id)}
-                    className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700"
-                  >
-                    Ya
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-50"
-                  >
-                    Batal
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRecord(draft.id)}
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700"
+                    >
+                      Ya
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteId(draft.id)}
-                  className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1.5 transition-colors"
+                  className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <Trash2 className="w-4 h-4" />
-                  Hapus
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Hapus</span>
                 </button>
               )
             )}
             <button
               type="button"
               onClick={handleSave}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm transition-colors"
+              className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-1.5 shadow-sm transition-colors"
             >
-              <Save className="w-4 h-4" />
-              Simpan
+              <Save className="w-4 h-4 shrink-0" />
+              <span className="truncate">Simpan</span>
             </button>
             <button
               type="button"
               onClick={handleExportPDF}
               disabled={isExporting}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-60"
+              className="col-span-2 sm:col-span-1 min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-0 px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center gap-1.5 shadow-sm transition-colors disabled:opacity-60"
             >
-              <Printer className="w-4 h-4 text-amber-300" />
-              {isExporting ? 'Membuat PDF...' : 'Cetak PDF'}
+              <Printer className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="truncate">{isExporting ? 'Membuat PDF...' : 'Cetak PDF'}</span>
             </button>
           </div>
         </div>
