@@ -1366,31 +1366,31 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
         </div>
 
         {/* Mode Switcher Tabs: Per Kastamer vs Per SPK / Progress */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+          <div className="grid grid-cols-2 sm:inline-flex items-stretch sm:items-center gap-1 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setBarcodeViewMode('customers')}
-              className={`flex-1 sm:flex-initial min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+              className={`min-w-0 min-h-[42px] sm:min-h-[38px] px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-normal sm:whitespace-nowrap text-center leading-tight ${
                 barcodeViewMode === 'customers'
                   ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <QrCode className="w-3.5 h-3.5 shrink-0" />
-              <span>{tr('Barcode per Kastamer', 'Barcodes by Customer', '顧客別バーコード')} ({customerRecords.length})</span>
+              <span className="min-w-0">{tr('Barcode per Kastamer', 'Barcodes by Customer', '顧客別バーコード')} ({customerRecords.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setBarcodeViewMode('spk')}
-              className={`flex-1 sm:flex-initial min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+              className={`min-w-0 min-h-[42px] sm:min-h-[38px] px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-normal sm:whitespace-nowrap text-center leading-tight ${
                 barcodeViewMode === 'spk'
                   ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <ListChecks className="w-3.5 h-3.5 shrink-0" />
-              <span>
+              <span className="min-w-0">
                 {tr('Barcode per SPK / Progress', 'Barcodes by SPK / Progress', 'SPK / 進捗別バーコード')} (
                 {barcodeViewMode === 'spk' && activeSpkFilterCount > 0
                   ? `${filteredSpkProjects.length}/${projects.length}`
@@ -1401,44 +1401,48 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
           </div>
 
           {barcodeViewMode === 'spk' && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['ALL', 'In Progress', 'Revisi', 'Selesai', 'Batal'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setSpkStatusFilter(st)}
-                  className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-semibold transition border ${
-                    spkStatusFilter === st
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+              <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0 w-full sm:w-auto">
+                {(['ALL', 'In Progress', 'Revisi', 'Selesai', 'Batal'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setSpkStatusFilter(st)}
+                    className={`min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-semibold transition border whitespace-nowrap shrink-0 ${
+                      spkStatusFilter === st
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {st === 'ALL' ? tx('Semua Status') : formatStatus(st)}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                <select
+                  value={spkSortBy}
+                  onChange={(e) => setSpkSortBy(e.target.value as 'spk' | 'progress' | 'target')}
+                  aria-label={tr('Urutkan SPK berdasarkan', 'Sort SPK by', 'SPKの並び替え基準')}
+                  className="flex-1 sm:flex-initial min-w-0 min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 >
-                  {st === 'ALL' ? tx('Semua Status') : formatStatus(st)}
+                  <option value="spk">{tr('Urut: No. SPK', 'Sort: SPK No.', '並び: SPK番号')}</option>
+                  <option value="progress">{tr('Urut: Progress %', 'Sort: Progress %', '並び: 進捗率 %')}</option>
+                  <option value="target">{tr('Urut: Target Design', 'Sort: Target Design', '並び: 設計目標日')}</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSpkSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                  className="min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1 shrink-0"
+                  title={tr('Ubah arah urutan', 'Toggle sort direction', '並び順を反転')}
+                >
+                  {spkSortOrder === 'asc' ? (
+                    <ArrowUp className="w-3 h-3 text-blue-600 shrink-0" />
+                  ) : (
+                    <ArrowDown className="w-3 h-3 text-blue-600 shrink-0" />
+                  )}
+                  <span>{spkSortOrder === 'asc' ? tr('Naik', 'Asc', '昇順') : tr('Turun', 'Desc', '降順')}</span>
                 </button>
-              ))}
-              <select
-                value={spkSortBy}
-                onChange={(e) => setSpkSortBy(e.target.value as 'spk' | 'progress' | 'target')}
-                aria-label={tr('Urutkan SPK berdasarkan', 'Sort SPK by', 'SPKの並び替え基準')}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-              >
-                <option value="spk">{tr('Urut: No. SPK', 'Sort: SPK No.', '並び: SPK番号')}</option>
-                <option value="progress">{tr('Urut: Progress %', 'Sort: Progress %', '並び: 進捗率 %')}</option>
-                <option value="target">{tr('Urut: Target Design', 'Sort: Target Design', '並び: 設計目標日')}</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => setSpkSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
-                title={tr('Ubah arah urutan', 'Toggle sort direction', '並び順を反転')}
-              >
-                {spkSortOrder === 'asc' ? (
-                  <ArrowUp className="w-3 h-3 text-blue-600" />
-                ) : (
-                  <ArrowDown className="w-3 h-3 text-blue-600" />
-                )}
-                <span>{spkSortOrder === 'asc' ? tr('Naik', 'Asc', '昇順') : tr('Turun', 'Desc', '降順')}</span>
-              </button>
+              </div>
             </div>
           )}
         </div>
@@ -1479,27 +1483,27 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
             {barcodeViewMode === 'spk' && (
               <button
                 type="button"
                 onClick={() => setShowMobileSpkFilters((v) => !v)}
-                className={`sm:hidden min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${
+                className={`sm:hidden min-h-[42px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition w-full ${
                   showMobileSpkFilters || activeSpkFilterCount > 0
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white text-slate-700 border-slate-300'
                 }`}
               >
-                <Filter className="w-3.5 h-3.5" />
+                <Filter className="w-3.5 h-3.5 shrink-0" />
                 <span>{tx('Filter')}{activeSpkFilterCount > 0 ? ` (${activeSpkFilterCount})` : ''}</span>
               </button>
             )}
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+            <div className="grid grid-cols-2 sm:flex items-stretch sm:items-center gap-1 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setQrMode('url')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                className={`min-w-0 min-h-[40px] sm:min-h-[36px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition whitespace-normal sm:whitespace-nowrap text-center leading-tight flex items-center justify-center ${
                   qrMode === 'url' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1510,7 +1514,7 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setQrMode('offline')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                className={`min-w-0 min-h-[40px] sm:min-h-[36px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition whitespace-normal sm:whitespace-nowrap text-center leading-tight flex items-center justify-center ${
                   qrMode === 'offline' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -2617,21 +2621,33 @@ export const CustomerBarcodeView: React.FC<CustomerBarcodeViewProps> = ({
                                       onClick={() => setPreviewPartAttachment(att)}
                                       className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-left transition"
                                     >
-                                      {att.fileType === 'image' ? (
+                                      {att.fileType === 'image' && att.dataUrl ? (
                                         <img
                                           src={att.dataUrl}
                                           alt={att.fileName}
                                           className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0"
                                         />
                                       ) : (
-                                        <FileText className="w-4 h-4 text-rose-600 shrink-0" />
+                                        <FileText
+                                          className={`w-4 h-4 shrink-0 ${
+                                            att.fileType === 'pdf'
+                                              ? 'text-rose-600'
+                                              : 'text-indigo-600'
+                                          }`}
+                                        />
                                       )}
                                       <div className="min-w-0">
                                         <span className="block text-[11px] font-semibold text-slate-800 truncate max-w-[160px]">
                                           {att.fileName}
                                         </span>
                                         <span className="block text-[10px] text-slate-500">
-                                          {att.fileType === 'pdf' ? 'PDF' : tr('Foto', 'Photo', '写真')} · {formatFileSize(att.sizeBytes)}
+                                          {att.fileType === 'pdf'
+                                            ? 'PDF'
+                                            : att.fileType === 'image'
+                                            ? tr('Foto', 'Photo', '写真')
+                                            : 'File'}{' '}
+                                          · {formatFileSize(att.sizeBytes)}
+                                          {att.storageProvider === 'gdrive' || att.driveFileId ? ' · Drive' : ''}
                                           {att.partLabel ? ` · ${att.partLabel}` : ''}
                                         </span>
                                       </div>

@@ -452,6 +452,9 @@ export interface EngineeringProject {
   'Tanggal Penyelesaian': string;
   'Aktual Engineering': string;
   'File CAD Drive': string;
+  driveFileId?: string;
+  driveFileName?: string;
+  driveFiles?: ProjectDriveFile[];
   'Konsep 3D/2D': string;
   APPROVAL: string;
   '3D': string;
@@ -559,16 +562,34 @@ export interface AuditLog {
   migratedFromSpk?: string;
 }
 
+export interface ProjectDriveFile {
+  id: string;
+  driveFileId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  webViewLink: string;
+  webContentLink?: string;
+  uploadedAt: string;
+  uploadedBy?: string;
+  sharedPublicly?: boolean;
+}
+
 export interface StandartPartAttachment {
   id: string;
   partIndex?: number;
   partLabel?: string;
   fileName: string;
-  fileType: 'image' | 'pdf';
+  fileType: 'image' | 'pdf' | 'other';
   mimeType: string;
   sizeBytes: number;
   dataUrl: string;
   uploadedAt: string;
+  storageProvider?: 'local' | 'gdrive';
+  driveFileId?: string;
+  driveWebViewLink?: string;
+  driveDownloadLink?: string;
+  sharedPublicly?: boolean;
 }
 
 export interface SerahTerimaStandartPartItem {

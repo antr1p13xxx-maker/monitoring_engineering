@@ -374,16 +374,73 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
           </button>
         </div>
 
-        {/* 3D Viewport */}
-        <div className="relative w-full h-[300px] sm:h-[460px] bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center select-none overflow-hidden">
-          <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing touch-none" />
-
-          {/* Quick HUD Controls */}
-          <div className="absolute top-3 left-3 right-14 sm:right-auto flex flex-wrap gap-1.5 sm:gap-2 z-10">
+        {/* Mobile Control Bar (< sm) — outside 3D canvas so zero buttons overlap */}
+        <div className="sm:hidden bg-slate-900/95 border-b border-slate-700/80 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
             <button
               type="button"
               onClick={() => setIsWireframe(!isWireframe)}
-              className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 backdrop-blur-md transition ${
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+                isWireframe ? 'bg-indigo-600 text-white shadow' : 'bg-slate-800 text-slate-200'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span>{isWireframe ? tr('Solid', 'Solid', 'ソリッド') : tr('Wireframe', 'Wireframe', 'ワイヤー')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsExploded(!isExploded)}
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+                isExploded ? 'bg-amber-600 text-white shadow' : 'bg-slate-800 text-slate-200'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>{isExploded ? tr('Collapse', 'Collapse', '結合') : tr('Explode', 'Explode', '分解図')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAutoRotate(!autoRotate)}
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+                autoRotate ? 'bg-emerald-600 text-white shadow' : 'bg-slate-800 text-slate-200'
+              }`}
+            >
+              <RotateCw className="w-3.5 h-3.5 shrink-0" />
+              <span>{autoRotate ? tr('Putar ON', 'Rotate ON', '回転ON') : tr('Putar OFF', 'Rotate OFF', '回転OFF')}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => zoomFnRef.current?.(-4)}
+              title={tr('Zoom In', 'Zoom In', '拡大')}
+              className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-600/60 text-white flex items-center justify-center active:scale-95"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomFnRef.current?.(4)}
+              title={tr('Zoom Out', 'Zoom Out', '縮小')}
+              className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-600/60 text-white flex items-center justify-center active:scale-95"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* 3D Viewport */}
+        <div className="relative w-full h-[280px] sm:h-[460px] bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center select-none overflow-hidden shrink-0 sm:shrink">
+          <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing touch-none" />
+
+          {/* Desktop Quick HUD Controls (sm+) */}
+          <div className="hidden sm:flex absolute top-3 left-3 flex-wrap gap-2 z-10">
+            <button
+              type="button"
+              onClick={() => setIsWireframe(!isWireframe)}
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 backdrop-blur-md transition ${
                 isWireframe ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
               }`}
             >
@@ -394,7 +451,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
             <button
               type="button"
               onClick={() => setIsExploded(!isExploded)}
-              className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 backdrop-blur-md transition ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 backdrop-blur-md transition ${
                 isExploded ? 'bg-amber-600 text-white shadow-lg' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
               }`}
             >
@@ -405,7 +462,7 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
             <button
               type="button"
               onClick={() => setAutoRotate(!autoRotate)}
-              className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 backdrop-blur-md transition ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 backdrop-blur-md transition ${
                 autoRotate ? 'bg-emerald-600 text-white shadow-lg' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
               }`}
             >
@@ -414,13 +471,13 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
             </button>
           </div>
 
-          {/* Mobile & Desktop Quick Zoom Buttons */}
-          <div className="absolute top-3 right-3 sm:top-auto sm:bottom-4 sm:right-4 flex flex-col sm:flex-row gap-1.5 z-10">
+          {/* Desktop Quick Zoom Buttons (sm+) */}
+          <div className="hidden sm:flex absolute bottom-4 right-4 flex-row gap-1.5 z-10">
             <button
               type="button"
               onClick={() => zoomFnRef.current?.(-4)}
               title={tr('Zoom In', 'Zoom In', '拡大')}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-white flex items-center justify-center shadow-lg active:scale-95"
+              className="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-white flex items-center justify-center shadow-lg active:scale-95"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
@@ -428,31 +485,24 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
               type="button"
               onClick={() => zoomFnRef.current?.(4)}
               title={tr('Zoom Out', 'Zoom Out', '縮小')}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-white flex items-center justify-center shadow-lg active:scale-95"
+              className="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-white flex items-center justify-center shadow-lg active:scale-95"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Part Inspector Tooltip */}
-          <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:bottom-4 sm:left-4 bg-slate-900/90 border border-slate-700/80 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-300 shadow-xl sm:max-w-sm">
+          {/* Desktop Part Inspector Overlay (sm+) */}
+          <div className="hidden sm:block absolute bottom-4 left-4 bg-slate-900/90 border border-slate-700/80 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-300 shadow-xl max-w-sm">
             <div className="flex items-center space-x-1.5 text-white font-semibold mb-0.5">
               <Sparkles className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span className="text-[11px] sm:text-xs">{tr('Komponen Terpilih:', 'Selected Component:', '選択中の部品:')}</span>
+              <span className="text-xs">{tr('Komponen Terpilih:', 'Selected Component:', '選択中の部品:')}</span>
             </div>
             <p className="text-blue-400 font-mono text-[11px] truncate">{selectedPart}</p>
-            <p className="text-[10px] text-slate-400 mt-0.5 hidden sm:block">
+            <p className="text-[10px] text-slate-400 mt-0.5">
               {tr(
                 'Klik komponen untuk inspeksi. Klik & geser mouse untuk rotasi 360°. Scroll untuk zoom in/out.',
                 'Click a component to inspect. Drag mouse to rotate 360°. Scroll to zoom in/out.',
                 '部品をクリックして検査。ドラッグで360°回転、スクロールで拡大・縮小できます。'
-              )}
-            </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 sm:hidden">
-              {tr(
-                'Geser 1 jari untuk putar 360° • Cubit 2 jari untuk zoom',
-                'Drag 1 finger to rotate 360° • Pinch with 2 fingers to zoom',
-                '1本指ドラッグで360°回転 • 2本指ピンチで拡大縮小'
               )}
             </p>
           </div>
@@ -472,6 +522,22 @@ export const CadViewerModal: React.FC<CadViewerModalProps> = ({
               <span className="text-emerald-400 font-mono">ISO 2768-m</span>
             </div>
           </div>
+        </div>
+
+        {/* Mobile Part Inspector Strip (< sm) — cleanly docked below canvas */}
+        <div className="sm:hidden bg-slate-900 border-t border-slate-800 px-3.5 py-2.5 text-xs text-slate-300 shrink-0">
+          <div className="flex items-center space-x-1.5 text-white font-semibold">
+            <Sparkles className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span className="text-[11px]">{tr('Komponen Terpilih:', 'Selected Component:', '選択中の部品:')}</span>
+          </div>
+          <p className="text-blue-400 font-mono text-[11px] truncate mt-0.5">{selectedPart}</p>
+          <p className="text-[10px] text-slate-400 mt-0.5">
+            {tr(
+              'Geser 1 jari untuk putar 360° • Cubit 2 jari untuk zoom',
+              'Drag 1 finger to rotate 360° • Pinch with 2 fingers to zoom',
+              '1本指ドラッグで360°回転 • 2本指ピンチで拡大縮小'
+            )}
+          </p>
         </div>
 
         {/* Modal Footer */}

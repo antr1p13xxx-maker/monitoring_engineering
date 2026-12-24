@@ -10,9 +10,15 @@ import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString } from '../data/initialData';
 import {
   ACCEPTED_PART_FILE_TYPES,
+  buildDrivePartAttachment,
   processPartAttachmentFile,
   formatFileSize
 } from '../utils/partAttachmentUtils';
+import {
+  deleteDriveFile,
+  getDriveAuthSnapshot,
+  uploadFileToGoogleDrive
+} from '../firebase/googleDriveService';
 import { PartAttachmentPreviewModal } from './PartAttachmentPreviewModal';
 import { 
   FileSpreadsheet, 
@@ -39,7 +45,10 @@ import {
   Upload,
   Camera,
   Eye,
-  Paperclip
+  Paperclip,
+  HardDrive,
+  File as FileIcon,
+  AlertTriangle
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -120,6 +129,12 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
     sourceMode: 'row' | 'modal';
     rowId?: string;
   } | null>(null);
+  const [pendingDeleteAttachment, setPendingDeleteAttachment] = useState<{
+    sourceMode: 'row' | 'modal';
+    rowId?: string;
+    attachment: StandartPartAttachment;
+  } | null>(null);
+  const [isDeletingAttachment, setIsDeletingAttachment] = useState(false);
 
   const isReadOnly = isReadOnlyRole(userRole);
 
@@ -412,18 +427,42 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
           ? formData.partAttachments
           : handoverList.find((i) => i.id === target.rowId)?.partAttachments || [];
 
+      const projectLabel =
+        target.mode === 'modal'
+          ? formData.projectName || 'Umum'
+          : handoverList.find((i) => i.id === target.rowId)?.projectName ||
+            handoverList.find((i) => i.id === target.rowId)?.spk ||
+            'Umum';
+
+      const driveSnap = getDriveAuthSnapshot();
       const accumulated = [...existingList];
       const newlyAdded: StandartPartAttachment[] = [];
+      let driveUploadedCount = 0;
 
       for (const file of files) {
         try {
-          const processed = await processPartAttachmentFile(file, {
-            partIndex: target.partIndex,
-            partLabel: target.partLabel,
-            existingAttachments: accumulated
-          });
-          accumulated.push(processed);
-          newlyAdded.push(processed);
+          if (driveSnap.isConnected) {
+            const uploaded = await uploadFileToGoogleDrive(file, {
+              subfolderPath: ['Standart Part', projectLabel],
+              shareAnyoneWithLink: true,
+              appProperties: { scope: 'standart_part', project: projectLabel.slice(0, 60) },
+            });
+            const driveAtt = buildDrivePartAttachment(uploaded, {
+              partIndex: target.partIndex,
+              partLabel: target.partLabel,
+            });
+            accumulated.push(driveAtt);
+            newlyAdded.push(driveAtt);
+            driveUploadedCount += 1;
+          } else {
+            const processed = await processPartAttachmentFile(file, {
+              partIndex: target.partIndex,
+              partLabel: target.partLabel,
+              existingAttachments: accumulated
+            });
+            accumulated.push(processed);
+            newlyAdded.push(processed);
+          }
         } catch (fileErr: any) {
           showToast(fileErr?.message || tr(`Gagal memproses file "${file.name}".`, `Failed to process "${file.name}".`, `「${file.name}」の処理に失敗しました。`), 'error');
         }
@@ -448,11 +487,17 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
           );
         }
         showToast(
-          tr(
-            `${newlyAdded.length} lampiran Foto/PDF berhasil diunggah ke kolom Part Name.`,
-            `${newlyAdded.length} Photo/PDF attachments uploaded to Part Name.`,
-            `${newlyAdded.length}件の写真・PDF添付を部品名欄にアップロードしました。`
-          ),
+          driveUploadedCount > 0
+            ? tr(
+                `${newlyAdded.length} lampiran berhasil diunggah & disinkronkan ke Google Drive.`,
+                `${newlyAdded.length} attachment(s) uploaded & synced to Google Drive.`,
+                `${newlyAdded.length}件の添付をGoogle Driveに同期しました。`
+              )
+            : tr(
+                `${newlyAdded.length} lampiran Foto/PDF berhasil diunggah (lokal). Hubungkan Drive untuk ukuran besar & format lain.`,
+                `${newlyAdded.length} Photo/PDF attachment(s) uploaded (local). Connect Drive for larger files & other formats.`,
+                `${newlyAdded.length}件の写真・PDFをアップロードしました。`
+              ),
           'success'
         );
       }
@@ -464,32 +509,72 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
     }
   };
 
-  const handleRemoveRowAttachment = (rowId: string, attachmentId: string) => {
-    if (isReadOnly) return;
-    onUpdateHandoverList((prev) =>
-      prev.map((item) =>
-        item.id === rowId
-          ? {
-              ...item,
-              partAttachments: (item.partAttachments || []).filter((att) => att.id !== attachmentId)
-            }
-          : item
-      )
-    );
-    if (previewAttachmentState?.attachment.id === attachmentId) {
-      setPreviewAttachmentState(null);
+  const executeRemoveAttachment = async (params: {
+    sourceMode: 'row' | 'modal';
+    rowId?: string;
+    attachment: StandartPartAttachment;
+  }) => {
+    const { sourceMode, rowId, attachment } = params;
+    setIsDeletingAttachment(true);
+    try {
+      if (attachment.driveFileId && getDriveAuthSnapshot().isConnected) {
+        try {
+          await deleteDriveFile(attachment.driveFileId);
+        } catch (err: any) {
+          showToast(
+            err?.message || tr('Gagal menghapus file dari Google Drive.', 'Failed to delete from Google Drive.', 'Google Driveからの削除に失敗しました。'),
+            'error'
+          );
+          return;
+        }
+      }
+      if (sourceMode === 'row' && rowId) {
+        onUpdateHandoverList((prev) =>
+          prev.map((item) =>
+            item.id === rowId
+              ? {
+                  ...item,
+                  partAttachments: (item.partAttachments || []).filter((att) => att.id !== attachment.id)
+                }
+              : item
+          )
+        );
+      } else {
+        setFormData((prev) => ({
+          ...prev,
+          partAttachments: prev.partAttachments.filter((att) => att.id !== attachment.id)
+        }));
+      }
+      if (previewAttachmentState?.attachment.id === attachment.id) {
+        setPreviewAttachmentState(null);
+      }
+      setPendingDeleteAttachment(null);
+      showToast(tr('Lampiran part berhasil dihapus.', 'Part attachment removed.', '部品の添付ファイルを削除しました。'));
+    } finally {
+      setIsDeletingAttachment(false);
     }
-    showToast(tr('Lampiran part berhasil dihapus.', 'Part attachment removed.', '部品の添付ファイルを削除しました。'));
   };
 
-  const handleRemoveModalAttachment = (attachmentId: string) => {
-    setFormData((prev) => ({
-      ...prev,
-      partAttachments: prev.partAttachments.filter((att) => att.id !== attachmentId)
-    }));
-    if (previewAttachmentState?.attachment.id === attachmentId) {
-      setPreviewAttachmentState(null);
+  const handleRemoveRowAttachment = (rowId: string, attachmentId: string, skipConfirm = false) => {
+    if (isReadOnly) return;
+    const targetRow = handoverList.find((i) => i.id === rowId);
+    const att = targetRow?.partAttachments?.find((a) => a.id === attachmentId);
+    if (!att) return;
+    if (!skipConfirm && (att.storageProvider === 'gdrive' || att.driveFileId)) {
+      setPendingDeleteAttachment({ sourceMode: 'row', rowId, attachment: att });
+      return;
     }
+    void executeRemoveAttachment({ sourceMode: 'row', rowId, attachment: att });
+  };
+
+  const handleRemoveModalAttachment = (attachmentId: string, skipConfirm = false) => {
+    const att = formData.partAttachments.find((a) => a.id === attachmentId);
+    if (!att) return;
+    if (!skipConfirm && (att.storageProvider === 'gdrive' || att.driveFileId)) {
+      setPendingDeleteAttachment({ sourceMode: 'modal', attachment: att });
+      return;
+    }
+    void executeRemoveAttachment({ sourceMode: 'modal', attachment: att });
   };
 
   // Recipient / Signature Management (Diterima)
@@ -1123,7 +1208,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
       <input
         ref={partFileInputRef}
         type="file"
-        accept={ACCEPTED_PART_FILE_TYPES}
+        accept={getDriveAuthSnapshot().isConnected ? undefined : ACCEPTED_PART_FILE_TYPES}
         multiple
         onChange={handlePartFilesSelected}
         className="hidden"
@@ -1229,18 +1314,18 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                 <button
                   onClick={handleAutoSyncFromMonitoring}
                   title={tr('Ambil data Project Name & Customer dari dashboard monitoring berdasarkan bulan', 'Import Project Name & Customer from monitoring dashboard by month', 'モニタリング画面から月別に案件名・顧客を取得')}
-                  className="col-span-2 sm:col-span-1 px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition flex items-center justify-center space-x-1.5"
+                  className="col-span-2 sm:col-span-1 min-w-0 w-full sm:w-auto px-2.5 sm:px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white rounded-xl text-[11px] sm:text-xs font-bold shadow-md shadow-blue-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <RotateCw className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>{tr('Ambil Data Otomatis dari Monitoring', 'Auto-Sync from Monitoring', 'モニタリングから自動取得')}</span>
+                  <span className="truncate">{tr('Ambil Data Otomatis dari Monitoring', 'Auto-Sync from Monitoring', 'モニタリングから自動取得')}</span>
                 </button>
 
                 <button
                   onClick={handleOpenAddModal}
-                  className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
+                  className="min-w-0 w-full sm:w-auto px-2.5 sm:px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl text-[11px] sm:text-xs font-bold shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>{tr('Tambah Baris', 'Add Row', '行を追加')}</span>
+                  <span className="truncate">{tr('Tambah Baris', 'Add Row', '行を追加')}</span>
                 </button>
               </>
             )}
@@ -1249,18 +1334,18 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
               <>
                 <button
                   onClick={handleExportOfficialPDF}
-                  className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
+                  className="min-w-0 w-full sm:w-auto px-2.5 sm:px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white rounded-xl text-[11px] sm:text-xs font-bold shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>{tr('Cetak / PDF Resmi', 'Print / Official PDF', '公式PDF出力')}</span>
+                  <span className="truncate">{tr('Cetak / PDF Resmi', 'Print / Official PDF', '公式PDF出力')}</span>
                 </button>
 
                 <button
                   onClick={handleExportExcel}
-                  className="px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
+                  className="min-w-0 w-full sm:w-auto px-2.5 sm:px-3.5 py-2.5 sm:py-1.5 min-h-[42px] sm:min-h-0 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-[11px] sm:text-xs font-bold shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <FileSpreadsheet className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>Excel</span>
+                  <span className="truncate">Excel</span>
                 </button>
               </>
             )}
@@ -1586,15 +1671,23 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                                 }
                                 className="flex items-center gap-2.5 flex-1 min-w-0 text-left"
                               >
-                                {att.fileType === 'image' ? (
+                                {att.fileType === 'image' && att.dataUrl ? (
                                   <img
                                     src={att.dataUrl}
                                     alt={att.fileName}
                                     className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
                                   />
-                                ) : (
+                                ) : att.fileType === 'pdf' ? (
                                   <div className="w-11 h-11 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
                                     <FileText className="w-5 h-5" />
+                                  </div>
+                                ) : (
+                                  <div className="w-11 h-11 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+                                    {att.storageProvider === 'gdrive' || att.driveFileId ? (
+                                      <HardDrive className="w-5 h-5" />
+                                    ) : (
+                                      <FileIcon className="w-5 h-5" />
+                                    )}
                                   </div>
                                 )}
                                 <div className="min-w-0 flex-1">
@@ -1602,7 +1695,8 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                                     {att.fileName}
                                   </p>
                                   <p className="text-[10px] text-slate-500 truncate">
-                                    {att.fileType === 'pdf' ? 'PDF' : tr('Foto', 'Photo', '写真')} • {formatFileSize(att.sizeBytes)}
+                                    {att.fileType === 'pdf' ? 'PDF' : att.fileType === 'image' ? tr('Foto', 'Photo', '写真') : 'File'} • {formatFileSize(att.sizeBytes)}
+                                    {(att.storageProvider === 'gdrive' || att.driveFileId) ? ' • Drive' : ''}
                                     {att.partLabel ? ` • ${att.partLabel}` : ''}
                                   </p>
                                 </div>
@@ -2138,7 +2232,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                                     )}
                                     className="flex items-center gap-1.5 min-w-0 text-left"
                                   >
-                                    {att.fileType === 'image' ? (
+                                    {att.fileType === 'image' && att.dataUrl ? (
                                       <div className="relative w-7 h-7 rounded overflow-hidden border border-slate-200 shrink-0 bg-white">
                                         <img
                                           src={att.dataUrl}
@@ -2149,9 +2243,17 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                                           <Eye className="w-3 h-3 text-white" />
                                         </span>
                                       </div>
-                                    ) : (
+                                    ) : att.fileType === 'pdf' ? (
                                       <div className="w-7 h-7 rounded bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                                         <FileText className="w-3.5 h-3.5" />
+                                      </div>
+                                    ) : (
+                                      <div className="w-7 h-7 rounded bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                                        {att.storageProvider === 'gdrive' || att.driveFileId ? (
+                                          <HardDrive className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <FileIcon className="w-3.5 h-3.5" />
+                                        )}
                                       </div>
                                     )}
                                     <div className="min-w-0">
@@ -2159,6 +2261,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                                         {att.fileName}
                                       </p>
                                       <p className="text-[9px] text-slate-500 truncate leading-tight">
+                                        {(att.storageProvider === 'gdrive' || att.driveFileId) ? 'Drive • ' : ''}
                                         {att.partLabel ? `${att.partLabel} • ` : ''}
                                         {formatFileSize(att.sizeBytes)}
                                       </p>
@@ -2791,21 +2894,30 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
                             }
                             className="flex items-center gap-2 flex-1 min-w-0 text-left"
                           >
-                            {att.fileType === 'image' ? (
+                            {att.fileType === 'image' && att.dataUrl ? (
                               <img
                                 src={att.dataUrl}
                                 alt={att.fileName}
                                 className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
                               />
-                            ) : (
+                            ) : att.fileType === 'pdf' ? (
                               <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
                                 <FileText className="w-5 h-5" />
+                              </div>
+                            ) : (
+                              <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+                                {att.storageProvider === 'gdrive' || att.driveFileId ? (
+                                  <HardDrive className="w-5 h-5" />
+                                ) : (
+                                  <FileIcon className="w-5 h-5" />
+                                )}
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-bold text-slate-800 truncate">{att.fileName}</p>
                               <p className="text-[10px] text-slate-500 truncate">
-                                {att.fileType === 'pdf' ? 'PDF' : tr('Foto', 'Photo', '写真')} • {formatFileSize(att.sizeBytes)}
+                                {att.fileType === 'pdf' ? 'PDF' : att.fileType === 'image' ? tr('Foto', 'Photo', '写真') : 'File'} • {formatFileSize(att.sizeBytes)}
+                                {(att.storageProvider === 'gdrive' || att.driveFileId) ? ' • Drive' : ''}
                                 {att.partLabel ? ` • ${att.partLabel}` : ''}
                               </p>
                             </div>
@@ -2952,7 +3064,7 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
           </div>
         </div>
       )}
-      {/* Part Attachment Preview Modal (Photo & PDF) */}
+      {/* Part Attachment Preview Modal (Photo, PDF & Google Drive files) */}
       <PartAttachmentPreviewModal
         attachment={previewAttachmentState?.attachment || null}
         onClose={() => setPreviewAttachmentState(null)}
@@ -2960,17 +3072,69 @@ export const StandartPartHandoverView: React.FC<StandartPartHandoverViewProps> =
           !isReadOnly && previewAttachmentState
             ? () => {
                 if (previewAttachmentState.sourceMode === 'modal') {
-                  handleRemoveModalAttachment(previewAttachmentState.attachment.id);
+                  handleRemoveModalAttachment(previewAttachmentState.attachment.id, true);
                 } else if (previewAttachmentState.rowId) {
                   handleRemoveRowAttachment(
                     previewAttachmentState.rowId,
-                    previewAttachmentState.attachment.id
+                    previewAttachmentState.attachment.id,
+                    true
                   );
                 }
               }
             : undefined
         }
       />
+
+      {/* Explicit Confirmation Modal for Deleting Google Drive Attachment */}
+      {pendingDeleteAttachment && (
+        <div
+          className="fixed inset-0 z-[200] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !isDeletingAttachment && setPendingDeleteAttachment(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-100 text-rose-600 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-sm font-extrabold text-slate-900">
+                  {tr('Hapus File dari Google Drive?', 'Delete File from Google Drive?', 'Google Driveから削除しますか？')}
+                </h4>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {tr(
+                    `File "${pendingDeleteAttachment.attachment.fileName}" akan dihapus dari lampiran ini dan Google Drive. Tindakan ini tidak dapat dibatalkan.`,
+                    `"${pendingDeleteAttachment.attachment.fileName}" will be removed from this attachment and Google Drive. This cannot be undone.`,
+                    `「${pendingDeleteAttachment.attachment.fileName}」をこの添付およびGoogle Driveから削除します。`
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isDeletingAttachment}
+                onClick={() => setPendingDeleteAttachment(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                {tr('Batal', 'Cancel', 'キャンセル')}
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingAttachment}
+                onClick={() => void executeRemoveAttachment(pendingDeleteAttachment)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {isDeletingAttachment
+                  ? tr('Menghapus...', 'Deleting...', '削除中...')
+                  : tr('Ya, Hapus', 'Confirm Delete', '削除する')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

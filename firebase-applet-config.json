@@ -1,12 +1,11 @@
 {
-  "projectId": "monitoring-engineering-c8ba8",
-  "appId": "1:357049851414:web:8ba26a1c1593e2e4d19f37",
-  "apiKey": "AIzaSyAGNLifnaX0pf3xI7yXnPAsG0S1HNqYZcA",
-  "authDomain": "monitoring-engineering-c8ba8.firebaseapp.com",
-  "firestoreDatabaseId": "",
-  "storageBucket": "monitoring-engineering-c8ba8.firebasestorage.app",
-  "messagingSenderId": "357049851414",
+  "projectId": "the-fiber-m3rp2",
+  "appId": "1:631690454902:web:02b5ec0c5db4a3ba893c57",
+  "apiKey": "AIzaSyDhEkWL_DlBrs5e_ZUbbJZVujUUlbPvgn8",
+  "authDomain": "the-fiber-m3rp2.firebaseapp.com",
+  "storageBucket": "the-fiber-m3rp2.firebasestorage.app",
+  "messagingSenderId": "631690454902",
   "measurementId": "",
-  "oAuthClientId": "",
+  "oAuthClientId": "631690454902-1be2nv7m862fuouhq496pua5hrvnll30.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

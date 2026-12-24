@@ -27,7 +27,8 @@ import {
   MessageCircle,
   Sliders,
   UserCheck,
-  Languages
+  Languages,
+  HardDrive
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MonitoringLogo } from './MonitoringLogo';
@@ -54,6 +55,8 @@ interface HeaderProps {
   onlineSessions?: ActiveSessionPresence[];
   externalRolePickerOpen?: boolean;
   onCloseExternalRolePicker?: () => void;
+  onOpenDriveModal?: () => void;
+  isDriveConnected?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -76,7 +79,9 @@ export const Header: React.FC<HeaderProps> = ({
   unreadChatCount = 0,
   onlineSessions = [],
   externalRolePickerOpen = false,
-  onCloseExternalRolePicker
+  onCloseExternalRolePicker,
+  onOpenDriveModal,
+  isDriveConnected = false
 }) => {
   const loggedInOnlineCount = onlineSessions.filter((s) => s.staffId !== 'viewer' && s.staffId !== 'tamu').length;
   const totalOnlineCount = onlineSessions.length;
@@ -246,201 +251,232 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Mobile Compact Right Controls (< md) */}
+        {/* Mobile Compact Right Controls (< md): max 3 clean buttons to prevent overlap */}
         <div className="flex md:hidden items-center gap-1.5 shrink-0">
-          {canSwitchLanguage && (
-            <button
-              type="button"
-              onClick={() => {
-                const order: AppLanguage[] = ['id', 'en', 'ja'];
-                const next = order[(order.indexOf(lang) + 1) % order.length];
-                setLang(next);
-              }}
-              aria-label={tx('Pilih Bahasa (Khusus Manager)')}
-              title={tx('Pilih Bahasa (Khusus Manager)')}
-              className="min-h-[38px] px-2 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/45 text-amber-100 text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
-            >
-              <Languages className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>{LANGUAGE_META[lang].shortLabel}</span>
-            </button>
-          )}
-          <PWAInstallButton compactMobile />
-
-          {onOpenThemeModal && (
-            <button
-              type="button"
-              onClick={onOpenThemeModal}
-              aria-label="Pengaturan Tema Warna"
-              title="Pengaturan Tema Warna"
-              className="min-w-[38px] min-h-[38px] rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center active:scale-95 transition"
-            >
-              <Palette className="w-4 h-4" />
-            </button>
-          )}
-
           {onOpenChat && canViewChat && (
             <button
               type="button"
               onClick={onOpenChat}
               aria-label="Buka Chat Tim Online"
               title={`Chat Tim Online (${totalOnlineCount} online${unreadChatCount > 0 ? `, ${unreadChatCount} pesan baru` : ''})`}
-              className={`relative min-h-[38px] px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 active:scale-95 transition ${
+              className={`relative min-h-[40px] min-w-[40px] px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 active:scale-95 transition shrink-0 ${
                 unreadChatCount > 0
                   ? 'animate-chat-blink text-white shadow-lg'
                   : 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400/40 text-cyan-100'
               }`}
             >
               <span className="relative flex items-center justify-center shrink-0">
-                <MessageCircle className={`w-3.5 h-3.5 ${unreadChatCount > 0 ? 'text-white' : 'text-cyan-300'}`} />
+                <MessageCircle className={`w-4 h-4 ${unreadChatCount > 0 ? 'text-white' : 'text-cyan-300'}`} />
                 {unreadChatCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                  <span className="absolute -top-1 -right-1 flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-90" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-yellow-300" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-300" />
                   </span>
                 )}
               </span>
               <span className="tabular-nums">{totalOnlineCount}</span>
               {unreadChatCount > 0 && (
-                <span className="px-1.5 min-w-[16px] h-4 rounded-full bg-white text-rose-700 text-[9px] font-black flex items-center justify-center leading-none shadow">
+                <span className="px-1 min-w-[16px] h-4 rounded-full bg-white text-rose-700 text-[9px] font-black flex items-center justify-center leading-none shadow">
                   {unreadChatCount > 99 ? '99+' : unreadChatCount}
                 </span>
               )}
             </button>
           )}
 
-          {userRole === 'Manager' && onOpenStaffPinModal && (
+          {onOpenDriveModal && (
             <button
               type="button"
-              onClick={() => onOpenStaffPinModal('online')}
-              aria-label="Lihat Staff Online & Sedang Edit"
-              title={`Staff Login Online: ${loggedInOnlineCount}${editingOnlineCount > 0 ? ` (${editingOnlineCount} Sedang Edit)` : ''}`}
-              className="min-h-[38px] px-2 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition"
+              onClick={onOpenDriveModal}
+              aria-label={tr('Sinkronisasi Google Drive', 'Google Drive Sync', 'Google Drive同期')}
+              title={
+                isDriveConnected
+                  ? tr('Google Drive Terhubung — Kelola & Sinkronkan File', 'Google Drive Connected — Manage & Sync Files', 'Google Drive接続済み')
+                  : tr('Hubungkan Google Drive untuk Sinkronisasi File', 'Connect Google Drive for File Sync', 'Google Driveに接続')
+              }
+              className={`relative min-w-[40px] min-h-[40px] rounded-xl border text-[11px] font-bold flex items-center justify-center active:scale-95 transition shrink-0 ${
+                isDriveConnected
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/45 text-emerald-100'
+                  : 'bg-white/10 hover:bg-white/20 border-white/25 text-white'
+              }`}
             >
-              <span className={`w-2 h-2 rounded-full ${editingOnlineCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'} animate-pulse shrink-0`} />
-              <span className="tabular-nums">{loggedInOnlineCount}</span>
+              <HardDrive className={`w-4 h-4 ${isDriveConnected ? 'text-emerald-300' : 'text-cyan-300'}`} />
+              {isDriveConnected && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 border border-slate-900" />
+              )}
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={openAccountModal}
-            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 active:scale-95 transition"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="max-w-[82px] truncate">{shortActorLabel}</span>
-          </button>
-
-          {(userRole === 'Manager' || (canViewAudit && onOpenStaffPinModal)) &&
-            (onOpenStaffPinModal || onOpenFirebaseModal || onOpenVercelModal) && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowMobileTools((v) => !v)}
-                aria-label="Menu Staff, Audit & Cloud"
-                className="min-w-[38px] min-h-[38px] rounded-xl bg-slate-900/90 border border-indigo-400/30 text-slate-200 flex items-center justify-center active:scale-95 transition"
-              >
-                <MoreVertical className="w-4 h-4" />
-              </button>
-
-              {showMobileTools && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowMobileTools(false)}
-                  />
-                  <div className="absolute right-0 top-11 z-50 w-60 bg-slate-900 border border-indigo-400/30 rounded-2xl shadow-2xl p-1.5 space-y-1">
-                    {userRole === 'Manager' && onOpenStaffPinModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileTools(false);
-                          onOpenStaffPinModal('online');
-                        }}
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-cyan-200 hover:bg-white/10 flex items-center justify-between gap-2"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Activity className="w-4 h-4 text-emerald-400" />
-                          <span>{tx(`Staff Online (${loggedInOnlineCount})`)}</span>
-                        </span>
-                        {editingOnlineCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[10px]">
-                            {tx(`${editingOnlineCount} Edit`)}
-                          </span>
-                        )}
-                      </button>
-                    )}
-                    {userRole === 'Manager' && onOpenStaffPinModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileTools(false);
-                          onOpenStaffPinModal('staff');
-                        }}
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-emerald-200 hover:bg-white/10 flex items-center gap-2"
-                      >
-                        <Users className="w-4 h-4 text-emerald-400" />
-                        <span>{tx('Kelola Staff & PIN')}</span>
-                      </button>
-                    )}
-                    {userRole === 'Manager' && onOpenStaffPinModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileTools(false);
-                          onOpenStaffPinModal('permissions');
-                        }}
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-teal-200 hover:bg-white/10 flex items-center gap-2"
-                      >
-                        <Sliders className="w-4 h-4 text-teal-400" />
-                        <span>{tx('Hak Akses Tampilan Role')}</span>
-                      </button>
-                    )}
-                    {canViewAudit && onOpenStaffPinModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileTools(false);
-                          onOpenStaffPinModal('audit');
-                        }}
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-indigo-200 hover:bg-white/10 flex items-center gap-2"
-                      >
-                        <History className="w-4 h-4 text-indigo-400" />
-                        <span>{tx('Jejak Audit Input')}</span>
-                      </button>
-                    )}
-                    {userRole === 'Manager' && onOpenFirebaseModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileTools(false);
-                          onOpenFirebaseModal();
-                        }}
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-amber-200 hover:bg-white/10 flex items-center gap-2"
-                      >
-                        <Flame className="w-4 h-4 text-amber-400" />
-                        <span>{tx('Firebase Console')}</span>
-                      </button>
-                    )}
-                    {userRole === 'Manager' && onOpenVercelModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileTools(false);
-                          onOpenVercelModal();
-                        }}
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-cyan-200 hover:bg-white/10 flex items-center gap-2"
-                      >
-                        <svg viewBox="0 0 76 65" className="w-3.5 h-3.5 fill-current text-cyan-300">
-                          <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
-                        </svg>
-                        <span>{tx('Deploy Vercel')}</span>
-                      </button>
-                    )}
-                  </div>
-                </>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMobileTools((v) => !v)}
+              aria-label="Menu Akun, Tema & Alat Lainnya"
+              className="relative min-w-[40px] min-h-[40px] rounded-xl bg-slate-900/90 border border-indigo-400/35 text-slate-100 flex items-center justify-center active:scale-95 transition"
+            >
+              <MoreVertical className="w-4 h-4" />
+              {userRole === 'Manager' && editingOnlineCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400 border border-slate-900" />
               )}
-            </div>
-          )}
+            </button>
+
+            {showMobileTools && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowMobileTools(false)}
+                />
+                <div className="absolute right-0 top-12 z-50 w-64 max-w-[calc(100vw-24px)] max-h-[75dvh] overflow-y-auto bg-slate-900 border border-indigo-400/30 rounded-2xl shadow-2xl p-2 space-y-1">
+                  {/* Account Switcher / Login */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileTools(false);
+                      openAccountModal();
+                    }}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-bold text-white bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="truncate">{shortActorLabel}</span>
+                    </span>
+                    <span className="text-[10px] font-semibold text-indigo-200 shrink-0">
+                      {tr('Akun / PIN', 'Account', 'アカウント')}
+                    </span>
+                  </button>
+
+                  {/* Quick Utilities Row: Theme + Language */}
+                  {(onOpenThemeModal || canSwitchLanguage) && (
+                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                      {onOpenThemeModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenThemeModal();
+                          }}
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5"
+                        >
+                          <Palette className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                          <span>{tr('Tema', 'Theme', 'テーマ')}</span>
+                        </button>
+                      )}
+                      {canSwitchLanguage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const order: AppLanguage[] = ['id', 'en', 'ja'];
+                            const next = order[(order.indexOf(lang) + 1) % order.length];
+                            setLang(next);
+                          }}
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/40 text-amber-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <Languages className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                          <span>{LANGUAGE_META[lang].shortLabel}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* PWA Install shortcut inside menu */}
+                  <div className="pt-1 flex justify-stretch [&>button]:w-full [&>button]:justify-center [&>button]:min-h-[40px]">
+                    <PWAInstallButton compactMobile />
+                  </div>
+
+                  {(userRole === 'Manager' || (canViewAudit && onOpenStaffPinModal)) && (
+                    <div className="border-t border-white/10 my-1.5 pt-1.5 space-y-1">
+                      {userRole === 'Manager' && onOpenStaffPinModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenStaffPinModal('online');
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-cyan-200 hover:bg-white/10 flex items-center justify-between gap-2"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
+                            <span>{tx(`Staff Online (${loggedInOnlineCount})`)}</span>
+                          </span>
+                          {editingOnlineCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[10px]">
+                              {tx(`${editingOnlineCount} Edit`)}
+                            </span>
+                          )}
+                        </button>
+                      )}
+                      {userRole === 'Manager' && onOpenStaffPinModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenStaffPinModal('staff');
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-emerald-200 hover:bg-white/10 flex items-center gap-2"
+                        >
+                          <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>{tx('Kelola Staff & PIN')}</span>
+                        </button>
+                      )}
+                      {userRole === 'Manager' && onOpenStaffPinModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenStaffPinModal('permissions');
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-teal-200 hover:bg-white/10 flex items-center gap-2"
+                        >
+                          <Sliders className="w-4 h-4 text-teal-400 shrink-0" />
+                          <span>{tx('Hak Akses Tampilan Role')}</span>
+                        </button>
+                      )}
+                      {canViewAudit && onOpenStaffPinModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenStaffPinModal('audit');
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-indigo-200 hover:bg-white/10 flex items-center gap-2"
+                        >
+                          <History className="w-4 h-4 text-indigo-400 shrink-0" />
+                          <span>{tx('Jejak Audit Input')}</span>
+                        </button>
+                      )}
+                      {userRole === 'Manager' && onOpenFirebaseModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenFirebaseModal();
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-amber-200 hover:bg-white/10 flex items-center gap-2"
+                        >
+                          <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span>{tx('Firebase Console')}</span>
+                        </button>
+                      )}
+                      {userRole === 'Manager' && onOpenVercelModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileTools(false);
+                            onOpenVercelModal();
+                          }}
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold text-cyan-200 hover:bg-white/10 flex items-center gap-2"
+                        >
+                          <svg viewBox="0 0 76 65" className="w-3.5 h-3.5 fill-current text-cyan-300 shrink-0">
+                            <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
+                          </svg>
+                          <span>{tx('Deploy Vercel')}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Desktop View Switchers & Role Controls (md+) */}
@@ -647,6 +683,27 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <History className="w-3.5 h-3.5 text-cyan-300" />
               <span>{tx('Audit Log')}</span>
+            </button>
+          )}
+
+          {/* Google Drive Cross-Device File Sync Button */}
+          {onOpenDriveModal && (
+            <button
+              type="button"
+              onClick={onOpenDriveModal}
+              title={
+                isDriveConnected
+                  ? tr('Google Drive Terhubung — Sinkronisasi File PDF & Lainnya', 'Google Drive Connected — File Sync', 'Google Drive接続済み')
+                  : tr('Hubungkan Google Drive untuk Sinkronisasi File Antar Perangkat', 'Connect Google Drive for Cross-Device File Sync', 'Google Driveに接続してファイル同期')
+              }
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all border shadow-sm cursor-pointer whitespace-nowrap ${
+                isDriveConnected
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 border-emerald-400/45'
+                  : 'bg-white/10 hover:bg-white/20 text-white border-white/25'
+              }`}
+            >
+              <HardDrive className={`w-3.5 h-3.5 ${isDriveConnected ? 'text-emerald-300' : 'text-cyan-300'}`} />
+              <span>{isDriveConnected ? 'Drive ✓' : 'Drive'}</span>
             </button>
           )}
 

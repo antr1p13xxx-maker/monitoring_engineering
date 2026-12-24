@@ -13,33 +13,46 @@ import {
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import configData from '../../firebase-applet-config.json';
 
+export interface FirebaseAppletConfig {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  authDomain: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  measurementId?: string;
+  oAuthClientId?: string;
+  recaptchaSiteKey?: string;
+  firestoreDatabaseId?: string;
+}
+
+const typedConfigData = configData as FirebaseAppletConfig;
+
 // Read active config (with optional localStorage override for flexible in-app configuration)
-const getActiveConfig = () => {
-  if (typeof localStorage === 'undefined') return configData;
+const getActiveConfig = (): FirebaseAppletConfig => {
+  if (typeof localStorage === 'undefined') return typedConfigData;
   try {
     const saved = localStorage.getItem('custom_firebase_config');
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (parsed.projectId === configData.projectId && parsed.apiKey) {
-        return { ...configData, ...parsed };
+      if (parsed.projectId === typedConfigData.projectId && parsed.apiKey) {
+        return { ...typedConfigData, ...parsed };
       }
     }
   } catch (e) {
     console.warn('Error reading custom firebase config from localStorage:', e);
   }
-  return configData;
+  return typedConfigData;
 };
 
-export const firebaseConfig = getActiveConfig();
+export const firebaseConfig: FirebaseAppletConfig = getActiveConfig();
 
 // Initialize Firebase App
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Initialize Firestore with IndexedDB persistent local cache (multi-tab safe)
-const hasNamedDatabase =
-  Boolean(firebaseConfig.firestoreDatabaseId) &&
-  firebaseConfig.firestoreDatabaseId.trim() !== '' &&
-  firebaseConfig.firestoreDatabaseId !== '(default)';
+const namedDatabaseId = (firebaseConfig.firestoreDatabaseId || '').trim();
+const hasNamedDatabase = namedDatabaseId !== '' && namedDatabaseId !== '(default)';
 
 const isBrowser = typeof window !== 'undefined';
 
@@ -66,7 +79,7 @@ function createFirestoreInstance(): Firestore {
       ...transportSettings
     };
     return hasNamedDatabase
-      ? initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId)
+      ? initializeFirestore(app, settings, namedDatabaseId)
       : initializeFirestore(app, settings);
   } catch (err) {
     console.warn('Persistent Firestore cache unavailable, falling back to memory cache:', err);
@@ -76,11 +89,11 @@ function createFirestoreInstance(): Firestore {
         ...transportSettings
       };
       return hasNamedDatabase
-        ? initializeFirestore(app, fallbackSettings, firebaseConfig.firestoreDatabaseId)
+        ? initializeFirestore(app, fallbackSettings, namedDatabaseId)
         : initializeFirestore(app, fallbackSettings);
     } catch {
       return hasNamedDatabase
-        ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+        ? getFirestore(app, namedDatabaseId)
         : getFirestore(app);
     }
   }
@@ -167,7 +180,7 @@ export function reportFirestoreConnected(): void {
   setFirestoreStatus('connected');
 }
 
-export function saveCustomFirebaseConfig(newConfig: Partial<typeof configData>): void {
+export function saveCustomFirebaseConfig(newConfig: Partial<FirebaseAppletConfig>): void {
   try {
     const merged = { ...firebaseConfig, ...newConfig };
     localStorage.setItem('custom_firebase_config', JSON.stringify(merged));

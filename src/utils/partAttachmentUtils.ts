@@ -1,8 +1,29 @@
 import { StandartPartAttachment } from '../types/engineering';
+import {
+  downloadDriveFileBlob,
+  DriveUploadedFile,
+} from '../firebase/googleDriveService';
 
-export const ACCEPTED_PART_FILE_TYPES = 'image/*,.pdf,application/pdf';
-export const MAX_PDF_SIZE_BYTES = 700 * 1024; // 700 KB per PDF (fits safely inside Firestore 1MB limit after base64)
-export const MAX_ROW_ATTACHMENTS_BYTES = 880 * 1024; // ~880 KB total attachment payload per row
+export const ACCEPTED_PART_FILE_TYPES =
+  'image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.dwg,.dxf,.step,.stp,.iges,.igs,.sldprt,.sldasm,.stl,.zip,.rar,.7z,application/pdf';
+export const MAX_PDF_SIZE_BYTES = 700 * 1024; // 700 KB per local PDF fallback (Firestore 1MB doc limit)
+export const MAX_ROW_ATTACHMENTS_BYTES = 880 * 1024; // ~880 KB total local base64 payload per row
+
+export function classifyAttachmentFileType(file: {
+  name?: string;
+  type?: string;
+}): 'image' | 'pdf' | 'other' {
+  const lowerName = String(file.name || '').toLowerCase();
+  const mime = String(file.type || '').toLowerCase();
+  if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) return 'pdf';
+  if (
+    mime.startsWith('image/') ||
+    /\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/i.test(lowerName)
+  ) {
+    return 'image';
+  }
+  return 'other';
+}
 
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -13,7 +34,11 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function getAttachmentsPayloadBytes(attachments: StandartPartAttachment[] = []): number {
-  return attachments.reduce((sum, att) => sum + (att.dataUrl?.length || 0), 0);
+  return attachments.reduce((sum, att) => {
+    // Google Drive attachments store only tiny metadata in Firestore
+    if (att.storageProvider === 'gdrive' && !att.dataUrl) return sum;
+    return sum + (att.dataUrl?.length || 0);
+  }, 0);
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -81,6 +106,31 @@ function compressImageFile(file: File, maxDim = 1280, quality = 0.78): Promise<{
   });
 }
 
+export function buildDrivePartAttachment(
+  uploaded: DriveUploadedFile,
+  options?: {
+    partIndex?: number;
+    partLabel?: string;
+  }
+): StandartPartAttachment {
+  return {
+    id: `att-drv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    partIndex: options?.partIndex,
+    partLabel: options?.partLabel?.trim() || undefined,
+    fileName: uploaded.name,
+    fileType: classifyAttachmentFileType({ name: uploaded.name, type: uploaded.mimeType }),
+    mimeType: uploaded.mimeType || 'application/octet-stream',
+    sizeBytes: uploaded.sizeBytes,
+    dataUrl: '',
+    uploadedAt: uploaded.modifiedTime || new Date().toISOString(),
+    storageProvider: 'gdrive',
+    driveFileId: uploaded.fileId,
+    driveWebViewLink: uploaded.webViewLink,
+    driveDownloadLink: uploaded.webContentLink,
+    sharedPublicly: uploaded.sharedPublicly,
+  };
+}
+
 export async function processPartAttachmentFile(
   file: File,
   options?: {
@@ -89,14 +139,14 @@ export async function processPartAttachmentFile(
     existingAttachments?: StandartPartAttachment[];
   }
 ): Promise<StandartPartAttachment> {
-  const lowerName = file.name.toLowerCase();
-  const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
-  const isImage =
-    file.type.startsWith('image/') ||
-    /\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/i.test(lowerName);
+  const fileType = classifyAttachmentFileType(file);
+  const isPdf = fileType === 'pdf';
+  const isImage = fileType === 'image';
 
   if (!isPdf && !isImage) {
-    throw new Error(`Format "${file.name}" tidak didukung. Pilih file Foto (JPG/PNG/WEBP) atau PDF.`);
+    throw new Error(
+      `Format "${file.name}" perlu dihubungkan ke Google Drive agar tersinkronisasi antar perangkat.`
+    );
   }
 
   let dataUrl = '';
@@ -106,7 +156,7 @@ export async function processPartAttachmentFile(
   if (isPdf) {
     if (file.size > MAX_PDF_SIZE_BYTES) {
       throw new Error(
-        `Ukuran PDF "${file.name}" (${formatFileSize(file.size)}) melebihi batas 700 KB agar dapat tersimpan & tersinkronisasi Cloud.`
+        `Ukuran PDF "${file.name}" (${formatFileSize(file.size)}) melebihi batas lokal 700 KB. Hubungkan Google Drive untuk mengunggah hingga 100 MB.`
       );
     }
     dataUrl = await readFileAsDataUrl(file);
@@ -121,7 +171,7 @@ export async function processPartAttachmentFile(
   const existingBytes = getAttachmentsPayloadBytes(options?.existingAttachments || []);
   if (existingBytes + dataUrl.length > MAX_ROW_ATTACHMENTS_BYTES) {
     throw new Error(
-      `Total ukuran lampiran pada baris ini penuh (maks ~880 KB per baris). Hapus lampiran lama atau unggah PDF yang lebih kecil.`
+      `Total ukuran lampiran lokal pada baris ini penuh (maks ~880 KB). Hubungkan Google Drive agar ukuran tidak dibatasi.`
     );
   }
 
@@ -135,11 +185,13 @@ export async function processPartAttachmentFile(
     sizeBytes,
     dataUrl,
     uploadedAt: new Date().toISOString(),
+    storageProvider: 'local',
   };
 }
 
 export function dataUrlToBlobUrl(dataUrl: string): string | null {
   try {
+    if (!dataUrl || !dataUrl.includes(',')) return null;
     const parts = dataUrl.split(',');
     if (parts.length < 2) return null;
     const mimeMatch = parts[0].match(/:(.*?);/);
@@ -157,7 +209,37 @@ export function dataUrlToBlobUrl(dataUrl: string): string | null {
   }
 }
 
-export function downloadAttachment(att: StandartPartAttachment): void {
+export async function downloadAttachment(att: StandartPartAttachment): Promise<void> {
+  if (att.storageProvider === 'gdrive' || att.driveFileId) {
+    if (att.driveFileId) {
+      try {
+        const { blob } = await downloadDriveFileBlob(att.driveFileId);
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = att.fileName || 'file';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+        return;
+      } catch {
+        // Fallback to direct Google Drive link in new tab if not signed in / expired
+      }
+    }
+    const fallbackUrl = att.driveDownloadLink || att.driveWebViewLink;
+    if (fallbackUrl) {
+      const a = document.createElement('a');
+      a.href = fallbackUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
+  }
+
   const link = document.createElement('a');
   const blobUrl = dataUrlToBlobUrl(att.dataUrl);
   link.href = blobUrl || att.dataUrl;

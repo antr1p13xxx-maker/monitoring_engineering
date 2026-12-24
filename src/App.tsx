@@ -6,6 +6,7 @@ import { KPIView } from './components/KPIView';
 import { AppsScriptCodeView } from './components/AppsScriptCodeView';
 import { DataModal } from './components/DataModal';
 import { UploadModal } from './components/UploadModal';
+import { GoogleDriveSyncModal } from './components/GoogleDriveSyncModal';
 import { CadViewerModal } from './components/CadViewerModal';
 import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { VercelModal } from './components/VercelModal';
@@ -121,6 +122,11 @@ import {
 } from './utils/spkFormat';
 import type { SpkMigrationExecutionResult } from './components/SpkMigrationModal';
 import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
+import {
+  DriveAuthSnapshot,
+  getDriveAuthSnapshot,
+  subscribeDriveAuthState
+} from './firebase/googleDriveService';
 import { 
   EngineeringProject, 
   KPIItem, 
@@ -149,7 +155,8 @@ import {
   Delegation4M1EWorkspace,
   StaffDailyFocusNote,
   StaffDailyFocusWorkspace,
-  MeetingBriefWorkspace
+  MeetingBriefWorkspace,
+  ProjectDriveFile
 } from './types/engineering';
 import { 
   INITIAL_PROJECTS, 
@@ -298,6 +305,7 @@ export default function App() {
   const [unreadByRoom, setUnreadByRoom] = useState<Record<string, number>>({});
   const [latestUnreadChat, setLatestUnreadChat] = useState<TeamChatMessage | null>(null);
   const [isChatBannerDismissed, setIsChatBannerDismissed] = useState<boolean>(false);
+  const [isOfflineBannerVisible, setIsOfflineBannerVisible] = useState<boolean>(false);
   const [viewerNickname, setViewerNickname] = useState<string>(() => {
     try {
       return sessionStorage.getItem('eng_viewer_chat_name') || '';
@@ -513,6 +521,12 @@ export default function App() {
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [uploadSpk, setUploadSpk] = useState<string | null>(null);
+  const [isDriveSyncModalOpen, setIsDriveSyncModalOpen] = useState(false);
+  const [driveAuth, setDriveAuth] = useState<DriveAuthSnapshot>(() => getDriveAuthSnapshot());
+
+  useEffect(() => {
+    return subscribeDriveAuthState((snap) => setDriveAuth(snap));
+  }, []);
 
   const [isCadModalOpen, setIsCadModalOpen] = useState(false);
   const [cadModalData, setCadModalData] = useState<{ spk: string | null; projectName: string; customer: string }>({
@@ -2659,7 +2673,12 @@ export default function App() {
     }
   };
 
-  const handleUploadSuccess = (spk: string, fileUrl: string, fileName: string) => {
+  const handleUploadSuccess = (
+    spk: string,
+    fileUrl: string,
+    fileName: string,
+    driveMeta?: ProjectDriveFile
+  ) => {
     if (isReadOnlyRole(userRole)) {
       showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengunggah file.`, 'error');
       return;
@@ -2668,30 +2687,102 @@ export default function App() {
     const nowStr = formatNowTimestamp();
     const targetProject = projectsRef.current.find((p) => p.SPK === spk);
 
+    const existingDriveFiles = Array.isArray(targetProject?.driveFiles)
+      ? targetProject.driveFiles
+      : [];
+    const stampedMeta: ProjectDriveFile | undefined = driveMeta
+      ? { ...driveMeta, uploadedBy: driveMeta.uploadedBy || actor }
+      : undefined;
+    const nextDriveFiles = stampedMeta
+      ? [
+          stampedMeta,
+          ...existingDriveFiles.filter((f) => f.driveFileId !== stampedMeta.driveFileId)
+        ]
+      : existingDriveFiles;
+
+    let updatedProjectForDb: EngineeringProject | null = null;
     setProjects((prev) =>
       prev.map((p) => {
         if (p.SPK === spk) {
-          return {
+          const updated: EngineeringProject = {
             ...p,
             'File CAD Drive': fileUrl,
+            ...(stampedMeta
+              ? {
+                  driveFileId: stampedMeta.driveFileId,
+                  driveFileName: stampedMeta.fileName,
+                  driveFiles: nextDriveFiles
+                }
+              : {}),
             lastModifiedBy: actor,
             lastModifiedAt: nowStr
           };
+          updatedProjectForDb = updated;
+          return updated;
         }
         return p;
       })
     );
-    updateChecklistInFirestore(spk, 'File CAD Drive', fileUrl, actor).catch((err) => console.warn('Firestore CAD error:', err));
+    if (updatedProjectForDb) {
+      saveProjectToFirestore(updatedProjectForDb).catch((err) =>
+        console.warn('Firestore Drive sync error:', err)
+      );
+    } else {
+      updateChecklistInFirestore(spk, 'File CAD Drive', fileUrl, actor).catch((err) =>
+        console.warn('Firestore CAD error:', err)
+      );
+    }
     appendAuditLog({
       module: 'Monitoring',
       actionType: 'upload',
       target: spk,
-      activity: `Upload file CAD/PDF "${fileName}" pada ${spk}`,
+      activity: `Upload file "${fileName}" pada ${spk}${stampedMeta ? ' (Google Drive)' : ''}`,
       oldValue: targetProject?.['File CAD Drive'] ? 'File sebelumnya' : 'Belum ada file',
       newValue: fileName,
       month: targetProject?.Bulan
     });
-    showToast(`File CAD "${fileName}" tersimpan ke Drive & Firebase untuk ${spk}!`);
+    showToast(
+      stampedMeta
+        ? `File "${fileName}" tersinkron ke Google Drive & semua perangkat untuk ${spk}!`
+        : `Link Drive "${fileName}" tersimpan untuk ${spk}!`
+    );
+  };
+
+  const handleDeleteProjectDriveFile = (spk: string, driveFileId: string, fileName: string) => {
+    if (isReadOnlyRole(userRole)) return;
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+    const targetProject = projectsRef.current.find((p) => p.SPK === spk);
+    if (!targetProject) return;
+
+    const remaining = (targetProject.driveFiles || []).filter(
+      (f) => f.driveFileId !== driveFileId
+    );
+    const nextMain = remaining[0];
+    const updatedProject: EngineeringProject = {
+      ...targetProject,
+      'File CAD Drive': nextMain ? nextMain.webViewLink : '',
+      driveFileId: nextMain ? nextMain.driveFileId : '',
+      driveFileName: nextMain ? nextMain.fileName : '',
+      driveFiles: remaining,
+      lastModifiedBy: actor,
+      lastModifiedAt: nowStr
+    };
+
+    setProjects((prev) => prev.map((p) => (p.SPK === spk ? updatedProject : p)));
+    saveProjectToFirestore(updatedProject).catch((err) =>
+      console.warn('Firestore delete Drive ref error:', err)
+    );
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'delete',
+      target: spk,
+      activity: `Hapus file Google Drive "${fileName}" pada ${spk}`,
+      oldValue: fileName,
+      newValue: nextMain ? `Diganti ke: ${nextMain.fileName}` : 'Kosong',
+      month: targetProject.Bulan
+    });
+    showToast(`File "${fileName}" dihapus dari ${spk} & Google Drive.`, 'info');
   };
 
   const handleUpdateActual = (
@@ -3357,6 +3448,8 @@ export default function App() {
         onlineSessions={activeOnlineSessions}
         externalRolePickerOpen={mobileRolePickerOpen}
         onCloseExternalRolePicker={() => setMobileRolePickerOpen(false)}
+        onOpenDriveModal={() => setIsDriveSyncModalOpen(true)}
+        isDriveConnected={driveAuth.isConnected}
       />
 
       {/* Main Content Viewport */}
@@ -3578,7 +3671,7 @@ export default function App() {
         columns={monitoringColumns}
       />
 
-      {/* CAD File Upload Modal */}
+      {/* Google Drive File Upload Modal */}
       <UploadModal
         isOpen={isUploadModalOpen}
         onClose={() => {
@@ -3586,7 +3679,29 @@ export default function App() {
           setUploadSpk(null);
         }}
         spk={uploadSpk}
+        existingFiles={
+          uploadSpk
+            ? projects.find((p) => p.SPK === uploadSpk)?.driveFiles || []
+            : []
+        }
+        driveAuth={driveAuth}
         onUploadSuccess={handleUploadSuccess}
+        onDeleteProjectFile={
+          isReadOnlyRole(userRole) ? undefined : handleDeleteProjectDriveFile
+        }
+      />
+
+      {/* Global Google Drive File Sync Hub */}
+      <GoogleDriveSyncModal
+        isOpen={isDriveSyncModalOpen}
+        onClose={() => setIsDriveSyncModalOpen(false)}
+        authState={driveAuth}
+        projects={projects}
+        canUpload={!isReadOnlyRole(userRole)}
+        onAttachFileToProject={(spk, fileMeta) =>
+          handleUploadSuccess(spk, fileMeta.webViewLink, fileMeta.fileName, fileMeta)
+        }
+        onNotify={(msg, type) => showToast(msg, type)}
       />
 
       {/* 3D CAD .STEP Viewer Modal */}
@@ -3600,7 +3715,13 @@ export default function App() {
 
       {/* Blinking Incoming Chat Floating Alert Banner */}
       {effectiveRolePermissions.teamChat && !isChatOpen && totalUnreadChatCount > 0 && latestUnreadChat && !isChatBannerDismissed && (
-        <div className="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-5 md:bottom-5 z-[160] sm:w-[340px] animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div
+          className={`fixed left-3 right-3 sm:left-auto sm:right-5 md:bottom-5 z-[160] sm:w-[340px] animate-in fade-in slide-in-from-bottom-3 duration-200 ${
+            isOfflineBannerVisible
+              ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))]'
+              : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
+          }`}
+        >
           <div
             role="button"
             tabIndex={0}
@@ -3656,7 +3777,7 @@ export default function App() {
                 e.stopPropagation();
                 setIsChatBannerDismissed(true);
               }}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 shrink-0"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -3667,10 +3788,10 @@ export default function App() {
       {/* Toast Notification Container */}
       {toast && (
         <div
-          className={`fixed left-3 right-3 sm:left-auto sm:right-5 z-[250] flex flex-col gap-2 pointer-events-none animate-in fade-in slide-in-from-bottom-3 duration-200 ${
+          className={`fixed top-[calc(4.25rem+env(safe-area-inset-top,0px))] left-3 right-3 md:top-auto md:left-auto md:right-5 z-[250] flex flex-col gap-2 pointer-events-none animate-in fade-in slide-in-from-top-2 md:slide-in-from-bottom-3 duration-200 ${
             !isChatOpen && totalUnreadChatCount > 0 && latestUnreadChat && !isChatBannerDismissed
-              ? 'bottom-44 md:bottom-32'
-              : 'bottom-20 md:bottom-5'
+              ? 'md:bottom-36'
+              : 'md:bottom-5'
           }`}
         >
           <div
@@ -3778,7 +3899,7 @@ export default function App() {
         onOpenRolePicker={() => setMobileRolePickerOpen(true)}
       />
       {/* Offline Mode Connectivity Indicator */}
-      <OfflineIndicator />
+      <OfflineIndicator onVisibilityChange={setIsOfflineBannerVisible} />
     </div>
     </I18nProvider>
   );

@@ -1414,8 +1414,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   const renderCompactAlertStrip = (withExitFullscreen = false) => {
     if (!hasCompactAlertStripContent && !withExitFullscreen) return null;
     return (
-      <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {alertEnabled.overdue && overdueProjects.length > 0 && (
             <button
               type="button"
@@ -1548,7 +1548,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto ml-0 sm:ml-auto">
           {(filterOverdueOnly ||
             filterCarryOverOnly ||
             filterPendingNotesOnly ||
@@ -2171,12 +2171,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
       {/* Sub-Navigation Tabs: Monitoring Drawing vs Serah Terima Standart Part vs Analisa Keterlambatan */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-white/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl shadow-sm border border-indigo-100">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+        <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 sm:gap-2 pb-0.5 sm:pb-0 w-full sm:w-auto">
           {rolePermissions.monitoringSpk && (
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('drawingProjects')}
-              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'drawingProjects'
                   ? 'theme-tab-active'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-indigo-50/70'
@@ -2196,7 +2196,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('standartPartHandover')}
-              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'standartPartHandover'
                   ? 'bg-gradient-to-r from-rose-500 via-pink-600 to-amber-500 text-white shadow-lg shadow-rose-500/25'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-rose-50/70'
@@ -2216,7 +2216,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('delayAnalysis')}
-              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'delayAnalysis'
                   ? 'bg-slate-900 text-white shadow-md shadow-slate-900/20'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50/70'
@@ -2237,11 +2237,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           )}
 
           {canDfmaGuideTab && (
-            <div className="inline-flex items-center gap-1">
+            <div className="inline-flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveMonitoringTab('dfmaGuide')}
-                className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+                className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                   activeMonitoringTab === 'dfmaGuide'
                     ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-md shadow-teal-600/25'
                     : 'text-slate-700 hover:text-slate-950 hover:bg-teal-50/80 border border-teal-100'
@@ -2289,7 +2289,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('delegation4m1e')}
-              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'delegation4m1e'
                   ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25'
                   : 'text-slate-700 hover:text-slate-950 hover:bg-indigo-50/80 border border-indigo-100'
@@ -2315,7 +2315,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('staffMonitor')}
-              className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'staffMonitor'
                   ? 'bg-gradient-to-r from-indigo-700 via-blue-700 to-slate-900 text-white shadow-md shadow-indigo-700/25'
                   : 'text-slate-700 hover:text-slate-950 hover:bg-indigo-50/80 border border-indigo-100'
@@ -2340,7 +2340,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('analysis4m1e')}
-              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'analysis4m1e'
                   ? 'bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-md shadow-indigo-900/25 ring-1 ring-amber-400/40'
                   : 'text-slate-700 hover:text-slate-950 hover:bg-indigo-50/80 border border-indigo-100/80'
@@ -2363,7 +2363,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('executiveAnalytics')}
-              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'executiveAnalytics'
                   ? 'bg-slate-900 text-white shadow-md shadow-slate-900/25 ring-1 ring-emerald-400/40'
                   : 'text-slate-700 hover:text-slate-950 hover:bg-emerald-50/80 border border-slate-200'
@@ -2385,7 +2385,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveMonitoringTab('meetingBrief')}
-              className={`col-span-2 sm:col-span-1 min-h-[42px] px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 ${
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
                 activeMonitoringTab === 'meetingBrief'
                   ? 'bg-gradient-to-r from-slate-900 to-indigo-900 text-white shadow-md shadow-indigo-900/25 ring-1 ring-amber-400/50'
                   : 'text-slate-700 hover:text-indigo-900 hover:bg-indigo-50/80 border border-slate-200'
@@ -2560,45 +2560,45 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       ) : (
         <>
           {/* 6 Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-4">
         <div className="bg-white/95 rounded-2xl shadow-sm border border-blue-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600" />
-          <div className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tx('Total Project')}</p>
-              <h3 className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{stats.total}</h3>
-              <p className="text-[11px] text-blue-600 font-semibold mt-1">{tx('Tahun')} {filterYear || tx('Semua')}</p>
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">{tx('Total Project')}</p>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5 sm:mt-1 tabular-nums">{stats.total}</h3>
+              <p className="text-[10px] sm:text-[11px] text-blue-600 font-semibold mt-0.5 sm:mt-1 truncate">{tx('Tahun')} {filterYear || tx('Semua')}</p>
             </div>
-            <div className="p-3 bg-gradient-to-br from-cyan-500 to-blue-600 text-white rounded-xl shadow-md shadow-blue-500/20">
-              <FolderOpen className="w-5 h-5" />
+            <div className="p-2 sm:p-3 bg-gradient-to-br from-cyan-500 to-blue-600 text-white rounded-lg sm:rounded-xl shadow-md shadow-blue-500/20 shrink-0">
+              <FolderOpen className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
         </div>
 
         <div className="bg-white/95 rounded-2xl shadow-sm border border-amber-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />
-          <div className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('On Progress', 'In Progress', '進行中')}</p>
-              <h3 className="text-2xl font-extrabold text-amber-600 mt-1 tabular-nums">{stats.onProgress}</h3>
-              <p className="text-[11px] text-amber-700 font-semibold mt-1">{tr('Aktif Desain', 'Active Design', '設計作業中')}</p>
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">{tr('On Progress', 'In Progress', '進行中')}</p>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-amber-600 mt-0.5 sm:mt-1 tabular-nums">{stats.onProgress}</h3>
+              <p className="text-[10px] sm:text-[11px] text-amber-700 font-semibold mt-0.5 sm:mt-1 truncate">{tr('Aktif Desain', 'Active Design', '設計作業中')}</p>
             </div>
-            <div className="p-3 bg-gradient-to-br from-amber-400 to-orange-500 text-white rounded-xl shadow-md shadow-amber-500/20">
-              <RotateCw className="w-5 h-5 animate-spin-slow" />
+            <div className="p-2 sm:p-3 bg-gradient-to-br from-amber-400 to-orange-500 text-white rounded-lg sm:rounded-xl shadow-md shadow-amber-500/20 shrink-0">
+              <RotateCw className="w-4 h-4 sm:w-5 sm:h-5 animate-spin-slow" />
             </div>
           </div>
         </div>
 
         <div className="bg-white/95 rounded-2xl shadow-sm border border-emerald-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500" />
-          <div className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Selesai (Done)', 'Completed', '完了')}</p>
-              <h3 className="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">{stats.done}</h3>
-              <p className="text-[11px] text-emerald-700 font-semibold mt-1">{tr('Tuntas Rilis', 'Released', '出図完了')}</p>
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">{tr('Selesai (Done)', 'Completed', '完了')}</p>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-emerald-600 mt-0.5 sm:mt-1 tabular-nums">{stats.done}</h3>
+              <p className="text-[10px] sm:text-[11px] text-emerald-700 font-semibold mt-0.5 sm:mt-1 truncate">{tr('Tuntas Rilis', 'Released', '出図完了')}</p>
             </div>
-            <div className="p-3 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-xl shadow-md shadow-emerald-500/20">
-              <CheckCircle2 className="w-5 h-5" />
+            <div className="p-2 sm:p-3 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-lg sm:rounded-xl shadow-md shadow-emerald-500/20 shrink-0">
+              <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
         </div>
@@ -2626,44 +2626,44 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           }`}
         >
           <div className="h-1.5 w-full bg-gradient-to-r from-rose-500 via-pink-500 to-fuchsia-600" />
-          <div className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Overdue', 'Overdue', '期限超過')}</p>
-              <h3 className="text-2xl font-extrabold text-rose-600 mt-1 tabular-nums">{stats.overdue}</h3>
-              <p className="text-[11px] text-rose-700 font-semibold mt-1">
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">{tr('Overdue', 'Overdue', '期限超過')}</p>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-rose-600 mt-0.5 sm:mt-1 tabular-nums">{stats.overdue}</h3>
+              <p className="text-[10px] sm:text-[11px] text-rose-700 font-semibold mt-0.5 sm:mt-1 truncate">
                 {filterOverdueOnly ? tr('Filter Aktif', 'Filter Active', 'フィルター中') : tr('Lewat Target', 'Past Target', '目標超過')}
               </p>
             </div>
-            <div className={`p-3 bg-gradient-to-br from-rose-500 to-pink-600 text-white rounded-xl shadow-md shadow-rose-500/20 ${stats.overdue > 0 ? 'animate-pulse' : ''}`}>
-              <AlertTriangle className="w-5 h-5" />
+            <div className={`p-2 sm:p-3 bg-gradient-to-br from-rose-500 to-pink-600 text-white rounded-lg sm:rounded-xl shadow-md shadow-rose-500/20 shrink-0 ${stats.overdue > 0 ? 'animate-pulse' : ''}`}>
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
         </button>
 
         <div className="bg-white/95 rounded-2xl shadow-sm border border-violet-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-600" />
-          <div className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{tr('Revisi / Menunggu', 'Revision / Waiting', '修正・待機中')}</p>
-              <h3 className="text-2xl font-extrabold text-violet-600 mt-1 tabular-nums">{stats.revisi}</h3>
-              <p className="text-[11px] text-violet-700 font-semibold mt-1">{tr('Feedback Loop', 'Feedback Loop', '修正対応')}</p>
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">{tr('Revisi / Menunggu', 'Revision / Waiting', '修正・待機中')}</p>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-violet-600 mt-0.5 sm:mt-1 tabular-nums">{stats.revisi}</h3>
+              <p className="text-[10px] sm:text-[11px] text-violet-700 font-semibold mt-0.5 sm:mt-1 truncate">{tr('Feedback Loop', 'Feedback Loop', '修正対応')}</p>
             </div>
-            <div className="p-3 bg-gradient-to-br from-violet-500 to-indigo-600 text-white rounded-xl shadow-md shadow-violet-500/20">
-              <Clock3 className="w-5 h-5" />
+            <div className="p-2 sm:p-3 bg-gradient-to-br from-violet-500 to-indigo-600 text-white rounded-lg sm:rounded-xl shadow-md shadow-violet-500/20 shrink-0">
+              <Clock3 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
         </div>
 
         <div className="bg-white/95 rounded-2xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
           <div className="h-1.5 w-full bg-slate-400" />
-          <div className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{formatStatus('Batal')}</p>
-              <h3 className="text-2xl font-extrabold text-slate-700 mt-1 tabular-nums">{stats.batal}</h3>
-              <p className="text-[11px] text-slate-500 font-semibold mt-1">{tr('Dibatalkan', 'Cancelled', '中止済み')}</p>
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">{formatStatus('Batal')}</p>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-700 mt-0.5 sm:mt-1 tabular-nums">{stats.batal}</h3>
+              <p className="text-[10px] sm:text-[11px] text-slate-500 font-semibold mt-0.5 sm:mt-1 truncate">{tr('Dibatalkan', 'Cancelled', '中止済み')}</p>
             </div>
-            <div className="p-3 bg-slate-600 text-white rounded-xl shadow-sm">
-              <XCircle className="w-5 h-5" />
+            <div className="p-2 sm:p-3 bg-slate-600 text-white rounded-lg sm:rounded-xl shadow-sm shrink-0">
+              <XCircle className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </div>
         </div>
@@ -3006,7 +3006,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             {!isReadOnly && (
               <button
                 onClick={onAddClick}
-                className="min-h-[42px] theme-btn-primary font-bold text-xs px-3 sm:px-4 py-2 rounded-xl transition flex items-center justify-center space-x-1.5"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] theme-btn-primary font-bold text-xs px-2.5 sm:px-4 py-2 rounded-xl transition flex items-center justify-center space-x-1.5"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span className="truncate">{tx('Tambah Data')}</span>
@@ -3015,7 +3015,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
             <button
               onClick={onSyncCloud}
-              className="min-h-[42px] bg-gradient-to-r from-slate-800 to-indigo-900 hover:from-slate-700 hover:to-indigo-800 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5"
+              className="min-w-0 w-full sm:w-auto min-h-[42px] bg-gradient-to-r from-slate-800 to-indigo-900 hover:from-slate-700 hover:to-indigo-800 text-white font-bold text-xs px-2.5 sm:px-4 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5"
             >
               <RotateCw className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="truncate">{tr('Sinkron Cloud', 'Sync Cloud', 'クラウド同期')}</span>
@@ -3024,7 +3024,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             {rolePermissions.cadDriveLink && (
               <button
                 onClick={() => onOpenCadViewer('SPK-DEMO', 'Default Machine Assembly', 'Engineering General')}
-                className="min-h-[42px] bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-violet-500/20 transition flex items-center justify-center space-x-1.5"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white font-bold text-xs px-2.5 sm:px-4 py-2 rounded-xl shadow-md shadow-violet-500/20 transition flex items-center justify-center space-x-1.5"
               >
                 <Box className="w-4 h-4 shrink-0" />
                 <span className="truncate">3D CAD Viewer</span>
@@ -3035,7 +3035,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <>
                 <button
                   onClick={handleExportPDF}
-                  className="min-h-[42px] bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
+                  className="min-w-0 w-full sm:w-auto min-h-[42px] bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white font-bold text-xs px-2.5 sm:px-4 py-2 rounded-xl shadow-md shadow-rose-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <FileDown className="w-4 h-4 shrink-0" />
                   <span className="truncate">{tx('Cetak PDF')}</span>
@@ -3043,7 +3043,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
                 <button
                   onClick={handleExportExcel}
-                  className="min-h-[42px] bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
+                  className="min-w-0 w-full sm:w-auto min-h-[42px] bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs px-2.5 sm:px-4 py-2 rounded-xl shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   <span className="truncate">{tr('Ekspor Excel', 'Export Excel', 'Excel出力')}</span>
@@ -3055,7 +3055,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveMonitoringTab('standartPartHandover')}
-                className="min-h-[42px] bg-gradient-to-r from-[#8B2635] via-rose-700 to-pink-600 hover:from-[#721f2b] hover:to-pink-500 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md shadow-rose-900/20 transition flex items-center justify-center space-x-1.5"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] bg-gradient-to-r from-[#8B2635] via-rose-700 to-pink-600 hover:from-[#721f2b] hover:to-pink-500 text-white font-bold text-xs px-2.5 sm:px-3.5 py-2 rounded-xl shadow-md shadow-rose-900/20 transition flex items-center justify-center space-x-1.5"
                 title={tr('Buka Form Serah Terima Standart Part (KMIL/FM-ENG/01-004)', 'Open Standard Part Handover Form (KMIL/FM-ENG/01-004)', '標準部品引渡フォームを開く (KMIL/FM-ENG/01-004)')}
               >
                 <Layers className="w-4 h-4 text-amber-200 shrink-0" />
@@ -3066,7 +3066,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             <button
               type="button"
               onClick={handleToggleDeadlineNotif}
-              className={`min-h-[42px] font-bold text-xs px-3 py-2 rounded-xl border transition flex items-center justify-center space-x-1.5 ${
+              className={`min-w-0 w-full sm:w-auto min-h-[42px] font-bold text-xs px-2.5 sm:px-3 py-2 rounded-xl border transition flex items-center justify-center space-x-1.5 ${
                 deadlineNotifEnabled
                   ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -3080,7 +3080,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               )}
               <span className="truncate">{deadlineNotifEnabled ? tr('Notif H-3 Aktif', 'D-3 Alert On', 'H-3通知オン') : tr('Notif H-3', 'D-3 Alert', 'H-3通知')}</span>
               {dueSoonProjects.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold tabular-nums shrink-0">
                   {dueSoonProjects.length}
                 </span>
               )}
@@ -3090,7 +3090,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsSpkMigrationOpen(true)}
-                className="min-h-[42px] bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs px-3 py-2 rounded-xl transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs px-2.5 sm:px-3 py-2 rounded-xl transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
                 title={tr(
                   'Konversi otomatis nomor SPK lama ke format SPK-YYYY-MM-NNN dengan preview aman',
                   'Bulk-convert legacy SPK numbers to SPK-YYYY-MM-NNN with safe preview',
@@ -3100,7 +3100,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
                 <span className="truncate">{tr('Format SPK', 'SPK Format', 'SPK形式')}</span>
                 {legacySpkCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono font-bold tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono font-bold tabular-nums shrink-0">
                     {legacySpkCount}
                   </span>
                 )}
@@ -3111,12 +3111,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsColumnManagerOpen(true)}
-                className="min-h-[42px] bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 sm:px-3.5 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
+                className="min-w-0 w-full sm:w-auto min-h-[42px] bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-2.5 sm:px-3.5 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5 whitespace-nowrap"
                 title={tr('Tambah kolom baru (mis. APPROVAL KASTAMER), sembunyikan, urutkan, atau hapus kolom tabel', 'Add new columns, hide, reorder, or remove table columns', '列の追加・非表示・並び替え・削除を管理')}
               >
                 <Columns3 className="w-4 h-4 text-cyan-300 shrink-0" />
                 <span className="truncate">{tx('Kelola Kolom')}</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-cyan-200 text-[10px] font-mono font-bold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-cyan-200 text-[10px] font-mono font-bold tabular-nums shrink-0">
                   {visibleColumns.length}
                 </span>
               </button>
@@ -3559,11 +3559,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               } = getProjectChecklistProgress(item, activeChecklistKeys);
               const isChecklistOpen = expandedChecklistSpk === item.SPK;
               const driveUrl = item['File CAD Drive'];
+              const driveFileNameLower = String(item.driveFileName || '').toLowerCase();
               const isPdfDoc =
-                typeof driveUrl === 'string' &&
-                (driveUrl.toLowerCase().includes('.pdf') ||
-                  driveUrl.startsWith('data:application/pdf') ||
-                  driveUrl.includes('/pdf_'));
+                driveFileNameLower.endsWith('.pdf') ||
+                (typeof driveUrl === 'string' &&
+                  (driveUrl.toLowerCase().includes('.pdf') ||
+                    driveUrl.startsWith('data:application/pdf') ||
+                    driveUrl.includes('/pdf_')));
 
               return (
                 <div
@@ -3586,7 +3588,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 >
                   <div className="p-3.5 space-y-3">
                     {/* Card Header Badges */}
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-start min-[420px]:justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold tabular-nums">
                           #{globalIdx}
@@ -3649,7 +3651,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         })()}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                      <div className="flex flex-wrap items-center justify-start min-[420px]:justify-end gap-1 shrink-0">
                         {(isOverdue || isLate) && (
                           <span
                             title={isOverdue ? milestoneStatus.warningMessage : tr('Selesai melewati Target Design', 'Completed past Target Design', '設計目標期限超過後に完了')}
@@ -3939,16 +3941,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     </div>
 
                     {/* Touch Action Dock */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="space-y-2 pt-1">
                       {rolePermissions.cadDriveLink && (
-                        <>
+                        <div className={`grid gap-2 ${driveUrl ? 'grid-cols-2' : 'grid-cols-1'}`}>
                           <button
                             type="button"
                             onClick={() => onOpenCadViewer(item.SPK, item['Nama Project'], item.Customer)}
-                            className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                            className="min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5"
                           >
-                            <Box className="w-4 h-4" />
-                            <span>3D CAD</span>
+                            <Box className="w-4 h-4 shrink-0" />
+                            <span className="truncate">3D CAD</span>
                           </button>
 
                           {driveUrl && (
@@ -3956,52 +3958,52 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                               href={driveUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className={`flex-1 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
+                              className={`min-w-0 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
                                 isPdfDoc
                                   ? 'bg-rose-50 text-rose-700 border-rose-200'
                                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               }`}
                             >
-                              {isPdfDoc ? <FileText className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
-                              <span>{isPdfDoc ? 'PDF' : 'Drive'}</span>
+                              {isPdfDoc ? <FileText className="w-4 h-4 shrink-0" /> : <ExternalLink className="w-4 h-4 shrink-0" />}
+                              <span className="truncate">{isPdfDoc ? 'PDF' : 'Drive'}</span>
                             </a>
                           )}
-                        </>
+                        </div>
                       )}
 
                       {!isReadOnly && (
-                        <>
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => onUploadClick(item.SPK)}
-                            className="min-h-[42px] px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center justify-center gap-1"
+                            className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"
                             title={tx('Upload')}
                           >
-                            <CloudUpload className="w-4 h-4" />
-                            <span>{tx('Upload')}</span>
+                            <CloudUpload className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{tx('Upload')}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => onEditClick(item)}
-                            className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-xs"
+                            className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs"
                             title={tx('Edit')}
                           >
-                            <PenSquare className="w-4 h-4" />
-                            <span>{tx('Edit')}</span>
+                            <PenSquare className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{tx('Edit')}</span>
                           </button>
 
                           {userRole === 'Manager' && (
                             <button
                               type="button"
                               onClick={() => onDeleteClick(item.SPK)}
-                              className="min-h-[42px] min-w-[42px] p-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-xs"
+                              className="min-h-[42px] min-w-[44px] p-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0"
                               title={tx('Hapus')}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
                           )}
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -4165,10 +4167,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         )}
 
         {/* Per-User Quick Column Hide/Show + Dropdown Preset + Sticky Freeze Switcher + Fullscreen Toggle */}
-        <div className="relative z-20 px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="relative z-20 px-3 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 shrink-0">
             {/* Quick Individual Toggle Buttons (Opsi 1) */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-600 mr-0.5 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5 sm:pb-0 w-full sm:w-auto">
+              <span className="text-[11px] font-bold text-slate-600 mr-0.5 whitespace-nowrap shrink-0">
                 {tr('Kolom Identitas:', 'Identity Columns:', '基本列表示：')}
               </span>
               {availableToggleCoreCols.map((tc) => {
@@ -4184,7 +4186,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         ? `${tr('Klik untuk memunculkan kolom', 'Click to show column', '列を表示：')} ${tx(tc.label)}`
                         : `${tr('Klik untuk menyembunyikan kolom', 'Click to hide column', '列を非表示：')} ${tx(tc.label)}`
                     }
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition whitespace-nowrap shrink-0 ${
                       isHidden
                         ? 'bg-slate-100/80 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-white'
                         : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100 shadow-2xs'
@@ -4204,7 +4206,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <button
                   type="button"
                   onClick={() => applyUserColumnPreset('all')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white transition whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white transition whitespace-nowrap shrink-0"
                 >
                   {tr('Tampilkan Semua', 'Show All', 'すべて表示')}
                 </button>
@@ -4212,9 +4214,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </div>
 
             {/* Right Group: Freeze Mode (Opsi 3) + Preset & Checklist Dropdown (Opsi 2) */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
               <div
-                className="flex items-center p-0.5 bg-slate-200/75 rounded-lg border border-slate-200"
+                className="flex items-center p-0.5 bg-slate-200/75 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar max-w-full"
                 title={tr('Atur mode tempel (freeze) kolom kiri saat geser ke kanan', 'Configure left column freeze mode during horizontal scroll', '横スクロール時の左列固定モードを設定')}
               >
                 <button
@@ -5032,11 +5034,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                   {item['File CAD Drive'] &&
                                     (() => {
                                       const driveUrl = item['File CAD Drive'];
+                                      const driveFileNameLower = String(item.driveFileName || '').toLowerCase();
+                                      const fileCount = Array.isArray(item.driveFiles) ? item.driveFiles.length : 0;
                                       const isPdfDoc =
-                                        typeof driveUrl === 'string' &&
-                                        (driveUrl.toLowerCase().includes('.pdf') ||
-                                          driveUrl.startsWith('data:application/pdf') ||
-                                          driveUrl.includes('/pdf_'));
+                                        driveFileNameLower.endsWith('.pdf') ||
+                                        (typeof driveUrl === 'string' &&
+                                          (driveUrl.toLowerCase().includes('.pdf') ||
+                                            driveUrl.startsWith('data:application/pdf') ||
+                                            driveUrl.includes('/pdf_')));
                                       return (
                                         <a
                                           href={driveUrl}
@@ -5048,7 +5053,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                               : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 border-emerald-200'
                                           }`}
                                           title={
-                                            isPdfDoc
+                                            item.driveFileName
+                                              ? `${item.driveFileName}${fileCount > 1 ? ` (+${fileCount - 1})` : ''}`
+                                              : isPdfDoc
                                               ? tr(`Buka File Drawing PDF (${item.SPK})`, `Open PDF Drawing (${item.SPK})`, `PDF図面を開く (${item.SPK})`)
                                               : tr(`Buka File di Drive (${item.SPK})`, `Open File in Drive (${item.SPK})`, `Driveでファイルを開く (${item.SPK})`)
                                           }
@@ -5056,10 +5063,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                           {isPdfDoc ? (
                                             <>
                                               <FileText className="w-3.5 h-3.5 text-rose-600" />
-                                              <span className="text-[10px] font-bold">PDF</span>
+                                              <span className="text-[10px] font-bold">
+                                                PDF{fileCount > 1 ? ` (${fileCount})` : ''}
+                                              </span>
                                             </>
                                           ) : (
-                                            <ExternalLink className="w-3.5 h-3.5" />
+                                            <>
+                                              <ExternalLink className="w-3.5 h-3.5" />
+                                              {fileCount > 1 && (
+                                                <span className="text-[10px] font-bold">{fileCount}</span>
+                                              )}
+                                            </>
                                           )}
                                         </a>
                                       );
