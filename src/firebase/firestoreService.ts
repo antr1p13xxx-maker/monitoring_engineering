@@ -5,7 +5,10 @@ import {
   setDoc, 
   deleteDoc, 
   getDocs, 
-  writeBatch
+  writeBatch,
+  query,
+  orderBy,
+  limit
 } from 'firebase/firestore';
 import {
   db,
@@ -267,6 +270,9 @@ export function subscribeToFirestoreKPIs(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const kpiMap: Record<number, Record<string, number | null>> = {};
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -378,6 +384,9 @@ export function subscribeToFirestoreReviewCost(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: ReviewCostItem[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -415,6 +424,7 @@ export function subscribeToFirestoreReviewCost(
       onUpdate(list);
     },
     (err) => {
+      reportFirestoreError(err);
       console.warn('Firestore Review Cost listener notice:', err.message);
     }
   );
@@ -499,6 +509,9 @@ export function subscribeToFirestoreReviewError(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: ReviewErrorItem[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -534,6 +547,7 @@ export function subscribeToFirestoreReviewError(
       onUpdate(list);
     },
     (err) => {
+      reportFirestoreError(err);
       console.warn('Firestore Review Error listener notice:', err.message);
     }
   );
@@ -614,6 +628,9 @@ export function subscribeToFirestoreStandartParts(
 ) {
   const colRef = collection(db, STANDART_PART_COLLECTION);
   return onSnapshot(colRef, (snapshot) => {
+    if (!snapshot.metadata.fromCache) {
+      reportFirestoreConnected();
+    }
     const list: SerahTerimaStandartPartItem[] = [];
     snapshot.forEach((docSnap) => {
       const data = docSnap.data();
@@ -661,6 +678,7 @@ export function subscribeToFirestoreStandartParts(
     list.sort((a, b) => (a.no || 0) - (b.no || 0));
     onUpdate(list);
   }, (err) => {
+    reportFirestoreError(err);
     console.warn('Firestore Standart Part listener notice:', err.message);
   });
 }
@@ -769,6 +787,9 @@ export function subscribeToFirestoreDesignFeedback(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: DesignFeedbackItem[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -791,6 +812,7 @@ export function subscribeToFirestoreDesignFeedback(
       onUpdate(list);
     },
     (err) => {
+      reportFirestoreError(err);
       console.warn('Firestore Design Feedback listener notice:', err.message);
     }
   );
@@ -876,6 +898,9 @@ export function subscribeToFirestoreApprovals(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: KPIApprovalRequest[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -911,6 +936,7 @@ export function subscribeToFirestoreApprovals(
       onUpdate(list);
     },
     (err) => {
+      reportFirestoreError(err);
       console.warn('Firestore KPI Approvals listener notice:', err.message);
     }
   );
@@ -975,6 +1001,9 @@ export function subscribeToFirestoreStaffAccounts(
   return onSnapshot(
     colRef,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: StaffAccount[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -998,6 +1027,7 @@ export function subscribeToFirestoreStaffAccounts(
       onUpdate(list);
     },
     (err) => {
+      reportFirestoreError(err);
       console.warn('Firestore Staff Accounts listener notice:', err.message);
     }
   );
@@ -1062,9 +1092,13 @@ export function subscribeToFirestoreAuditLogs(
   onUpdate: (items: AuditLog[]) => void
 ) {
   const colRef = collection(db, AUDIT_LOGS_COLLECTION);
+  const auditQuery = query(colRef, orderBy('timestamp', 'desc'), limit(800));
   return onSnapshot(
-    colRef,
+    auditQuery,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: AuditLog[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -1092,6 +1126,7 @@ export function subscribeToFirestoreAuditLogs(
       onUpdate(list);
     },
     (err) => {
+      reportFirestoreError(err);
       console.warn('Firestore Audit Logs listener notice:', err.message);
     }
   );
@@ -1128,9 +1163,13 @@ export function subscribeToFirestoreActiveSessions(
   onUpdate: (sessions: ActiveSessionPresence[]) => void
 ) {
   const colRef = collection(db, ACTIVE_SESSIONS_COLLECTION);
+  const sessionsQuery = query(colRef, orderBy('lastHeartbeat', 'desc'), limit(100));
   return onSnapshot(
-    colRef,
+    sessionsQuery,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const list: ActiveSessionPresence[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -1207,7 +1246,12 @@ export async function removeActiveSessionFromFirestore(sessionId: string): Promi
   const docId = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   if (!docId) return;
   const docRef = doc(db, ACTIVE_SESSIONS_COLLECTION, docId);
-  await deleteDoc(docRef);
+  try {
+    await deleteDoc(docRef);
+  } catch (err) {
+    reportFirestoreError(err);
+    throw err;
+  }
 }
 
 export const TEAM_CHAT_RETENTION_DAYS = 7;
@@ -1264,26 +1308,28 @@ export async function purgeExpiredTeamChatMessages(messageIds: string[]): Promis
 
 /**
  * Real-time listener untuk pesan Chat Tim Engineering yang sedang online.
- * Pesan berusia >= 7 hari otomatis difilter dan dihapus dari Firestore.
+ * Pesan berusia >= 7 hari difilter dari tampilan; pembersihan dijalankan berkala di luar listener.
  */
 export function subscribeToFirestoreTeamChat(
-  onUpdate: (messages: TeamChatMessage[]) => void,
+  onUpdate: (messages: TeamChatMessage[], meta?: { fromCache: boolean }) => void,
   onError?: (err: Error) => void
 ) {
   const colRef = collection(db, TEAM_CHAT_COLLECTION);
+  const chatQuery = query(colRef, orderBy('createdAt', 'desc'), limit(300));
   return onSnapshot(
-    colRef,
+    chatQuery,
     (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
       const nowMs = Date.now();
       const list: TeamChatMessage[] = [];
-      const expiredDocIds: string[] = [];
 
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
         if (data.text && data.createdAt && data.senderName) {
           const createdAtStr = String(data.createdAt);
           if (isChatMessageExpired(createdAtStr, nowMs)) {
-            expiredDocIds.push(docSnap.id);
             return;
           }
           list.push({
@@ -1306,15 +1352,10 @@ export function subscribeToFirestoreTeamChat(
       });
 
       list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      onUpdate(list.slice(-300));
-
-      if (expiredDocIds.length > 0 && !snapshot.metadata.fromCache) {
-        setTimeout(() => {
-          purgeExpiredTeamChatMessages(expiredDocIds).catch(() => {});
-        }, 0);
-      }
+      onUpdate(list.slice(-300), { fromCache: snapshot.metadata.fromCache });
     },
     (error) => {
+      reportFirestoreError(error);
       console.warn('Firestore Team Chat listener notice:', error.message);
       if (onError) onError(error);
     }
@@ -1383,7 +1424,12 @@ export async function deleteTeamChatMessageFromFirestore(messageId: string): Pro
   const docId = messageId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   if (!docId) return;
   const docRef = doc(db, TEAM_CHAT_COLLECTION, docId);
-  await deleteDoc(docRef);
+  try {
+    await deleteDoc(docRef);
+  } catch (err) {
+    reportFirestoreError(err);
+    throw err;
+  }
 }
 
 /**

@@ -614,12 +614,14 @@ export default function App() {
       setRawOnlineSessions(sessions);
     });
 
-    const unsubTeamChat = subscribeToFirestoreTeamChat((msgs) => {
+    const unsubTeamChat = subscribeToFirestoreTeamChat((msgs, meta) => {
       setChatMessages(msgs);
 
       if (!chatInitializedRef.current) {
         msgs.forEach((m) => seenChatIdsRef.current.add(m.id));
-        chatInitializedRef.current = true;
+        if (!meta?.fromCache) {
+          chatInitializedRef.current = true;
+        }
         return;
       }
 
@@ -891,15 +893,21 @@ export default function App() {
     const hbInterval = setInterval(() => publishPresence(true), 60_000);
     const handleVisibilityOrFocus = () => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        publishPresence(false);
+        const shouldForce = Date.now() - lastPresenceAtRef.current >= 15_000;
+        publishPresence(shouldForce);
       }
     };
+    const handleOnlinePresence = () => {
+      publishPresence(true);
+    };
     window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnlinePresence);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       clearInterval(hbInterval);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnlinePresence);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [
