@@ -249,10 +249,45 @@ export default function App() {
     }
     return INITIAL_STAFF_ACCOUNTS;
   });
-  const [activeStaff, setActiveStaff] = useState<StaffAccount | null>(null);
+  const staffAccountsSyncedRef = useRef<boolean>(false);
+  const [activeStaff, setActiveStaff] = useState<StaffAccount | null>(() => {
+    try {
+      const rawSession = localStorage.getItem('eng_active_staff_session');
+      if (!rawSession) return null;
+      const parsed = JSON.parse(rawSession) as {
+        id?: string;
+        name?: string;
+        role?: UserRole;
+        isActive?: boolean;
+      };
+      if (!parsed || typeof parsed.id !== 'string' || !parsed.id || parsed.isActive === false) {
+        return null;
+      }
+      const fromCache = staffAccounts.find((s) => s.id === parsed.id);
+      if (fromCache) {
+        return fromCache.isActive ? fromCache : null;
+      }
+      if (typeof parsed.name === 'string' && typeof parsed.role === 'string' && parsed.role !== 'Viewer') {
+        return {
+          id: parsed.id,
+          name: parsed.name,
+          role: parsed.role as StaffAccount['role'],
+          pin: '',
+          isActive: true,
+          createdAt: '',
+          updatedAt: ''
+        };
+      }
+    } catch {
+      // ignore corrupted session storage
+    }
+    return null;
+  });
   const [guestMode, setGuestMode] = useState<'Viewer' | 'Tamu'>(() => {
     try {
-      const saved = sessionStorage.getItem('eng_guest_role_mode');
+      const saved =
+        sessionStorage.getItem('eng_guest_role_mode') ||
+        localStorage.getItem('eng_guest_role_mode');
       if (saved === 'Tamu' || saved === 'Viewer') return saved;
     } catch {
       // ignore
@@ -294,7 +329,18 @@ export default function App() {
     }
     return 'Desktop / PC';
   });
-  const [sessionLoggedInAt, setSessionLoggedInAt] = useState<string>(() => new Date().toISOString());
+  const [sessionLoggedInAt, setSessionLoggedInAt] = useState<string>(() => {
+    try {
+      const rawSession = localStorage.getItem('eng_active_staff_session');
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession) as { loggedInAt?: string };
+        if (parsed?.loggedInAt) return parsed.loggedInAt;
+      }
+    } catch {
+      // ignore
+    }
+    return new Date().toISOString();
+  });
   const [childEditingTarget, setChildEditingTarget] = useState<string | null>(null);
   const [rawOnlineSessions, setRawOnlineSessions] = useState<ActiveSessionPresence[]>([]);
   const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
@@ -615,6 +661,7 @@ export default function App() {
       if (!isMounted) return;
       unsubStaff = subscribeToFirestoreStaffAccounts((items) => {
         if (items.length > 0) {
+          staffAccountsSyncedRef.current = true;
           setStaffAccounts(items);
         }
       });
@@ -959,7 +1006,14 @@ export default function App() {
     if (activeStaff) {
       const matched = staffAccounts.find((s) => s.id === activeStaff.id);
       if (!matched || !matched.isActive) {
+        // Wait for live Firestore staff list before invalidating a restored session
+        if (!staffAccountsSyncedRef.current) return;
         setActiveStaff(null);
+        try {
+          localStorage.removeItem('eng_active_staff_session');
+        } catch {
+          // ignore
+        }
         showToast('Akun staff Anda telah dinonaktifkan atau dihapus oleh Manager. Sesi kembali ke Viewer.', 'error');
       } else if (
         matched.pin !== activeStaff.pin ||
@@ -967,6 +1021,20 @@ export default function App() {
         matched.name !== activeStaff.name
       ) {
         setActiveStaff(matched);
+        try {
+          localStorage.setItem(
+            'eng_active_staff_session',
+            JSON.stringify({
+              id: matched.id,
+              name: matched.name,
+              role: matched.role,
+              isActive: matched.isActive,
+              loggedInAt: sessionLoggedInAt
+            })
+          );
+        } catch {
+          // ignore
+        }
       }
     }
   }, [staffAccounts]);
@@ -1363,8 +1431,23 @@ export default function App() {
 
   // Staff Login / Logout & Manager PIN Administration Handlers
   const handleStaffLogin = (staff: StaffAccount) => {
+    const loggedInAt = new Date().toISOString();
     setActiveStaff(staff);
-    setSessionLoggedInAt(new Date().toISOString());
+    setSessionLoggedInAt(loggedInAt);
+    try {
+      localStorage.setItem(
+        'eng_active_staff_session',
+        JSON.stringify({
+          id: staff.id,
+          name: staff.name,
+          role: staff.role,
+          isActive: staff.isActive,
+          loggedInAt
+        })
+      );
+    } catch {
+      // ignore
+    }
     showToast(`Login berhasil sebagai ${staff.name} (${staff.role}). Setiap perubahan tercatat atas nama Anda.`, 'success');
   };
 
@@ -1372,7 +1455,9 @@ export default function App() {
     setActiveStaff(null);
     setGuestMode(targetGuestMode);
     try {
+      localStorage.removeItem('eng_active_staff_session');
       sessionStorage.setItem('eng_guest_role_mode', targetGuestMode);
+      localStorage.setItem('eng_guest_role_mode', targetGuestMode);
     } catch {
       // ignore
     }
