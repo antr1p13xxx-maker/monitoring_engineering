@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChecklistKey, DelayFishboneCategory, EngineeringProject, MonitoringColumnConfig, ProjectPendingNote, RoleViewPermissions, UserRole } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED } from '../utils/roleAccess';
-import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists, getCurrentIndonesianMonthName } from '../data/initialData';
+import { CHECKLIST_KEYS, CHECKLIST_PRESETS, MONTH_FULL_NAMES, MONTH_NAMES, getProjectRequiredChecklists, getCurrentIndonesianMonthName, getLocalIsoDateString } from '../data/initialData';
 import { getActiveChecklistKeys, getCustomFormColumns } from '../utils/monitoringColumns';
 import { FISHBONE_BRANCHES, getDelayedProjectInfo } from '../utils/delayAnalysis';
 import {
@@ -94,7 +94,7 @@ export const DataModal: React.FC<DataModalProps> = ({
       });
     } else {
       const now = new Date();
-      const today = now.toISOString().split('T')[0];
+      const today = getLocalIsoDateString(now);
       const currentMonthName = getCurrentIndonesianMonthName(now);
       const currentYear = now.getFullYear();
       const currentMonthNum = now.getMonth() + 1;

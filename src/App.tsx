@@ -121,7 +121,7 @@ import {
   resolveProjectYearAndMonth
 } from './utils/spkFormat';
 import type { SpkMigrationExecutionResult } from './components/SpkMigrationModal';
-import { isFirestoreQuotaExceeded } from './firebase/firebaseConfig';
+import { isFirestoreQuotaExceeded, subscribeFirestoreStatus } from './firebase/firebaseConfig';
 import {
   DriveAuthSnapshot,
   getDriveAuthSnapshot,
@@ -169,7 +169,8 @@ import {
   INITIAL_STANDART_PART_HANDOVERS,
   MONTH_FULL_NAMES,
   getCurrentIndonesianMonthName,
-  getCurrentYearString
+  getCurrentYearString,
+  getLocalIsoDateString
 } from './data/initialData';
 import {
   getActiveChecklistKeys,
@@ -576,18 +577,33 @@ export default function App() {
   currentSessionIdRef.current = sessionId;
   const seenChatIdsRef = useRef<Set<string>>(new Set());
   const chatInitializedRef = useRef<boolean>(false);
+  const hasReceivedServerProjectsRef = useRef<boolean>(false);
+  const projectsHydratedRef = useRef<boolean>(false);
+  const [isProjectsSyncing, setIsProjectsSyncing] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? false : navigator.onLine
+  );
 
   // Initialize Service Worker & IndexedDB Offline Sync Queue Runtime
+  // Always hydrate durable IndexedDB project cache on startup before live server arrives
   useEffect(() => {
+    let active = true;
     const cleanup = initOfflineSyncRuntime();
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      readCachedDataFromIndexedDB<EngineeringProject[]>('eng_projects').then((cached) => {
-        if (Array.isArray(cached) && cached.length > 0) {
+    readCachedDataFromIndexedDB<EngineeringProject[]>('eng_projects')
+      .then((cached) => {
+        if (!active) return;
+        if (Array.isArray(cached) && cached.length > 0 && !hasReceivedServerProjectsRef.current) {
           setProjects(cached);
         }
+      })
+      .finally(() => {
+        if (active) {
+          projectsHydratedRef.current = true;
+        }
       });
-    }
-    return cleanup;
+    return () => {
+      active = false;
+      cleanup();
+    };
   }, []);
 
   // Real-time Firestore listener for Staff Accounts, Audit Logs, Presence & Team Chat
@@ -955,47 +971,9 @@ export default function App() {
     }
   }, [staffAccounts]);
 
-  // Real-time Google Firebase Firestore Integration
+  // Real-time KPI Listener (scoped to activeYear so switching years never resets projects listener)
   useEffect(() => {
-    // 1. Seed database jika Firestore masih kosong pada instalasi awal
-    seedFirestoreIfEmpty(INITIAL_PROJECTS);
     seedKPIsIfEmpty(activeYear, getBaseKPITemplate());
-
-    // 2. Real-time Project Listener dari Firestore (overlay pending offline IndexedDB mutations agar tidak tertimpa)
-    const unsubProjects = subscribeToFirestoreProjects(async (firestoreProjects) => {
-      if (firestoreProjects && firestoreProjects.length > 0) {
-        const pending = await getAllPendingMutations();
-        if (pending.length === 0) {
-          setProjects(firestoreProjects);
-          return;
-        }
-        const merged = [...firestoreProjects];
-        pending.forEach((mut) => {
-          if (mut.type === 'project_save' && mut.payload?.project) {
-            const p = mut.payload.project as EngineeringProject;
-            const idx = merged.findIndex((x) => x.SPK === p.SPK);
-            if (idx >= 0) merged[idx] = p;
-            else merged.unshift(p);
-          } else if (mut.type === 'checklist_update' && mut.payload?.spk) {
-            const { spk, checklistKey, value, lastModifiedBy } = mut.payload;
-            const idx = merged.findIndex((x) => x.SPK === spk);
-            if (idx >= 0) {
-              merged[idx] = {
-                ...merged[idx],
-                [checklistKey]: value,
-                ...(lastModifiedBy ? { lastModifiedBy } : {}),
-              };
-            }
-          } else if (mut.type === 'project_delete' && mut.payload?.spk) {
-            const idx = merged.findIndex((x) => x.SPK === mut.payload.spk);
-            if (idx >= 0) merged.splice(idx, 1);
-          }
-        });
-        setProjects(merged);
-      }
-    });
-
-    // 3. Real-time KPI Listener dari Firestore
     const unsubKpis = subscribeToFirestoreKPIs(activeYear, (kpiMap) => {
       if (Object.keys(kpiMap).length > 0) {
         setAllYearsData((prev) => {
@@ -1013,6 +991,76 @@ export default function App() {
         });
       }
     });
+    return () => {
+      unsubKpis();
+    };
+  }, [activeYear]);
+
+  // Clear initial cloud sync indicator automatically if offline, quota exceeded, or handshake stalls
+  useEffect(() => {
+    if (!isProjectsSyncing) return;
+    const safetyTimer = window.setTimeout(() => {
+      setIsProjectsSyncing(false);
+    }, 12000);
+    const unsubStatus = subscribeFirestoreStatus((status) => {
+      if (status === 'offline' || status === 'quota_exceeded') {
+        setIsProjectsSyncing(false);
+      }
+    });
+    return () => {
+      window.clearTimeout(safetyTimer);
+      unsubStatus();
+    };
+  }, [isProjectsSyncing]);
+
+  // Real-time Google Firebase Firestore Integration (persistent across KPI year switches)
+  useEffect(() => {
+    // 1. Seed database jika Firestore masih kosong pada instalasi awal
+    seedFirestoreIfEmpty(INITIAL_PROJECTS);
+
+    // 2. Real-time Project Listener dari Firestore (overlay pending offline IndexedDB mutations agar tidak tertimpa)
+    const unsubProjects = subscribeToFirestoreProjects(
+      async (firestoreProjects, meta) => {
+        if (!meta?.fromCache) {
+          hasReceivedServerProjectsRef.current = true;
+          projectsHydratedRef.current = true;
+          setIsProjectsSyncing(false);
+        }
+        if (firestoreProjects && firestoreProjects.length > 0) {
+          const pending = await getAllPendingMutations();
+          if (pending.length === 0) {
+            setProjects(firestoreProjects);
+            return;
+          }
+          const merged = [...firestoreProjects];
+          pending.forEach((mut) => {
+            if (mut.type === 'project_save' && mut.payload?.project) {
+              const p = mut.payload.project as EngineeringProject;
+              const idx = merged.findIndex((x) => x.SPK === p.SPK);
+              if (idx >= 0) merged[idx] = p;
+              else merged.unshift(p);
+            } else if (mut.type === 'checklist_update' && mut.payload?.spk) {
+              const { spk, checklistKey, value, lastModifiedBy } = mut.payload;
+              const idx = merged.findIndex((x) => x.SPK === spk);
+              if (idx >= 0) {
+                merged[idx] = {
+                  ...merged[idx],
+                  [checklistKey]: value,
+                  ...(lastModifiedBy ? { lastModifiedBy } : {}),
+                };
+              }
+            } else if (mut.type === 'project_delete' && mut.payload?.spk) {
+              const idx = merged.findIndex((x) => x.SPK === mut.payload.spk);
+              if (idx >= 0) merged.splice(idx, 1);
+            }
+          });
+          setProjects(merged);
+        }
+      },
+      () => {
+        setIsProjectsSyncing(false);
+      }
+    );
 
     // 4. Real-time Review Cost Listener (seluruh project & bulan dinamis)
     let isCostMounted = true;
@@ -1131,7 +1179,6 @@ export default function App() {
       isErrorMounted = false;
       isFeedbackMounted = false;
       unsubProjects();
-      unsubKpis();
       if (unsubCost) unsubCost();
       if (unsubError) unsubError();
       unsubStandartParts();
@@ -1148,10 +1195,11 @@ export default function App() {
       unsubStaffDailyFocus();
       unsubMeetingBrief();
     };
-  }, [activeYear]);
+  }, []);
 
   // Persist projects to localStorage and IndexedDB as durable offline cache
   useEffect(() => {
+    if (!projectsHydratedRef.current) return;
     try {
       localStorage.setItem('eng_projects', JSON.stringify(projects));
     } catch (e) {
@@ -1766,12 +1814,12 @@ export default function App() {
         'Nomor PO': formData['Nomor PO'] || `PO/${new Date().getFullYear()}/${String(projects.length + 1).padStart(3, '0')}`,
         Customer: formData.Customer || 'Klien Baru',
         Status: (formData.Status as any) || 'In Progress',
-        'Delivery Time': formData['Delivery Time'] || new Date().toISOString().split('T')[0],
+        'Delivery Time': formData['Delivery Time'] || getLocalIsoDateString(),
         'Nama Project': formData['Nama Project'] || 'Project Baru',
         PIC: formData.PIC || 'Engineer',
         'Qty Drawing': formData['Qty Drawing'] || 1,
-        'Permintaan Drawing/Design': formData['Permintaan Drawing/Design'] || new Date().toISOString().split('T')[0],
-        'Target Design': formData['Target Design'] || new Date().toISOString().split('T')[0],
+        'Permintaan Drawing/Design': formData['Permintaan Drawing/Design'] || getLocalIsoDateString(),
+        'Target Design': formData['Target Design'] || getLocalIsoDateString(),
         'Tanggal Penyelesaian': formData['Tanggal Penyelesaian'] || '',
         'Aktual Engineering': formData['Aktual Engineering'] || '',
         'File CAD Drive': formData['File CAD Drive'] || '',
@@ -3465,6 +3513,7 @@ export default function App() {
         {currentView === 'monitoring' && (
           <MonitoringView
             projects={projects}
+            isProjectsSyncing={isProjectsSyncing}
             userRole={userRole}
             rolePermissions={effectiveRolePermissions}
             activeMonitoringTab={monitoringSubTab}

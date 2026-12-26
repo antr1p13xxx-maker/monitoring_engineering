@@ -17,6 +17,7 @@ import {
 } from '../types/engineering';
 import { getDelayedProjectInfo } from './delayAnalysis';
 import { parseMilestoneLocalDate } from './milestoneOverdue';
+import { DEFAULT_WLA_CONFIG, normalizeWlaConfig } from './wlaAnalysis';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
@@ -187,7 +188,11 @@ export const DEFAULT_EXECUTIVE_WORKSPACE: ExecutiveAnalyticsWorkspace = {
   calibration: { ...DEFAULT_EXECUTIVE_CALIBRATION },
   eightDReports: [],
   spcDatasets: [],
-  copqNotes: {}
+  copqNotes: {},
+  wlaConfig: {
+    norms: { ...DEFAULT_WLA_CONFIG.norms },
+    routineTasks: DEFAULT_WLA_CONFIG.routineTasks.map((t) => ({ ...t }))
+  }
 };
 
 export function normalizeExecutiveWorkspace(raw?: unknown): ExecutiveAnalyticsWorkspace {
@@ -196,7 +201,8 @@ export function normalizeExecutiveWorkspace(raw?: unknown): ExecutiveAnalyticsWo
       calibration: { ...DEFAULT_EXECUTIVE_CALIBRATION },
       eightDReports: [],
       spcDatasets: [],
-      copqNotes: {}
+      copqNotes: {},
+      wlaConfig: normalizeWlaConfig(undefined)
     };
   }
   const obj = raw as Partial<ExecutiveAnalyticsWorkspace>;
@@ -224,6 +230,7 @@ export function normalizeExecutiveWorkspace(raw?: unknown): ExecutiveAnalyticsWo
     eightDReports,
     spcDatasets,
     copqNotes,
+    wlaConfig: normalizeWlaConfig(obj.wlaConfig),
     updatedBy: obj.updatedBy,
     updatedAt: obj.updatedAt
   };

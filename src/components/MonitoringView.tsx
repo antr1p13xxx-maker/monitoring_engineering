@@ -254,6 +254,7 @@ interface MonitoringViewProps {
   staffAccounts?: StaffAccount[];
   activeStaff?: StaffAccount | null;
   actorLabel?: string;
+  isProjectsSyncing?: boolean;
   onMigrateSpks?: (
     pairs: Array<{ oldSpk: string; newSpk: string }>
   ) => Promise<SpkMigrationExecutionResult>;
@@ -261,6 +262,7 @@ interface MonitoringViewProps {
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
   projects,
+  isProjectsSyncing = false,
   userRole,
   onAddClick,
   onEditClick,
@@ -983,33 +985,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     return [val];
   };
 
-  const availableProjectYears = useMemo(() => {
-    const yearSet = new Set<string>(['2023', '2024', '2025', '2026', '2027', '2028', '2029', '2030', getCurrentYearString()]);
-    projects.forEach((p) => {
-      const dateCandidates = [
-        p['Delivery Time'],
-        p['Target Design'],
-        p['Permintaan Drawing/Design'],
-        p['Tanggal Penyelesaian']
-      ];
-      dateCandidates.forEach((ds) => {
-        const m = /^(\d{4})/.exec(String(ds || '').trim());
-        if (m) yearSet.add(m[1]);
-      });
-      const spkMatch = /(20\d{2})/.exec(String(p.SPK || ''));
-      if (spkMatch) yearSet.add(spkMatch[1]);
-    });
-    return Array.from(yearSet).sort((a, b) => a.localeCompare(b));
-  }, [projects]);
-
-  // Helper to resolve project year & month index for cross-month carry-over detection
+  // Helper to resolve project year & month index for cross-month carry-over & Excel/Indonesian date formats
   const parseDateYearMonth = (raw?: string | null): { year: number; monthIdx: number } | null => {
     const s = String(raw ?? '').trim();
     if (!s) return null;
-    const iso = /^(\d{4})-(\d{1,2})/.exec(s);
+    const iso = /^(\d{4})[-/.](\d{1,2})/.exec(s);
     if (iso) {
       const y = Number(iso[1]);
       const m = Number(iso[2]) - 1;
+      if (y >= 2000 && y <= 2100) {
+        return { year: y, monthIdx: m >= 0 && m <= 11 ? m : -1 };
+      }
+    }
+    const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(s);
+    if (dmy) {
+      const m = Number(dmy[2]) - 1;
+      const y = Number(dmy[3]);
       if (y >= 2000 && y <= 2100) {
         return { year: y, monthIdx: m >= 0 && m <= 11 ? m : -1 };
       }
@@ -1021,6 +1012,25 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
     return null;
   };
+
+  const availableProjectYears = useMemo(() => {
+    const yearSet = new Set<string>(['2023', '2024', '2025', '2026', '2027', '2028', '2029', '2030', getCurrentYearString()]);
+    projects.forEach((p) => {
+      const dateCandidates = [
+        p['Delivery Time'],
+        p['Target Design'],
+        p['Permintaan Drawing/Design'],
+        p['Tanggal Penyelesaian']
+      ];
+      dateCandidates.forEach((ds) => {
+        const parsed = parseDateYearMonth(ds);
+        if (parsed) yearSet.add(String(parsed.year));
+      });
+      const spkMatch = /(20\d{2})/.exec(String(p.SPK || ''));
+      if (spkMatch) yearSet.add(spkMatch[1]);
+    });
+    return Array.from(yearSet).sort((a, b) => a.localeCompare(b));
+  }, [projects]);
 
   const getNormalizedProjectMonth = (project: EngineeringProject): string => {
     const normalized = normalizeIndonesianMonthName(project.Bulan);
@@ -2555,6 +2565,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onlineSessions={onlineSessions}
           staffDailyFocusWorkspace={staffDailyFocusWorkspace || { notes: [] }}
           availableChecklistKeys={activeChecklistKeys}
+          calibration={executiveWorkspace?.calibration}
           canExportData={rolePermissions.exportData}
           onJumpToSpk={handleJumpToSpk}
           onJumpToDelegation={() => {
@@ -2597,6 +2608,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           userRole={userRole}
           actorLabel={actorLabel || 'Manager'}
           projects={projects}
+          staffAccounts={staffAccounts}
+          delegationTasks={delegation4m1eWorkspace?.tasks || []}
           standartPartList={standartPartList}
           reviewCostList={reviewCostList}
           reviewErrorList={reviewErrorList}
@@ -4593,7 +4606,25 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <tr>
                   <td colSpan={Math.max(1, visibleColumns.length)} className="p-8 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-3 max-w-xl mx-auto">
-                      {yearEndHandoffInfo ? (
+                      {isProjectsSyncing ? (
+                        <div className="flex flex-col items-center gap-2 py-2">
+                          <RotateCw className="w-5 h-5 text-blue-600 animate-spin" />
+                          <p className="text-xs font-bold text-slate-700">
+                            {tr(
+                              'Menyinkronkan data terbaru dari cloud...',
+                              'Syncing latest data from cloud...',
+                              'クラウドから最新データを同期中...'
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {tr(
+                              'Mohon tunggu sebentar, daftar proyek bulan berjalan akan otomatis tampil.',
+                              'Please wait a moment, current month projects will appear automatically.',
+                              'しばらくお待ちください。当月の案件が自動的に表示されます。'
+                            )}
+                          </p>
+                        </div>
+                      ) : yearEndHandoffInfo ? (
                         <>
                           <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-indigo-50 text-indigo-600">
                             <History className="w-5 h-5" />
@@ -4665,26 +4696,58 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         </>
                       ) : (
                         <>
-                          <span className="italic">
-                            {filterMonth !== 'ALL'
-                              ? tr(`Belum ada proyek pada filter bulan ${filterMonth}.`, `No projects found for month filter ${formatMonth(filterMonth)}.`, `選択月（${formatMonth(filterMonth)}）の案件はありません。`)
-                              : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
-                          </span>
-                          {filterMonth !== 'ALL' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFilterMonth('ALL');
-                                setFilterCarryOverOnly(false);
-                                setFilterPendingNotesOnly(false);
-                                setFilterIncompleteChecklistOnly(false);
-                                setCurrentPage(1);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
-                            >
-                              {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
-                            </button>
-                          )}
+                          <div className="space-y-1">
+                            <p className="italic">
+                              {filterMonth !== 'ALL'
+                                ? tr(
+                                    `Belum ada proyek pada filter bulan ${filterMonth}${filterYear ? ` ${filterYear}` : ''}.`,
+                                    `No projects found for ${formatMonth(filterMonth)}${filterYear ? ` ${filterYear}` : ''}.`,
+                                    `選択期間（${filterYear ? `${filterYear}年` : ''}${formatMonth(filterMonth)}）の案件はありません。`
+                                  )
+                                : tr('Tidak ada proyek yang sesuai dengan kriteria filter.', 'No projects match the current filter criteria.', 'フィルター条件に一致する案件がありません。')}
+                            </p>
+                            {filterMonth !== 'ALL' && projects.length > 0 && (
+                              <p className="text-[11px] text-slate-400">
+                                {tr(
+                                  `Tersedia ${projects.length} proyek total pada database. Pastikan tanggal/zona waktu perangkat sudah sesuai.`,
+                                  `${projects.length} total projects exist in the database. Verify your device date/timezone.`,
+                                  `データベースに全${projects.length}件の案件があります。端末の日付・タイムゾーンをご確認ください。`
+                                )}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {filterMonth !== 'ALL' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFilterMonth('ALL');
+                                  setFilterCarryOverOnly(false);
+                                  setFilterPendingNotesOnly(false);
+                                  setFilterIncompleteChecklistOnly(false);
+                                  setCurrentPage(1);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+                              >
+                                {tr('Tampilkan Semua Bulan', 'Show All Months', 'すべての月を表示')}
+                              </button>
+                            )}
+                            {(searchQuery.trim() !== '' || filterStatus !== '' || filterDueSoonOnly || filterOverdueOnly) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSearchQuery('');
+                                  setFilterStatus('');
+                                  setFilterDueSoonOnly(false);
+                                  setFilterOverdueOnly(false);
+                                  setCurrentPage(1);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-semibold text-xs transition"
+                              >
+                                {tr('Reset Filter', 'Reset Filters', 'フィルター解除')}
+                              </button>
+                            )}
+                          </div>
                         </>
                       )}
                     </div>

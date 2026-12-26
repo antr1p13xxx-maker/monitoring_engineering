@@ -3,6 +3,7 @@ import {
   AuditLog,
   ChecklistKey,
   EngineeringProject,
+  ExecutiveCalibration,
   FourM1EDelegationTask,
   SerahTerimaStandartPartItem,
   StaffAccount,
@@ -179,9 +180,14 @@ export function computeStaffActivitySummaries(params: {
   onlineSessions: ActiveSessionPresence[];
   dailyFocusNotes: StaffDailyFocusNote[];
   availableChecklistKeys: ChecklistKey[];
+  calibration?: Partial<ExecutiveCalibration>;
   referenceDate?: Date;
 }): StaffActivitySummary[] {
   const refDate = params.referenceDate || new Date();
+  const maxSpkOverload = Math.max(2, Number(params.calibration?.maxActiveSpkPerPic) || 5);
+  const maxQtyOverload = Math.max(20, Number(params.calibration?.maxActiveQtyPerPic) || 120);
+  const highSpkThreshold = Math.max(2, Math.ceil(maxSpkOverload * 0.6));
+  const highQtyThreshold = Math.max(10, Math.ceil(maxQtyOverload * 0.5));
   const todayIso = getTodayIsoDate(refDate);
   const sevenDaysAgoMs = refDate.getTime() - 7 * 24 * 60 * 60 * 1000;
   const roleOrder: Record<UserRole, number> = {
@@ -336,15 +342,15 @@ export function computeStaffActivitySummaries(params: {
         statusFlag = 'Kendala';
       } else if (
         overdueProjectCount >= 2 ||
-        activeProjectCount >= 5 ||
-        activeQtyDrawing >= 120 ||
+        activeProjectCount >= maxSpkOverload ||
+        activeQtyDrawing >= maxQtyOverload ||
         overdueDelegationCount >= 2
       ) {
         statusFlag = 'Overload';
       } else if (
         overdueProjectCount === 1 ||
-        activeProjectCount >= 3 ||
-        activeQtyDrawing >= 60 ||
+        activeProjectCount >= highSpkThreshold ||
+        activeQtyDrawing >= highQtyThreshold ||
         openDelegationCount >= 3
       ) {
         statusFlag = 'Tinggi';

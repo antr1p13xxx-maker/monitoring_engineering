@@ -113,7 +113,7 @@ async function executeOrQueueOffline(params: {
  * Real-time listener untuk semua data proyek monitoring engineering.
  */
 export function subscribeToFirestoreProjects(
-  onUpdate: (projects: EngineeringProject[]) => void,
+  onUpdate: (projects: EngineeringProject[], meta?: { fromCache: boolean }) => void,
   onError?: (err: Error) => void
 ) {
   const colRef = collection(db, PROJECTS_COLLECTION);
@@ -130,7 +130,7 @@ export function subscribeToFirestoreProjects(
       });
       // Urutkan berdasarkan No
       projects.sort((a, b) => (Number(a.No) || 0) - (Number(b.No) || 0));
-      onUpdate(projects);
+      onUpdate(projects, { fromCache: snapshot.metadata.fromCache });
     },
     (error) => {
       reportFirestoreError(error);

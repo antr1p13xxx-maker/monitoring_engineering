@@ -12,12 +12,15 @@ import {
   FmeaDomain,
   FmeaItem,
   FmeaWorkspace,
+  FourM1EDelegationTask,
   FourM1EDomain,
   ReviewCostItem,
   ReviewErrorItem,
   SerahTerimaStandartPartItem,
   SpcDataset,
-  UserRole
+  StaffAccount,
+  UserRole,
+  WlaConfig
 } from '../types/engineering';
 import { FULL_MONTH_NAMES } from '../data/initialData';
 import {
@@ -31,6 +34,8 @@ import {
 } from '../utils/executiveAnalytics';
 import { RcaEightDView } from './RcaEightDView';
 import { SixSigmaSpcView } from './SixSigmaSpcView';
+import { WlaAnalysisView } from './WlaAnalysisView';
+import { computeWlaAnalysis, normalizeWlaConfig } from '../utils/wlaAnalysis';
 import { useI18n } from '../utils/i18n';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -38,6 +43,7 @@ import {
   Activity,
   BarChart3,
   Building2,
+  Calculator,
   Check,
   ChevronDown,
   ChevronUp,
@@ -61,6 +67,7 @@ import {
 
 export type ExecutiveModuleTab =
   | 'picWorkload'
+  | 'wla'
   | 'leadTime'
   | 'fmea'
   | 'copq'
@@ -72,6 +79,8 @@ interface ExecutiveAnalyticsViewProps {
   userRole: UserRole;
   actorLabel: string;
   projects: EngineeringProject[];
+  staffAccounts?: StaffAccount[];
+  delegationTasks?: FourM1EDelegationTask[];
   standartPartList: SerahTerimaStandartPartItem[];
   reviewCostList: ReviewCostItem[];
   reviewErrorList: ReviewErrorItem[];
@@ -130,6 +139,8 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
   userRole,
   actorLabel,
   projects,
+  staffAccounts = [],
+  delegationTasks = [],
   standartPartList,
   reviewCostList,
   reviewErrorList,
@@ -639,6 +650,7 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
 
       const titles: Record<ExecutiveModuleTab, string> = {
         picWorkload: 'LAPORAN ANALISA BEBAN KERJA & KAPASITAS PIC ENGINEERING',
+        wla: 'LAPORAN WORKLOAD ANALYSIS (WLA) — KAPASITAS & KEBUTUHAN FTE',
         leadTime: 'LAPORAN ANALISA LEAD TIME & BOTTLENECK SIKLUS KERJA',
         fmea: 'REGISTER FMEA (FAILURE MODE & EFFECTS ANALYSIS — RPN)',
         copq: 'LAPORAN BIAYA KUALITAS (COST OF POOR QUALITY: COST VS ERROR)',
@@ -656,7 +668,41 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         19
       );
 
-      if (activeModule === 'picWorkload') {
+      if (activeModule === 'wla') {
+        const wlaSnap = computeWlaAnalysis({
+          projects: scopedProjects,
+          staffAccounts,
+          delegationTasks,
+          activeChecklistKeys,
+          config: normalizeWlaConfig(executiveWorkspace.wlaConfig),
+          calibration: cal,
+          period: 'monthly'
+        });
+        autoTable(doc, {
+          startY: 24,
+          head: [['Staff', 'Role', 'SPK', 'Qty Dwg', 'Del.', 'Jam SPK', 'Jam Dwg', 'Jam Del.', 'Jam Rutin', 'Total Jam', 'Kapasitas', 'Util.', 'FTE', 'Status']],
+          body: wlaSnap.rows.map((r) => [
+            r.name,
+            r.role,
+            r.activeSpkCount,
+            r.activeQtyDrawing,
+            r.openDelegationCount,
+            r.spkLoadHours,
+            r.drawingLoadHours,
+            r.delegationLoadHours,
+            r.routineLoadHours,
+            r.totalLoadHours,
+            r.availableHours,
+            `${r.utilizationPct}%`,
+            r.fteRequired.toFixed(2),
+            r.status
+          ]),
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 7.5 },
+          bodyStyles: { fontSize: 7 },
+          margin: { left: 14, right: 14 }
+        });
+      } else if (activeModule === 'picWorkload') {
         autoTable(doc, {
           startY: 24,
           head: [['PIC', 'Total SPK', 'Aktif (Prog/Rev)', 'Qty Aktif', 'Overdue', 'Selesai On-Time', 'On-Time %', 'Beban']],
@@ -967,18 +1013,55 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
         margin: { left: 14, right: 14 }
       });
 
-      doc.save(`Analisa_Eksekutif_Lengkap_7Modul_${new Date().toISOString().slice(0, 10)}.pdf`);
+      // Page 8: WLA Lengkap
+      const wlaSnap = computeWlaAnalysis({
+        projects: scopedProjects,
+        staffAccounts,
+        delegationTasks,
+        activeChecklistKeys,
+        config: normalizeWlaConfig(executiveWorkspace.wlaConfig),
+        calibration: cal,
+        period: 'monthly'
+      });
+      doc.addPage();
+      drawHeader('8. WORKLOAD ANALYSIS (WLA) — KAPASITAS & KEBUTUHAN FTE', metaLine);
+      autoTable(doc, {
+        startY: 24,
+        head: [['Staff', 'Role', 'SPK', 'Qty Dwg', 'Del.', 'Jam SPK', 'Jam Dwg', 'Jam Del.', 'Jam Rutin', 'Total Jam', 'Kapasitas', 'Util.', 'FTE', 'Status']],
+        body: wlaSnap.rows.map((r) => [
+          r.name,
+          r.role,
+          r.activeSpkCount,
+          r.activeQtyDrawing,
+          r.openDelegationCount,
+          r.spkLoadHours,
+          r.drawingLoadHours,
+          r.delegationLoadHours,
+          r.routineLoadHours,
+          r.totalLoadHours,
+          r.availableHours,
+          `${r.utilizationPct}%`,
+          r.fteRequired.toFixed(2),
+          r.status
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 7.5 },
+        bodyStyles: { fontSize: 7 },
+        margin: { left: 14, right: 14 }
+      });
+
+      doc.save(`Analisa_Eksekutif_Lengkap_8Modul_${new Date().toISOString().slice(0, 10)}.pdf`);
       showToast(
         tr(
-          'Paket PDF Lengkap 7 Modul Eksekutif berhasil diunduh.',
-          'Complete 7-Module Executive PDF downloaded.',
-          '経営分析7モジュール完全版PDFをダウンロードしました。'
+          'Paket PDF Lengkap 8 Modul Eksekutif berhasil diunduh.',
+          'Complete 8-Module Executive PDF downloaded.',
+          '経営分析8モジュール完全版PDFをダウンロードしました。'
         ),
         'success'
       );
     } catch (err) {
       console.error('Failed to export All Modules Executive PDF:', err);
-      showToast('Gagal mengekspor paket PDF 7 modul.', 'error');
+      showToast('Gagal mengekspor paket PDF 8 modul.', 'error');
     }
   };
 
@@ -1102,12 +1185,12 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
               className="min-w-0 w-full sm:w-auto min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{tr('PDF Lengkap (7 Modul)', 'Full PDF (7 Modules)', '全7モジュールPDF')}</span>
+              <span className="truncate">{tr('PDF Lengkap (8 Modul)', 'Full PDF (8 Modules)', '全8モジュールPDF')}</span>
             </button>
           </div>
         </div>
 
-        {/* 7-Module Segmented Navigation */}
+        {/* 8-Module Segmented Navigation */}
         <div className="flex sm:flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar">
           <button
             type="button"
@@ -1219,6 +1302,22 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           >
             <Activity className="w-3.5 h-3.5" />
             <span>07. Six Sigma SPC ({executiveWorkspace.spcDatasets.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveModule('wla');
+              setSearchQuery('');
+            }}
+            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              activeModule === 'wla'
+                ? 'bg-white text-indigo-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            <span>08. {tr('WLA Lengkap', 'Full WLA', '詳細WLA')}</span>
           </button>
         </div>
       </div>
@@ -2491,6 +2590,34 @@ export const ExecutiveAnalyticsView: React.FC<ExecutiveAnalyticsViewProps> = ({
           onUpdateCalibration={handleUpdateCalibration}
           onSaveSpcDatasets={handleSaveSpcDatasets}
           showToast={showToast}
+        />
+      )}
+
+      {/* ==================== MODULE 8: WORKLOAD ANALYSIS (WLA) LENGKAP ==================== */}
+      {activeModule === 'wla' && (
+        <WlaAnalysisView
+          userRole={userRole}
+          actorLabel={actorLabel}
+          periodLabel={periodLabel}
+          projects={scopedProjects}
+          staffAccounts={staffAccounts}
+          delegationTasks={delegationTasks}
+          activeChecklistKeys={activeChecklistKeys}
+          calibration={cal}
+          wlaConfig={executiveWorkspace.wlaConfig}
+          onSaveWlaConfig={(nextWla: WlaConfig, activityMessage?: string) => {
+            onSaveExecutiveWorkspace(
+              {
+                ...executiveWorkspace,
+                wlaConfig: nextWla,
+                updatedBy: actorLabel,
+                updatedAt: new Date().toISOString()
+              },
+              activityMessage || 'Memperbarui konfigurasi modul WLA.'
+            );
+          }}
+          showToast={showToast}
+          onJumpToSpk={onJumpToSpk}
         />
       )}
 

@@ -27,6 +27,7 @@ import {
   ChecklistKey,
   Delegation4M1EWorkspace,
   EngineeringProject,
+  ExecutiveCalibration,
   SerahTerimaStandartPartItem,
   StaffAccount,
   StaffDailyFocusNote,
@@ -52,6 +53,7 @@ interface StaffActivityMonitorViewProps {
   onlineSessions: ActiveSessionPresence[];
   staffDailyFocusWorkspace: StaffDailyFocusWorkspace;
   availableChecklistKeys: ChecklistKey[];
+  calibration?: Partial<ExecutiveCalibration>;
   canExportData?: boolean;
   onJumpToSpk?: (spk: string) => void;
   onJumpToDelegation?: () => void;
@@ -70,6 +72,7 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
   onlineSessions,
   staffDailyFocusWorkspace,
   availableChecklistKeys,
+  calibration,
   canExportData = true,
   onJumpToSpk,
   onJumpToDelegation,
@@ -95,6 +98,7 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
         onlineSessions,
         dailyFocusNotes: staffDailyFocusWorkspace?.notes || [],
         availableChecklistKeys,
+        calibration,
       }),
     [
       staffAccounts,
@@ -105,6 +109,7 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
       onlineSessions,
       staffDailyFocusWorkspace,
       availableChecklistKeys,
+      calibration,
     ]
   );
 

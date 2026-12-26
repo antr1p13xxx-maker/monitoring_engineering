@@ -337,11 +337,57 @@ export interface ExecutiveCalibration {
   spcApprovalUslDays: number;
 }
 
+export type WlaPeriodMode = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+
+export type WlaLoadStatus = 'Underload' | 'Optimal' | 'Tinggi' | 'Overload';
+
+export type WlaRoutineCategory =
+  | 'Meeting'
+  | 'Administrasi'
+  | 'Kaizen / 5R'
+  | 'Support Produksi'
+  | 'Survey / Gemba'
+  | 'Training / Coaching'
+  | 'Lainnya';
+
+export type WlaRoutineFrequency = 'harian' | 'mingguan' | 'bulanan' | 'kuartalan';
+
+export interface WlaRoutineTask {
+  id: string;
+  title: string;
+  category: WlaRoutineCategory;
+  assigneeName: string; // 'ALL' for all included staff, or staff name
+  hoursPerOccurrence: number;
+  frequency: WlaRoutineFrequency;
+  isActive: boolean;
+  notes?: string;
+}
+
+export interface WlaNormSettings {
+  workingDaysPerMonth: number;
+  hoursPerDay: number;
+  allowancePct: number; // % for breaks, ad-hoc admin, personal fatigue
+  hoursPerActiveSpk: number; // base setup/coordination hrs per active SPK
+  hoursPerRevisionSpk: number; // base rework hrs per Revisi SPK
+  hoursPerDrawingSheet: number; // standard norm hrs per sheet of Qty Drawing
+  hoursPerDelegationTask: number; // norm hrs per open 4M+1E delegation task
+  useRemainingChecklistWeight: boolean; // weight drawing effort by remaining checklist %
+  includeManagers: boolean; // include Manager role in WLA team denominator
+}
+
+export interface WlaConfig {
+  norms: WlaNormSettings;
+  routineTasks: WlaRoutineTask[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
 export interface ExecutiveAnalyticsWorkspace {
   calibration: ExecutiveCalibration;
   eightDReports: EightDReport[];
   spcDatasets: SpcDataset[];
   copqNotes?: Record<string, string>;
+  wlaConfig?: WlaConfig;
   updatedBy?: string;
   updatedAt?: string;
 }
