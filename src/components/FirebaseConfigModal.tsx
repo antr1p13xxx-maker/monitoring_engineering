@@ -45,6 +45,8 @@ interface FirebaseConfigModalProps {
   onRestoreComplete?: (result: {
     restoredProjects: number;
     restoredKpiRecords: number;
+    restoredExtraDocs?: number;
+    restoredCollections?: number;
     projects: EngineeringProject[];
     kpiRecords: Array<{ year: string; kpiId: number; months: Record<string, number | null> }>;
     monitoringColumns?: MonitoringColumnConfig[];
@@ -81,6 +83,7 @@ export const FirebaseConfigModal: React.FC<FirebaseConfigModalProps> = ({
     rawPayload: FirestoreCloudBackupPayload;
     projectsCount: number;
     kpiRecordsCount: number;
+    extraDocsCount: number;
     exportedAt: string;
     sourceProjectId: string;
   } | null>(null);
@@ -188,10 +191,14 @@ service cloud.firestore {
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
 
+      const extraCount = Object.values(payload.collections || {}).reduce(
+        (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
+        0
+      );
       const msg = tr(
-        `Cloud Backup berhasil diunduh (${payload.projectsCount} proyek SPK & ${payload.kpiRecordsCount} record KPI).`,
-        `Cloud Backup downloaded (${payload.projectsCount} SPK projects & ${payload.kpiRecordsCount} KPI records).`,
-        `クラウドバックアップを保存しました（SPK ${payload.projectsCount}件・KPIレコード ${payload.kpiRecordsCount}件）。`
+        `Full Backup JSON v2 berhasil diunduh (${payload.projectsCount} proyek SPK, ${payload.kpiRecordsCount} KPI, & ${extraCount} dokumen modul pendukung).`,
+        `Full JSON v2 Backup downloaded (${payload.projectsCount} SPK projects, ${payload.kpiRecordsCount} KPI, & ${extraCount} supporting docs).`,
+        `フルバックアップ(JSON v2)を保存しました（SPK ${payload.projectsCount}件・KPI ${payload.kpiRecordsCount}件・その他 ${extraCount}件）。`
       );
       setBackupMessage({ type: 'success', text: msg });
       if (showToast) showToast(msg, 'success');
@@ -226,11 +233,18 @@ service cloud.firestore {
         ? Object.values(parsed.kpiYears).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)
         : 0;
 
-      if (projLen === 0 && kpiLen === 0) {
+      const extraDocsCount = parsed.collections && typeof parsed.collections === 'object'
+        ? Object.values(parsed.collections).reduce(
+            (acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0),
+            0
+          )
+        : 0;
+
+      if (projLen === 0 && kpiLen === 0 && extraDocsCount === 0) {
         throw new Error(tr(
-          'File JSON tidak mengandung data proyek maupun record KPI yang valid.',
-          'JSON file does not contain valid project or KPI records.',
-          'JSONファイルに有効な案件データまたはKPIレコードが含まれていません。'
+          'File JSON tidak mengandung data proyek, KPI, maupun koleksi pendukung yang valid.',
+          'JSON file does not contain valid project, KPI, or supporting collection records.',
+          'JSONファイルに有効な案件データ・KPI・関連データが含まれていません。'
         ));
       }
 
@@ -239,6 +253,7 @@ service cloud.firestore {
         rawPayload: parsed,
         projectsCount: projLen,
         kpiRecordsCount: kpiLen,
+        extraDocsCount,
         exportedAt: parsed.exportedAt || '-',
         sourceProjectId: parsed.firebaseProjectId || '-',
       });
@@ -264,9 +279,9 @@ service cloud.firestore {
         onRestoreComplete(res);
       }
       const msg = tr(
-        `Restore selesai! ${res.restoredProjects} proyek SPK & ${res.restoredKpiRecords} record KPI di-upsert ke Firestore.`,
-        `Restore complete! ${res.restoredProjects} SPK projects & ${res.restoredKpiRecords} KPI records upserted to Firestore.`,
-        `復元完了！SPK案件 ${res.restoredProjects}件・KPIレコード ${res.restoredKpiRecords}件をFirestoreへ反映しました。`
+        `Restore selesai! ${res.restoredProjects} proyek SPK, ${res.restoredKpiRecords} KPI, & ${res.restoredExtraDocs || 0} dokumen modul di-upsert ke Firestore.`,
+        `Restore complete! ${res.restoredProjects} SPK projects, ${res.restoredKpiRecords} KPI, & ${res.restoredExtraDocs || 0} module docs upserted to Firestore.`,
+        `復元完了！SPK ${res.restoredProjects}件・KPI ${res.restoredKpiRecords}件・その他 ${res.restoredExtraDocs || 0}件をFirestoreへ反映しました。`
       );
       setBackupMessage({ type: 'success', text: msg });
       setPendingRestore(null);
@@ -510,15 +525,15 @@ service cloud.firestore {
                   </h3>
                   <p className="text-[10px] text-slate-400">
                     {tr(
-                      'Unduh seluruh data proyek SPK & KPI Firestore ke file JSON atau bulk-upsert file backup ke cloud',
-                      'Download all Firestore SPK project & KPI data to JSON, or bulk-upsert a backup file to the cloud',
-                      'Firestoreの全SPK案件・KPIデータをJSONで出力、またはバックアップから一括復元'
+                      'Unduh seluruh 9 koleksi Firestore (SPK, KPI, Review Cost/Error, Serah Terima, Feedback, Approval, Staff & Config) ke JSON lossless untuk restore penuh',
+                      'Download all 9 Firestore collections (SPK, KPI, Cost/Error, Handovers, Feedback, Approvals, Staff & Config) as lossless JSON for full restore',
+                      'Firestoreの主要9コレクションを可逆JSON形式で一括バックアップ・復元できます'
                     )}
                   </p>
                 </div>
               </div>
               <span className="text-[10px] font-mono text-cyan-300 bg-cyan-500/15 border border-cyan-400/30 px-2 py-0.5 rounded-full">
-                Projects + KPI
+                Full JSON v2
               </span>
             </div>
 
@@ -571,6 +586,14 @@ service cloud.firestore {
                       <strong className="text-white">
                         {tr(`${pendingRestore.kpiRecordsCount} Record KPI`, `${pendingRestore.kpiRecordsCount} KPI Records`, `KPIレコード ${pendingRestore.kpiRecordsCount}件`)}
                       </strong>
+                      {pendingRestore.extraDocsCount > 0 && (
+                        <>
+                          {' '}&bull;{' '}
+                          <strong className="text-emerald-300">
+                            {tr(`${pendingRestore.extraDocsCount} Dokumen Modul`, `${pendingRestore.extraDocsCount} Module Docs`, `その他 ${pendingRestore.extraDocsCount}件`)}
+                          </strong>
+                        </>
+                      )}
                     </p>
                     <p className="text-[10px] text-slate-400 mt-0.5">
                       {tr('Sumber:', 'Source:', 'ソース:')} <span className="font-mono">{pendingRestore.sourceProjectId}</span> &bull; Export:{' '}

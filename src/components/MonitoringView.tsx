@@ -727,8 +727,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   }, [checklistScopeProject, pendingNotesModalProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
 
-  // Filters state (defaults to ALL months so Jan-Dec records are immediately visible)
-  const [filterMonth, setFilterMonth] = useState<string>('ALL');
+  // Filters state (always defaults to the current up-to-date month and year on initial load)
+  const [filterMonth, setFilterMonth] = useState<string>(() => getCurrentIndonesianMonthName());
   const [filterYear, setFilterYear] = useState<string>(() => getCurrentYearString());
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');

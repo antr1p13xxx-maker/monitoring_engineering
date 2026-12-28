@@ -3928,7 +3928,7 @@ export default function App() {
             actionType: 'update',
             target: 'Cloud Backup & Restore',
             activity: `Restore Cloud Backup JSON ke Firestore`,
-            newValue: `${res.restoredProjects} proyek SPK & ${res.restoredKpiRecords} record KPI di-upsert`
+            newValue: `${res.restoredProjects} proyek SPK, ${res.restoredKpiRecords} KPI, & ${res.restoredExtraDocs || 0} dokumen modul di-upsert`
           });
         }}
         onRefreshSync={() => showToast('Sinkronisasi Google Firebase Firestore aktif & termutakhir!', 'success')}

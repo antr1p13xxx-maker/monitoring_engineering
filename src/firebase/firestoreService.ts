@@ -2358,12 +2358,31 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   }
 });
 
+export const BACKUP_EXTRA_COLLECTIONS = [
+  REVIEW_COST_COLLECTION,
+  REVIEW_ERROR_COLLECTION,
+  STANDART_PART_COLLECTION,
+  DESIGN_FEEDBACK_COLLECTION,
+  KPI_APPROVAL_COLLECTION,
+  STAFF_ACCOUNTS_COLLECTION,
+  COLUMN_CONFIGS_COLLECTION,
+] as const;
+
+export type BackupExtraCollectionName = (typeof BACKUP_EXTRA_COLLECTIONS)[number];
+
+export interface FirestoreBackupDocEntry {
+  id: string;
+  data: Record<string, any>;
+}
+
 export interface FirestoreCloudBackupPayload {
-  backupVersion: 1;
+  backupVersion: 1 | 2;
   exportedAt: string;
   firebaseProjectId: string;
   projectsCount: number;
   kpiRecordsCount: number;
+  totalDocumentsCount?: number;
+  collectionCounts?: Record<string, number>;
   projects: EngineeringProject[];
   kpiRecordsRaw: Array<{
     docId: string;
@@ -2373,10 +2392,13 @@ export interface FirestoreCloudBackupPayload {
   }>;
   kpiYears?: Record<string, KPIItem[]>;
   monitoringColumns?: MonitoringColumnConfig[];
+  collections?: Partial<Record<BackupExtraCollectionName, FirestoreBackupDocEntry[]>>;
 }
 
 /**
- * Mengambil snapshot terbaru projects & KPI langsung dari Firestore untuk Cloud Backup JSON.
+ * Mengambil snapshot lengkap seluruh koleksi utama Firestore untuk Cloud Backup JSON (v2).
+ * Format JSON dipilih karena lossless (menjaga tipe angka/null/array/object & ID dokumen asli)
+ * sehingga aman di-restore utuh ke Firestore kapan saja.
  */
 export async function exportFirestoreBackupPayload(params: {
   firebaseProjectId: string;
@@ -2386,11 +2408,19 @@ export async function exportFirestoreBackupPayload(params: {
 }): Promise<FirestoreCloudBackupPayload> {
   let projects: EngineeringProject[] = [...params.fallbackProjects];
   const kpiRecordsRaw: FirestoreCloudBackupPayload['kpiRecordsRaw'] = [];
+  const collections: Partial<Record<BackupExtraCollectionName, FirestoreBackupDocEntry[]>> = {};
+  const collectionCounts: Record<string, number> = {};
 
   try {
-    const [projSnap, kpiSnap] = await Promise.all([
+    const [projSnap, kpiSnap, ...extraSnaps] = await Promise.all([
       getDocs(collection(db, PROJECTS_COLLECTION)),
       getDocs(collection(db, KPI_COLLECTION)),
+      ...BACKUP_EXTRA_COLLECTIONS.map((colName) =>
+        getDocs(collection(db, colName)).catch((err) => {
+          console.warn(`Backup skip collection "${colName}":`, err);
+          return null;
+        })
+      ),
     ]);
 
     if (!projSnap.empty) {
@@ -2424,6 +2454,23 @@ export async function exportFirestoreBackupPayload(params: {
         }
       });
     }
+
+    BACKUP_EXTRA_COLLECTIONS.forEach((colName, idx) => {
+      const snap = extraSnaps[idx];
+      if (!snap || snap.empty) {
+        collectionCounts[colName] = 0;
+        return;
+      }
+      const docs: FirestoreBackupDocEntry[] = [];
+      snap.forEach((docSnap) => {
+        docs.push({
+          id: docSnap.id,
+          data: stripUndefinedDeep(docSnap.data() as Record<string, any>),
+        });
+      });
+      collections[colName] = docs;
+      collectionCounts[colName] = docs.length;
+    });
   } catch (err) {
     console.warn('Firestore backup read fallback to local state:', err);
   }
@@ -2446,27 +2493,37 @@ export async function exportFirestoreBackupPayload(params: {
     a.year !== b.year ? a.year.localeCompare(b.year) : a.kpiId - b.kpiId
   );
 
+  collectionCounts[PROJECTS_COLLECTION] = projects.length;
+  collectionCounts[KPI_COLLECTION] = kpiRecordsRaw.length;
+  const totalDocumentsCount = Object.values(collectionCounts).reduce((sum, n) => sum + n, 0);
+
   return {
-    backupVersion: 1,
+    backupVersion: 2,
     exportedAt: new Date().toISOString(),
     firebaseProjectId: params.firebaseProjectId,
     projectsCount: projects.length,
     kpiRecordsCount: kpiRecordsRaw.length,
+    totalDocumentsCount,
+    collectionCounts,
     projects,
     kpiRecordsRaw,
     kpiYears: params.allYearsData,
     ...(params.monitoringColumns ? { monitoringColumns: params.monitoringColumns } : {}),
+    collections,
   };
 }
 
 /**
- * Validasi & bulk-upsert data backup JSON (projects, KPI records, & column config) ke Firestore menggunakan chunked writeBatch.
+ * Validasi & bulk-upsert data backup JSON v1/v2 (projects, KPI, seluruh koleksi pendukung, & config)
+ * ke Firestore menggunakan chunked writeBatch (aman per 400 dokumen).
  */
 export async function bulkRestoreBackupToFirestore(
   rawBackup: unknown
 ): Promise<{
   restoredProjects: number;
   restoredKpiRecords: number;
+  restoredExtraDocs: number;
+  restoredCollections: number;
   projects: EngineeringProject[];
   kpiRecords: Array<{ year: string; kpiId: number; months: Record<string, number | null> }>;
   monitoringColumns?: MonitoringColumnConfig[];
@@ -2520,8 +2577,32 @@ export async function bulkRestoreBackupToFirestore(
       ? normalizeMonitoringColumns(parsed.monitoringColumns)
       : undefined;
 
-  if (projects.length === 0 && kpiRecords.length === 0 && !restoredColumns) {
-    throw new Error('File backup tidak memiliki data proyek, KPI, atau konfigurasi kolom yang valid untuk di-restore.');
+  const extraCollectionsInput =
+    parsed.collections && typeof parsed.collections === 'object' ? parsed.collections : {};
+  const extraOps: Array<{
+    ref: ReturnType<typeof doc>;
+    data: Record<string, any>;
+    collectionName: string;
+  }> = [];
+
+  BACKUP_EXTRA_COLLECTIONS.forEach((colName) => {
+    const entries = extraCollectionsInput[colName];
+    if (!Array.isArray(entries)) return;
+    entries.forEach((entry) => {
+      if (!entry || typeof entry.id !== 'string' || !entry.id.trim() || !entry.data || typeof entry.data !== 'object') {
+        return;
+      }
+      const safeId = entry.id.trim().slice(0, 128);
+      extraOps.push({
+        ref: doc(db, colName, safeId),
+        data: stripUndefinedDeep(entry.data),
+        collectionName: colName,
+      });
+    });
+  });
+
+  if (projects.length === 0 && kpiRecords.length === 0 && extraOps.length === 0 && !restoredColumns) {
+    throw new Error('File backup tidak memiliki data proyek, KPI, koleksi pendukung, atau konfigurasi kolom yang valid untuk di-restore.');
   }
 
   const nowIso = new Date().toISOString();
@@ -2529,16 +2610,18 @@ export async function bulkRestoreBackupToFirestore(
     ref: ReturnType<typeof doc>;
     data: Record<string, any>;
   }> = [];
+  const touchedCollections = new Set<string>();
 
   projects.forEach((proj) => {
     const docId = buildProjectDocId(proj.SPK);
     operations.push({
       ref: doc(db, PROJECTS_COLLECTION, docId),
-      data: {
+      data: stripUndefinedDeep({
         ...proj,
         updatedAt: nowIso,
-      },
+      }),
     });
+    touchedCollections.add(PROJECTS_COLLECTION);
   });
 
   kpiRecords.forEach((rec) => {
@@ -2552,9 +2635,19 @@ export async function bulkRestoreBackupToFirestore(
         updatedAt: nowIso,
       },
     });
+    touchedCollections.add(KPI_COLLECTION);
   });
 
-  if (restoredColumns) {
+  extraOps.forEach((op) => {
+    operations.push({ ref: op.ref, data: op.data });
+    touchedCollections.add(op.collectionName);
+  });
+
+  // Only overwrite default_monitoring_columns from legacy field if not already restored via collections.monitoring_column_configs
+  const hasColumnConfigInExtra = extraOps.some(
+    (op) => op.collectionName === COLUMN_CONFIGS_COLLECTION && op.ref.id === DEFAULT_COLUMN_CONFIG_DOC_ID
+  );
+  if (restoredColumns && !hasColumnConfigInExtra) {
     operations.push({
       ref: doc(db, COLUMN_CONFIGS_COLLECTION, DEFAULT_COLUMN_CONFIG_DOC_ID),
       data: {
@@ -2564,6 +2657,10 @@ export async function bulkRestoreBackupToFirestore(
         updatedAt: nowIso,
       },
     });
+    touchedCollections.add(COLUMN_CONFIGS_COLLECTION);
+  }
+
+  if (restoredColumns) {
     saveMonitoringColumnsLocally(restoredColumns);
   }
 
@@ -2580,6 +2677,8 @@ export async function bulkRestoreBackupToFirestore(
   return {
     restoredProjects: projects.length,
     restoredKpiRecords: kpiRecords.length,
+    restoredExtraDocs: extraOps.length,
+    restoredCollections: touchedCollections.size,
     projects,
     kpiRecords,
     ...(restoredColumns ? { monitoringColumns: restoredColumns } : {}),
