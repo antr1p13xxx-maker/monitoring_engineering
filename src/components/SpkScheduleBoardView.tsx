@@ -760,8 +760,19 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                                   style={{ width: `${summary.progressPct}%` }}
                                 />
                               </div>
-                              <span className="text-[10px] font-mono text-slate-600 tabular-nums">
+                              <span className="text-[10px] font-mono text-slate-600 tabular-nums shrink-0">
                                 {summary.done}/{summary.total}
+                              </span>
+                              <span
+                                className={`text-[10px] font-mono font-extrabold tabular-nums shrink-0 ${
+                                  summary.progressPct === 100
+                                    ? 'text-emerald-600'
+                                    : summary.progressPct > 0
+                                    ? 'text-indigo-600'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                ({summary.progressPct}%)
                               </span>
                               <span className="text-[10px] text-slate-400 truncate">
                                 &bull; {project.PIC || '-'}
@@ -846,7 +857,8 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                         <div className="bg-slate-50/90 border-t border-slate-100">
                           <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60">
                             <span className="text-[11px] font-bold text-slate-600">
-                              Tahapan Checklist Wajib — {project.SPK} ({summary.done}/{summary.total} selesai)
+                              Tahapan Checklist Wajib — {project.SPK} ({summary.done}/{summary.total} selesai &middot;{' '}
+                              <span className="font-mono tabular-nums text-indigo-700">{summary.progressPct}%</span>)
                             </span>
                             <div className="flex items-center gap-2">
                               {canConfigureChecklist && onOpenChecklistScope && (
