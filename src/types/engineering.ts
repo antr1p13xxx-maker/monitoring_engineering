@@ -481,6 +481,26 @@ export interface ProjectPendingNote {
   resolvedBy?: string;
 }
 
+export type MonitoringSubTab =
+  | 'drawingProjects'
+  | 'spkSchedule'
+  | 'standartPartHandover'
+  | 'delayAnalysis'
+  | 'analysis4m1e'
+  | 'executiveAnalytics'
+  | 'dfmaGuide'
+  | 'delegation4m1e'
+  | 'staffMonitor'
+  | 'meetingBrief';
+
+export interface ChecklistScheduleItem {
+  planStart: string;
+  planEnd: string;
+  note?: string;
+}
+
+export type ChecklistScheduleMap = Partial<Record<ChecklistKey, ChecklistScheduleItem>>;
+
 export interface EngineeringProject {
   No: number;
   Bulan: string;
@@ -519,6 +539,7 @@ export interface EngineeringProject {
   delayCategory?: DelayFishboneCategory | '';
   delayRca?: DelaySpkRca;
   requiredChecklists?: ChecklistKey[];
+  checklistSchedule?: ChecklistScheduleMap;
   pendingNotes?: ProjectPendingNote[];
   lastModifiedBy?: string;
   lastModifiedAt?: string;

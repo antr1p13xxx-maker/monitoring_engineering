@@ -33,6 +33,7 @@ import {
   subscribeToFirestoreProjects, 
   saveProjectToFirestore, 
   updateChecklistInFirestore, 
+  updateChecklistScheduleInFirestore,
   deleteProjectFromFirestore, 
   seedFirestoreIfEmpty,
   subscribeToFirestoreKPIs,
@@ -156,8 +157,11 @@ import {
   StaffDailyFocusNote,
   StaffDailyFocusWorkspace,
   MeetingBriefWorkspace,
-  ProjectDriveFile
+  ProjectDriveFile,
+  ChecklistScheduleMap,
+  MonitoringSubTab
 } from './types/engineering';
+import { normalizeChecklistSchedule } from './utils/spkSchedule';
 import { 
   INITIAL_PROJECTS, 
   INITIAL_STAFF_ACCOUNTS,
@@ -235,7 +239,7 @@ export default function App() {
     }
     return null;
   });
-  const [monitoringSubTab, setMonitoringSubTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief'>('drawingProjects');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<MonitoringSubTab>('drawingProjects');
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState<boolean>(false);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
     try {
@@ -1394,6 +1398,7 @@ export default function App() {
     const isCurrentMonitoringAllowed =
       currentView === 'monitoring' &&
       ((monitoringSubTab === 'drawingProjects' && effectiveRolePermissions.monitoringSpk) ||
+        (monitoringSubTab === 'spkSchedule' && effectiveRolePermissions.monitoringSpk) ||
         (monitoringSubTab === 'standartPartHandover' && effectiveRolePermissions.standartPart) ||
         (monitoringSubTab === 'delayAnalysis' &&
           effectiveRolePermissions.delayAnalysis &&
@@ -2188,6 +2193,58 @@ export default function App() {
     });
 
     showToast(`Checklist wajib ${spk} diperbarui: ${cleanKeys.length} dari ${activeChecklistKeys.length} item aktif.`);
+  };
+
+  const handleUpdateChecklistSchedule = async (
+    spk: string,
+    rawSchedule: ChecklistScheduleMap
+  ) => {
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah jadwal SPK.`, 'error');
+      return;
+    }
+    const targetProject = projectsRef.current.find((p) => p.SPK === spk);
+    if (!targetProject) return;
+
+    const cleanSchedule = normalizeChecklistSchedule(rawSchedule, activeChecklistKeys);
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+
+    const updatedProject: EngineeringProject = {
+      ...targetProject,
+      checklistSchedule: cleanSchedule,
+      lastModifiedBy: actor,
+      lastModifiedAt: nowStr
+    };
+
+    hasUserMutatedProjectsRef.current = true;
+    inFlightProjectSavesRef.current.set(spk, {
+      project: updatedProject,
+      savedAt: Date.now()
+    });
+    setProjects((prev) => prev.map((p) => (p.SPK === spk ? updatedProject : p)));
+
+    try {
+      await updateChecklistScheduleInFirestore(
+        spk,
+        cleanSchedule as Record<string, { planStart: string; planEnd: string; note?: string }>,
+        actor
+      );
+      const count = Object.keys(cleanSchedule).length;
+      appendAuditLog({
+        module: 'Monitoring',
+        actionType: 'update',
+        target: spk,
+        activity: `Perbarui jadwal checklist SPK ${spk} (${targetProject['Nama Project']})`,
+        newValue: `${count} tahapan terjadwal`,
+        month: targetProject.Bulan
+      });
+      showToast(`Jadwal SPK ${spk} berhasil disimpan (${count} tahapan).`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('Firestore schedule save error:', err);
+      showToast(`Gagal menyimpan jadwal ${spk} ke cloud: ${msg}`, 'error');
+    }
   };
 
   const handleUpdatePendingNotes = (spk: string, rawNotes: ProjectPendingNote[]) => {
@@ -3789,6 +3846,7 @@ export default function App() {
             }}
             onEditingActivityChange={setChildEditingTarget}
             onUpdateRequiredChecklists={handleUpdateRequiredChecklists}
+            onUpdateChecklistSchedule={handleUpdateChecklistSchedule}
             onUpdatePendingNotes={handleUpdatePendingNotes}
             onUpdateDelayCause={handleUpdateDelayCause}
             delaySummaries={delaySummaries}

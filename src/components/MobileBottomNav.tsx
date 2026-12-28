@@ -1,12 +1,12 @@
 import React from 'react';
 import { Table2, PackageCheck, BarChart3, FileCode2, ShieldCheck, QrCode } from 'lucide-react';
-import { RoleViewPermissions, UserRole } from '../types/engineering';
+import { MonitoringSubTab, RoleViewPermissions, UserRole } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED } from '../utils/roleAccess';
 import { useI18n } from '../utils/i18n';
 
 interface MobileBottomNavProps {
   currentView: 'monitoring' | 'barcodes' | 'kpi' | 'appsScript';
-  monitoringSubTab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief';
+  monitoringSubTab: MonitoringSubTab;
   userRole: UserRole;
   rolePermissions?: RoleViewPermissions;
   activeStaffName?: string;

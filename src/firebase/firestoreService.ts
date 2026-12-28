@@ -222,6 +222,38 @@ export async function updateChecklistInFirestore(
 }
 
 /**
+ * Memperbarui jadwal target (checklistSchedule) suatu SPK secara terarah (merge)
+ * agar tidak menimpa centangan checklist lain yang berubah bersamaan.
+ */
+export async function updateChecklistScheduleInFirestore(
+  spk: string,
+  checklistSchedule: Record<string, { planStart: string; planEnd: string; note?: string }>,
+  lastModifiedBy?: string
+): Promise<void> {
+  const docId = buildProjectDocId(spk);
+  const docRef = doc(db, PROJECTS_COLLECTION, docId);
+  const cleanSchedule = stripUndefinedDeep(checklistSchedule);
+  const nowIso = new Date().toISOString();
+  await executeOrQueueOffline({
+    type: 'project_save',
+    coalesceKey: `schedule:${docId}`,
+    label: `Jadwal Checklist (${spk})`,
+    payload: { spk, checklistSchedule: cleanSchedule, lastModifiedBy },
+    runDirect: async () => {
+      await setDoc(
+        docRef,
+        {
+          checklistSchedule: cleanSchedule,
+          ...(lastModifiedBy ? { lastModifiedBy, lastModifiedAt: nowIso } : {}),
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+    },
+  });
+}
+
+/**
  * Menghapus proyek dari Firestore berdasarkan nomor SPK.
  */
 export async function deleteProjectFromFirestore(
@@ -2258,7 +2290,15 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
       );
       break;
     case 'project_save':
-      await saveProjectToFirestore(item.payload.project, { bypassQueue: true });
+      if (!item.payload?.project && item.payload?.spk && item.payload?.checklistSchedule) {
+        await updateChecklistScheduleInFirestore(
+          item.payload.spk,
+          item.payload.checklistSchedule,
+          item.payload.lastModifiedBy
+        );
+      } else {
+        await saveProjectToFirestore(item.payload.project, { bypassQueue: true });
+      }
       break;
     case 'project_delete':
       await deleteProjectFromFirestore(item.payload.spk, { bypassQueue: true });

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
-import { EngineeringProject, ChecklistKey, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput, MeetingBriefWorkspace, TeamChatMessage } from '../types/engineering';
+import { EngineeringProject, ChecklistKey, ChecklistScheduleMap, MonitoringSubTab, MonitoringColumnConfig, ProjectPendingNote, UserRole, SerahTerimaStandartPartItem, KPIApprovalRequest, DelayFishboneCategory, DelayExecutiveSummary, DelaySpkRca, RoleViewPermissions, ReviewErrorItem, KPIItem, Analysis4M1EWorkspace, ReviewCostItem, DesignFeedbackItem, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, DfmaAssessment, Delegation4M1EWorkspace, StaffAccount, AuditLog, ActiveSessionPresence, StaffDailyFocusNote, StaffDailyFocusWorkspace, CrossModuleDelegationInput, MeetingBriefWorkspace, TeamChatMessage } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { CHECKLIST_KEYS, CHECKLIST_PRESETS, FULL_MONTH_NAMES, getProjectChecklistProgress, getProjectRequiredChecklists, MONTH_NAMES, getCurrentIndonesianMonthName, getCurrentYearString, normalizeIndonesianMonthName } from '../data/initialData';
 import {
@@ -29,6 +29,8 @@ import { Delegation4M1EView } from './Delegation4M1EView';
 import { StaffActivityMonitorView } from './StaffActivityMonitorView';
 import { MeetingBriefView } from './MeetingBriefView';
 import { DailyFocusBanner } from './DailyFocusModalAndBar';
+import { SpkScheduleModal } from './SpkScheduleModal';
+import { SpkScheduleBoardView } from './SpkScheduleBoardView';
 import { 
   FolderOpen, 
   RotateCw, 
@@ -50,6 +52,7 @@ import {
   Filter,
   BarChart2,
   Calendar,
+  CalendarRange,
   ShieldAlert,
   FileText,
   Layers,
@@ -211,11 +214,12 @@ interface MonitoringViewProps {
   standartPartList: SerahTerimaStandartPartItem[];
   onUpdateStandartPartList: (items: SerahTerimaStandartPartItem[] | ((prev: SerahTerimaStandartPartItem[]) => SerahTerimaStandartPartItem[])) => void;
   showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
-  activeMonitoringTab?: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief';
-  onChangeMonitoringTab?: (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief') => void;
+  activeMonitoringTab?: MonitoringSubTab;
+  onChangeMonitoringTab?: (tab: MonitoringSubTab) => void;
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
+  onUpdateChecklistSchedule?: (spk: string, schedule: ChecklistScheduleMap) => Promise<void> | void;
   onUpdatePendingNotes?: (spk: string, pendingNotes: ProjectPendingNote[]) => void;
   onUpdateDelayCause?: (spk: string, delayCategory: DelayFishboneCategory | '', keterangan?: string, delayRca?: DelaySpkRca) => void;
   delaySummaries?: Record<string, DelayExecutiveSummary>;
@@ -287,6 +291,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onOpenCustomerBarcode,
   onEditingActivityChange,
   onUpdateRequiredChecklists,
+  onUpdateChecklistSchedule,
   onUpdatePendingNotes,
   onUpdateDelayCause,
   delaySummaries,
@@ -478,13 +483,22 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     value: string;
   } | null>(null);
 
-  // Sub-tab state: Monitoring Drawing SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs DFMA & Guide Desain vs Delegasi 4M+1E vs Monitor Staff vs Analisa 4M + 1E vs Analisa Eksekutif vs Ringkasan Meeting
-  const [internalMonitoringTab, setInternalMonitoringTab] = useState<'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief'>('drawingProjects');
+  // Sub-tab state: Monitoring Drawing SPK vs Schedule SPK vs Serah Terima Standart Part vs Analisa Keterlambatan vs DFMA & Guide Desain vs Delegasi 4M+1E vs Monitor Staff vs Analisa 4M + 1E vs Analisa Eksekutif vs Ringkasan Meeting
+  const [internalMonitoringTab, setInternalMonitoringTab] = useState<MonitoringSubTab>('drawingProjects');
   const activeMonitoringTab = controlledSubTab ?? internalMonitoringTab;
-  const setActiveMonitoringTab = (tab: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief') => {
+  const setActiveMonitoringTab = (tab: MonitoringSubTab) => {
     setInternalMonitoringTab(tab);
     if (onChangeMonitoringTab) onChangeMonitoringTab(tab);
   };
+  const [scheduleModalSpk, setScheduleModalSpk] = useState<string | null>(null);
+  const scheduleModalProject = useMemo(
+    () => (scheduleModalSpk ? projects.find((p) => p.SPK === scheduleModalSpk) || null : null),
+    [scheduleModalSpk, projects]
+  );
+  const scheduledSpkCount = useMemo(
+    () => projects.filter((p) => p.checklistSchedule && Object.keys(p.checklistSchedule).length > 0).length,
+    [projects]
+  );
 
   const totalDelayedProjectsCount = useMemo(
     () => projects.filter((p) => Boolean(classifyDelayedProject(p))).length,
@@ -617,6 +631,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     const canDelegationTab = !isReadOnly;
     const isTabAllowed =
       (activeMonitoringTab === 'drawingProjects' && rolePermissions.monitoringSpk) ||
+      (activeMonitoringTab === 'spkSchedule' && rolePermissions.monitoringSpk) ||
       (activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart) ||
       (activeMonitoringTab === 'delayAnalysis' && canDelayTab) ||
       (activeMonitoringTab === 'dfmaGuide' && canDfmaGuideTab) ||
@@ -627,7 +642,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       (activeMonitoringTab === 'meetingBrief' && canManagerOnlyTab);
 
     if (!isTabAllowed) {
-      const fallback: 'drawingProjects' | 'standartPartHandover' | 'delayAnalysis' | 'analysis4m1e' | 'executiveAnalytics' | 'dfmaGuide' | 'delegation4m1e' | 'staffMonitor' | 'meetingBrief' =
+      const fallback: MonitoringSubTab =
         rolePermissions.monitoringSpk
           ? 'drawingProjects'
           : rolePermissions.standartPart
@@ -2336,6 +2351,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </button>
           )}
 
+          {rolePermissions.monitoringSpk && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('spkSchedule')}
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
+                activeMonitoringTab === 'spkSchedule'
+                  ? 'bg-gradient-to-r from-indigo-600 to-sky-600 text-white shadow-md shadow-indigo-500/25'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-indigo-50/70'
+              }`}
+            >
+              <CalendarRange className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'spkSchedule' ? 'text-white' : 'text-indigo-600'}`} />
+              <span className="truncate">{tr('Schedule SPK', 'SPK Schedule', 'SPK工程表')}</span>
+              <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'spkSchedule' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700 font-semibold'
+              }`}>
+                {scheduledSpkCount}
+              </span>
+            </button>
+          )}
+
           {rolePermissions.standartPart && (
             <button
               type="button"
@@ -2557,7 +2592,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       </div>
 
       {/* Render Active View */}
-      {activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart ? (
+      {activeMonitoringTab === 'spkSchedule' && rolePermissions.monitoringSpk ? (
+        <SpkScheduleBoardView
+          projects={projects}
+          activeChecklistKeys={activeChecklistKeys}
+          checklistLabelResolver={(key) => effectiveColumns.find((c) => c.key === key)?.label || key}
+          initialMonth={filterMonth}
+          initialYear={filterYear}
+          canEdit={!isReadOnly && Boolean(onUpdateChecklistSchedule)}
+          canConfigureChecklist={canConfigureChecklist && Boolean(onUpdateRequiredChecklists)}
+          onOpenSpkSchedule={(p) => setScheduleModalSpk(p.SPK)}
+          onOpenChecklistScope={canConfigureChecklist && onUpdateRequiredChecklists ? openChecklistScopeModal : undefined}
+          onJumpToSpk={handleJumpToSpk}
+        />
+      ) : activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart ? (
         <StandartPartHandoverView
           handoverList={standartPartList}
           onUpdateHandoverList={onUpdateStandartPartList}
@@ -4118,40 +4166,56 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         </div>
                       )}
 
-                      {!isReadOnly && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onUploadClick(item.SPK)}
-                            className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"
-                            title={tx('Upload')}
-                          >
-                            <CloudUpload className="w-4 h-4 shrink-0" />
-                            <span className="truncate">{tx('Upload')}</span>
-                          </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setScheduleModalSpk(item.SPK)}
+                          className={`flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
+                            item.checklistSchedule && Object.keys(item.checklistSchedule).length > 0
+                              ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
+                              : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                          }`}
+                          title={tr('Lihat / Atur Schedule Checklist SPK', 'View / Edit SPK Checklist Schedule', 'SPKチェックリスト工程表')}
+                        >
+                          <CalendarRange className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{tr('Schedule', 'Schedule', '工程表')}</span>
+                        </button>
 
-                          <button
-                            type="button"
-                            onClick={() => onEditClick(item)}
-                            className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs"
-                            title={tx('Edit')}
-                          >
-                            <PenSquare className="w-4 h-4 shrink-0" />
-                            <span className="truncate">{tx('Edit')}</span>
-                          </button>
-
-                          {userRole === 'Manager' && (
+                        {!isReadOnly && (
+                          <>
                             <button
                               type="button"
-                              onClick={() => onDeleteClick(item.SPK)}
-                              className="min-h-[42px] min-w-[44px] p-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0"
-                              title={tx('Hapus')}
+                              onClick={() => onUploadClick(item.SPK)}
+                              className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                              title={tx('Upload')}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <CloudUpload className="w-4 h-4 shrink-0" />
+                              <span className="truncate">{tx('Upload')}</span>
                             </button>
-                          )}
-                        </div>
-                      )}
+
+                            <button
+                              type="button"
+                              onClick={() => onEditClick(item)}
+                              className="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs"
+                              title={tx('Edit')}
+                            >
+                              <PenSquare className="w-4 h-4 shrink-0" />
+                              <span className="truncate">{tx('Edit')}</span>
+                            </button>
+
+                            {userRole === 'Manager' && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteClick(item.SPK)}
+                                className="min-h-[42px] min-w-[44px] p-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0"
+                                title={tx('Hapus')}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -5457,60 +5521,74 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           case '__action__':
                             return (
                               <td key={col.id} className="p-3 sticky-col-action text-center space-x-1">
-                                {!isReadOnly ? (
-                                  <div className="inline-flex items-center gap-1">
-                                    {rolePermissions.pendingNotes && (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setScheduleModalSpk(item.SPK)}
+                                    className={`p-1.5 rounded-lg shadow text-xs transition ${
+                                      item.checklistSchedule && Object.keys(item.checklistSchedule).length > 0
+                                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                        : 'bg-sky-500 hover:bg-sky-600 text-white'
+                                    }`}
+                                    title={tr('Schedule Checklist SPK (Mini-Gantt)', 'SPK Checklist Schedule (Mini-Gantt)', 'SPKチェックリスト工程表')}
+                                  >
+                                    <CalendarRange className="w-3.5 h-3.5" />
+                                  </button>
+                                  {!isReadOnly ? (
+                                    <>
+                                      {rolePermissions.pendingNotes && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openPendingNotesModal(item)}
+                                          className={`p-1.5 rounded-lg shadow text-xs transition relative ${
+                                            openPendingNotes.length > 0
+                                              ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                                              : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                          }`}
+                                          title={
+                                            openPendingNotes.length > 0
+                                              ? tr(`Kelola ${openPendingNotes.length} Catatan Pending`, `Manage ${openPendingNotes.length} Pending Notes`, `${openPendingNotes.length}件の保留メモを管理`)
+                                              : tr('Catatan Pending / Tindak Lanjut', 'Pending / Follow-Up Notes', '保留・フォローアップメモ')
+                                          }
+                                        >
+                                          <ClipboardList className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                      {canConfigureChecklist && onUpdateRequiredChecklists && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openChecklistScopeModal(item)}
+                                          className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
+                                          title={
+                                            userRole === 'Manager'
+                                              ? tr('Atur Checklist Wajib (Manager)', 'Set Required Checklist (Manager)', '必須チェックリスト設定（マネージャー）')
+                                              : tr('Atur Usulan Checklist Wajib (Persetujuan Manager)', 'Propose Required Checklist (Manager Approval)', '必須チェックリスト案設定（マネージャー承認）')
+                                          }
+                                        >
+                                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
                                       <button
-                                        type="button"
-                                        onClick={() => openPendingNotesModal(item)}
-                                        className={`p-1.5 rounded-lg shadow text-xs transition relative ${
-                                          openPendingNotes.length > 0
-                                            ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                                            : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
-                                        }`}
-                                        title={
-                                          openPendingNotes.length > 0
-                                            ? tr(`Kelola ${openPendingNotes.length} Catatan Pending`, `Manage ${openPendingNotes.length} Pending Notes`, `${openPendingNotes.length}件の保留メモを管理`)
-                                            : tr('Catatan Pending / Tindak Lanjut', 'Pending / Follow-Up Notes', '保留・フォローアップメモ')
-                                        }
+                                        onClick={() => onEditClick(item)}
+                                        className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
+                                        title={tr('Edit Data', 'Edit Data', 'データを編集')}
                                       >
-                                        <ClipboardList className="w-3.5 h-3.5" />
+                                        <PenSquare className="w-3.5 h-3.5" />
                                       </button>
-                                    )}
-                                    {canConfigureChecklist && onUpdateRequiredChecklists && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openChecklistScopeModal(item)}
-                                        className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
-                                        title={
-                                          userRole === 'Manager'
-                                            ? tr('Atur Checklist Wajib (Manager)', 'Set Required Checklist (Manager)', '必須チェックリスト設定（マネージャー）')
-                                            : tr('Atur Usulan Checklist Wajib (Persetujuan Manager)', 'Propose Required Checklist (Manager Approval)', '必須チェックリスト案設定（マネージャー承認）')
-                                        }
-                                      >
-                                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => onEditClick(item)}
-                                      className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
-                                      title={tr('Edit Data', 'Edit Data', 'データを編集')}
-                                    >
-                                      <PenSquare className="w-3.5 h-3.5" />
-                                    </button>
-                                    {userRole === 'Manager' && (
-                                      <button
-                                        onClick={() => onDeleteClick(item.SPK)}
-                                        className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
-                                        title={tr('Hapus Data (Manager Only)', 'Delete Data (Manager Only)', 'データ削除（マネージャー専用）')}
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <span className="text-[10px] text-slate-400 italic">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
-                                )}
+                                      {userRole === 'Manager' && (
+                                        <button
+                                          onClick={() => onDeleteClick(item.SPK)}
+                                          className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
+                                          title={tr('Hapus Data (Manager Only)', 'Delete Data (Manager Only)', 'データ削除（マネージャー専用）')}
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400 italic ml-1">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
+                                  )}
+                                </div>
                               </td>
                             );
                           default:
@@ -6749,6 +6827,32 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             auditLogs
           }}
           onExecuteMigration={onMigrateSpks}
+        />
+      )}
+
+      {/* Per-SPK Checklist Schedule Mini-Gantt Modal */}
+      {scheduleModalProject && (
+        <SpkScheduleModal
+          project={scheduleModalProject}
+          activeChecklistKeys={activeChecklistKeys}
+          checklistLabelResolver={(key) => effectiveColumns.find((c) => c.key === key)?.label || key}
+          canEdit={!isReadOnly && Boolean(onUpdateChecklistSchedule)}
+          canConfigureChecklist={canConfigureChecklist && Boolean(onUpdateRequiredChecklists)}
+          onClose={() => setScheduleModalSpk(null)}
+          onSaveSchedule={(spk, nextSchedule) => {
+            if (onUpdateChecklistSchedule) {
+              return onUpdateChecklistSchedule(spk, nextSchedule);
+            }
+          }}
+          onChecklistDateChange={onChecklistDateChange}
+          onOpenChecklistScope={
+            canConfigureChecklist && onUpdateRequiredChecklists
+              ? (proj) => {
+                  setScheduleModalSpk(null);
+                  openChecklistScopeModal(proj);
+                }
+              : undefined
+          }
         />
       )}
     </div>
