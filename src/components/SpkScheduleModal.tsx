@@ -26,6 +26,7 @@ import {
   formatScheduleShortDate,
   getProjectScheduleBounds,
   getTodayUtcMs,
+  isProjectScheduleEnabled,
   msToIsoDate,
   normalizeChecklistSchedule,
   parseScheduleDateMs,
@@ -41,7 +42,11 @@ interface SpkScheduleModalProps {
   canEdit: boolean;
   canConfigureChecklist?: boolean;
   onClose: () => void;
-  onSaveSchedule: (spk: string, nextSchedule: ChecklistScheduleMap) => Promise<void> | void;
+  onSaveSchedule: (
+    spk: string,
+    nextSchedule: ChecklistScheduleMap,
+    scheduleEnabled: boolean
+  ) => Promise<void> | void;
   onChecklistDateChange?: (spk: string, key: ChecklistKey, value: string) => void;
   onOpenChecklistScope?: (project: EngineeringProject) => void;
 }
@@ -60,6 +65,7 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
   onOpenChecklistScope,
 }) => {
   const [draft, setDraft] = useState<ChecklistScheduleMap>({});
+  const [scheduleEnabled, setScheduleEnabled] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [expandedNoteKey, setExpandedNoteKey] = useState<string | null>(null);
@@ -73,10 +79,11 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
   useEffect(() => {
     if (!project) return;
     setDraft(normalizeChecklistSchedule(project.checklistSchedule, activeChecklistKeys));
+    setScheduleEnabled(isProjectScheduleEnabled(project));
     setIsDirty(false);
     setExpandedNoteKey(null);
     setConfirmClear(false);
-  }, [project?.SPK, project?.lastModifiedAt, activeChecklistKeys]);
+  }, [project?.SPK, project?.lastModifiedAt, project?.scheduleEnabled, activeChecklistKeys]);
 
   useEffect(() => {
     if (!project) return;
@@ -190,6 +197,16 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
       }
       return { ...prev, [key]: nextItem };
     });
+    if ((field === 'planStart' || field === 'planEnd') && value) {
+      setScheduleEnabled(true);
+    }
+    setIsDirty(true);
+    setConfirmClear(false);
+  };
+
+  const handleToggleScheduleEnabled = () => {
+    if (!canEdit) return;
+    setScheduleEnabled((prev) => !prev);
     setIsDirty(true);
     setConfirmClear(false);
   };
@@ -197,6 +214,9 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
   const handleAutoDistribute = () => {
     const auto = autoDistributeChecklistSchedule(project, requiredKeys, draft);
     setDraft(auto);
+    if (Object.keys(auto).length > 0) {
+      setScheduleEnabled(true);
+    }
     setIsDirty(true);
     setConfirmClear(false);
   };
@@ -213,6 +233,7 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
 
   const handleResetDraft = () => {
     setDraft(normalizeChecklistSchedule(project.checklistSchedule, activeChecklistKeys));
+    setScheduleEnabled(isProjectScheduleEnabled(project));
     setIsDirty(false);
     setConfirmClear(false);
   };
@@ -222,7 +243,7 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
     setIsSaving(true);
     try {
       const clean = normalizeChecklistSchedule(draft, activeChecklistKeys);
-      await onSaveSchedule(project.SPK, clean);
+      await onSaveSchedule(project.SPK, clean, scheduleEnabled);
       setIsDirty(false);
     } finally {
       setIsSaving(false);
@@ -310,6 +331,38 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
         {/* Action Toolbar */}
         <div className="px-4 sm:px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
+            {/* Opt-in Toggle */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={scheduleEnabled}
+              disabled={!canEdit}
+              onClick={handleToggleScheduleEnabled}
+              title={
+                scheduleEnabled
+                  ? 'SPK tampil di tab Schedule SPK & diberi tanda di tabel Monitoring. Mematikan toggle tidak menghapus tanggal yang sudah tersimpan.'
+                  : 'Aktifkan agar SPK ini tampil di tab Schedule SPK & diberi tanda di tabel Monitoring.'
+              }
+              className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition disabled:opacity-65 ${
+                scheduleEnabled
+                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <span
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                  scheduleEnabled ? 'bg-indigo-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
+                    scheduleEnabled ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span className="whitespace-nowrap">Tampilkan di Schedule SPK</span>
+            </button>
+
             {canEdit && rows.length > 0 && (
               <>
                 <button

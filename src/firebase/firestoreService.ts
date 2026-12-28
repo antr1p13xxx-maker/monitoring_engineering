@@ -228,7 +228,8 @@ export async function updateChecklistInFirestore(
 export async function updateChecklistScheduleInFirestore(
   spk: string,
   checklistSchedule: Record<string, { planStart: string; planEnd: string; note?: string }>,
-  lastModifiedBy?: string
+  lastModifiedBy?: string,
+  scheduleEnabled?: boolean
 ): Promise<void> {
   const docId = buildProjectDocId(spk);
   const docRef = doc(db, PROJECTS_COLLECTION, docId);
@@ -238,12 +239,13 @@ export async function updateChecklistScheduleInFirestore(
     type: 'project_save',
     coalesceKey: `schedule:${docId}`,
     label: `Jadwal Checklist (${spk})`,
-    payload: { spk, checklistSchedule: cleanSchedule, lastModifiedBy },
+    payload: { spk, checklistSchedule: cleanSchedule, lastModifiedBy, scheduleEnabled },
     runDirect: async () => {
       await setDoc(
         docRef,
         {
           checklistSchedule: cleanSchedule,
+          ...(typeof scheduleEnabled === 'boolean' ? { scheduleEnabled } : {}),
           ...(lastModifiedBy ? { lastModifiedBy, lastModifiedAt: nowIso } : {}),
           updatedAt: nowIso,
         },
@@ -251,6 +253,37 @@ export async function updateChecklistScheduleInFirestore(
       );
     },
   });
+}
+
+/**
+ * Mengaktifkan atau menonaktifkan flag `scheduleEnabled` pada banyak SPK sekaligus
+ * menggunakan chunked writeBatch (maks 400 operasi/batch) tanpa menghapus tanggal `checklistSchedule`.
+ */
+export async function updateScheduleEnabledBatchInFirestore(
+  updates: Array<{ spk: string; scheduleEnabled: boolean }>,
+  lastModifiedBy?: string
+): Promise<void> {
+  if (!updates.length) return;
+  const nowIso = new Date().toISOString();
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    chunk.forEach(({ spk, scheduleEnabled }) => {
+      const docId = buildProjectDocId(spk);
+      const docRef = doc(db, PROJECTS_COLLECTION, docId);
+      batch.set(
+        docRef,
+        {
+          scheduleEnabled: Boolean(scheduleEnabled),
+          ...(lastModifiedBy ? { lastModifiedBy, lastModifiedAt: nowIso } : {}),
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+    });
+    await batch.commit();
+  }
 }
 
 /**
@@ -2294,7 +2327,8 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
         await updateChecklistScheduleInFirestore(
           item.payload.spk,
           item.payload.checklistSchedule,
-          item.payload.lastModifiedBy
+          item.payload.lastModifiedBy,
+          item.payload.scheduleEnabled
         );
       } else {
         await saveProjectToFirestore(item.payload.project, { bypassQueue: true });

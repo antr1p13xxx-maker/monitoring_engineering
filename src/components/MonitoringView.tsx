@@ -31,6 +31,7 @@ import { MeetingBriefView } from './MeetingBriefView';
 import { DailyFocusBanner } from './DailyFocusModalAndBar';
 import { SpkScheduleModal } from './SpkScheduleModal';
 import { SpkScheduleBoardView } from './SpkScheduleBoardView';
+import { getProjectScheduleBadgeInfo, isProjectScheduleEnabled } from '../utils/spkSchedule';
 import { 
   FolderOpen, 
   RotateCw, 
@@ -219,7 +220,14 @@ interface MonitoringViewProps {
   onOpenCustomerBarcode?: (customerName: string) => void;
   onEditingActivityChange?: (target: string | null) => void;
   onUpdateRequiredChecklists?: (spk: string, requiredKeys: ChecklistKey[]) => void;
-  onUpdateChecklistSchedule?: (spk: string, schedule: ChecklistScheduleMap) => Promise<void> | void;
+  onUpdateChecklistSchedule?: (
+    spk: string,
+    schedule: ChecklistScheduleMap,
+    scheduleEnabled?: boolean
+  ) => Promise<void> | void;
+  onBulkToggleScheduleEnabled?: (
+    changes: Array<{ spk: string; scheduleEnabled: boolean }>
+  ) => Promise<void> | void;
   onUpdatePendingNotes?: (spk: string, pendingNotes: ProjectPendingNote[]) => void;
   onUpdateDelayCause?: (spk: string, delayCategory: DelayFishboneCategory | '', keterangan?: string, delayRca?: DelaySpkRca) => void;
   delaySummaries?: Record<string, DelayExecutiveSummary>;
@@ -292,6 +300,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onEditingActivityChange,
   onUpdateRequiredChecklists,
   onUpdateChecklistSchedule,
+  onBulkToggleScheduleEnabled,
   onUpdatePendingNotes,
   onUpdateDelayCause,
   delaySummaries,
@@ -496,7 +505,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     [scheduleModalSpk, projects]
   );
   const scheduledSpkCount = useMemo(
-    () => projects.filter((p) => p.checklistSchedule && Object.keys(p.checklistSchedule).length > 0).length,
+    () => projects.filter((p) => isProjectScheduleEnabled(p)).length,
     [projects]
   );
 
@@ -2604,6 +2613,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           onOpenSpkSchedule={(p) => setScheduleModalSpk(p.SPK)}
           onOpenChecklistScope={canConfigureChecklist && onUpdateRequiredChecklists ? openChecklistScopeModal : undefined}
           onJumpToSpk={handleJumpToSpk}
+          onBulkToggleScheduleEnabled={onBulkToggleScheduleEnabled}
         />
       ) : activeMonitoringTab === 'standartPartHandover' && rolePermissions.standartPart ? (
         <StandartPartHandoverView
@@ -3847,6 +3857,25 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-start min-[420px]:justify-end gap-1 shrink-0">
+                        {(() => {
+                          if (!isProjectScheduleEnabled(item)) return null;
+                          const badge = getProjectScheduleBadgeInfo(item, activeChecklistKeys);
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setScheduleModalSpk(item.SPK)}
+                              title={tr(
+                                `Schedule SPK: ${badge.label} (${badge.done}/${badge.total} selesai) — Klik untuk membuka`,
+                                `SPK Schedule: ${badge.label} (${badge.done}/${badge.total} done) — Click to open`,
+                                `SPK工程表: ${badge.label} (${badge.done}/${badge.total}完了)`
+                              )}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold cursor-pointer ${badge.badgeClass}`}
+                            >
+                              <CalendarRange className="w-2.5 h-2.5 shrink-0" />
+                              <span>{tr('Schedule', 'Schedule', '工程表')}</span>
+                            </button>
+                          );
+                        })()}
                         {(isOverdue || isLate) && (
                           <span
                             title={isOverdue ? milestoneStatus.warningMessage : tr('Selesai melewati Target Design', 'Completed past Target Design', '設計目標期限超過後に完了')}
@@ -4171,9 +4200,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           type="button"
                           onClick={() => setScheduleModalSpk(item.SPK)}
                           className={`flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                            item.checklistSchedule && Object.keys(item.checklistSchedule).length > 0
+                            isProjectScheduleEnabled(item)
                               ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
-                              : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                              : 'bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border-slate-200'
                           }`}
                           title={tr('Lihat / Atur Schedule Checklist SPK', 'View / Edit SPK Checklist Schedule', 'SPKチェックリスト工程表')}
                         >
@@ -5148,9 +5177,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     const spkKey = String(item.SPK || '').trim().toLowerCase();
                                     const spkDfma = dfmaBySpk.get(spkKey);
                                     const openDelCount = openDelegationsBySpk.get(spkKey) || 0;
-                                    if ((!canDfmaGuideTab || !spkDfma) && (!openDelCount || isReadOnly)) return null;
+                                    const hasSchedule = isProjectScheduleEnabled(item);
+                                    const scheduleBadge = hasSchedule
+                                      ? getProjectScheduleBadgeInfo(item, activeChecklistKeys)
+                                      : null;
+                                    if (!hasSchedule && (!canDfmaGuideTab || !spkDfma) && (!openDelCount || isReadOnly)) return null;
                                     return (
                                       <div className="flex flex-wrap items-center gap-1 mt-0.5 font-sans">
+                                        {scheduleBadge && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setScheduleModalSpk(item.SPK)}
+                                            title={tr(
+                                              `SPK memiliki Schedule aktif: ${scheduleBadge.label} (${scheduleBadge.done}/${scheduleBadge.total}) — Klik untuk membuka`,
+                                              `Active SPK Schedule: ${scheduleBadge.label} (${scheduleBadge.done}/${scheduleBadge.total}) — Click to open`,
+                                              `SPK工程表有効: ${scheduleBadge.label} (${scheduleBadge.done}/${scheduleBadge.total})`
+                                            )}
+                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer ${scheduleBadge.badgeClass}`}
+                                          >
+                                            <CalendarRange className="w-2.5 h-2.5 shrink-0" />
+                                            <span>{tr('Schedule', 'Schedule', '工程表')}</span>
+                                          </button>
+                                        )}
                                         {canDfmaGuideTab && spkDfma && (
                                           <button
                                             type="button"
@@ -5526,11 +5574,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                     type="button"
                                     onClick={() => setScheduleModalSpk(item.SPK)}
                                     className={`p-1.5 rounded-lg shadow text-xs transition ${
-                                      item.checklistSchedule && Object.keys(item.checklistSchedule).length > 0
+                                      isProjectScheduleEnabled(item)
                                         ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                                        : 'bg-sky-500 hover:bg-sky-600 text-white'
+                                        : 'bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700'
                                     }`}
-                                    title={tr('Schedule Checklist SPK (Mini-Gantt)', 'SPK Checklist Schedule (Mini-Gantt)', 'SPKチェックリスト工程表')}
+                                    title={
+                                      isProjectScheduleEnabled(item)
+                                        ? tr('Schedule SPK aktif — Klik untuk lihat / ubah', 'Active SPK Schedule — Click to view / edit', 'SPK工程表（有効）')
+                                        : tr('Aktifkan / Atur Schedule SPK (Mini-Gantt)', 'Enable / Set SPK Schedule (Mini-Gantt)', 'SPK工程表を設定')
+                                    }
                                   >
                                     <CalendarRange className="w-3.5 h-3.5" />
                                   </button>
@@ -6839,9 +6891,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           canEdit={!isReadOnly && Boolean(onUpdateChecklistSchedule)}
           canConfigureChecklist={canConfigureChecklist && Boolean(onUpdateRequiredChecklists)}
           onClose={() => setScheduleModalSpk(null)}
-          onSaveSchedule={(spk, nextSchedule) => {
+          onSaveSchedule={(spk, nextSchedule, scheduleEnabled) => {
             if (onUpdateChecklistSchedule) {
-              return onUpdateChecklistSchedule(spk, nextSchedule);
+              return onUpdateChecklistSchedule(spk, nextSchedule, scheduleEnabled);
             }
           }}
           onChecklistDateChange={onChecklistDateChange}

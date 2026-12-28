@@ -494,3 +494,47 @@ export const PROJECT_HEALTH_META: Record<
     dotClass: 'bg-slate-300',
   },
 };
+
+/**
+ * Determine whether an SPK is opted in to appear in the Schedule SPK tab and table badge.
+ * Legacy documents without an explicit `scheduleEnabled` flag fall back to having saved dates.
+ */
+export function isProjectScheduleEnabled(
+  project?: Pick<EngineeringProject, 'scheduleEnabled' | 'checklistSchedule'> | null
+): boolean {
+  if (!project) return false;
+  if (typeof project.scheduleEnabled === 'boolean') return project.scheduleEnabled;
+  return Boolean(project.checklistSchedule && Object.keys(project.checklistSchedule).length > 0);
+}
+
+/**
+ * Compute status-colored badge metadata for an SPK's schedule indicator in tables/cards.
+ */
+export function getProjectScheduleBadgeInfo(
+  project: EngineeringProject,
+  activeChecklistKeys: readonly string[],
+  todayMs: number = getTodayUtcMs()
+): {
+  enabled: boolean;
+  health: ProjectScheduleHealth;
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+  done: number;
+  total: number;
+} {
+  const enabled = isProjectScheduleEnabled(project);
+  const rows = buildProjectScheduleRows(project, activeChecklistKeys, undefined, undefined, todayMs);
+  const summary = summarizeProjectSchedule(project, rows);
+  const meta = PROJECT_HEALTH_META[summary.health];
+  return {
+    enabled,
+    health: summary.health,
+    label: meta.label,
+    badgeClass: meta.badgeClass,
+    dotClass: meta.dotClass,
+    done: summary.done,
+    total: summary.total,
+  };
+}
+

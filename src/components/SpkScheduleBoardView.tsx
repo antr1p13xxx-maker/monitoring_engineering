@@ -11,6 +11,10 @@ import {
   Clock,
   Layers,
   Filter,
+  Plus,
+  X,
+  Check,
+  EyeOff,
 } from 'lucide-react';
 import { EngineeringProject } from '../types/engineering';
 import { FULL_MONTH_NAMES, normalizeIndonesianMonthName } from '../data/initialData';
@@ -20,6 +24,7 @@ import {
   extractProjectYear,
   formatScheduleShortDate,
   getTodayUtcMs,
+  isProjectScheduleEnabled,
   msToIsoDate,
   parseScheduleDateMs,
   PROJECT_HEALTH_META,
@@ -39,6 +44,9 @@ interface SpkScheduleBoardViewProps {
   onOpenSpkSchedule: (project: EngineeringProject) => void;
   onOpenChecklistScope?: (project: EngineeringProject) => void;
   onJumpToSpk?: (spk: string) => void;
+  onBulkToggleScheduleEnabled?: (
+    changes: Array<{ spk: string; scheduleEnabled: boolean }>
+  ) => Promise<void> | void;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -62,6 +70,7 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
   onOpenSpkSchedule,
   onOpenChecklistScope,
   onJumpToSpk,
+  onBulkToggleScheduleEnabled,
 }) => {
   const [monthFilter, setMonthFilter] = useState<string>(initialMonth || 'ALL');
   const [yearFilter, setYearFilter] = useState<string>(initialYear || 'ALL');
@@ -73,6 +82,15 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
   const [zoom, setZoom] = useState<ZoomMode>('standard');
   const [expandedSpks, setExpandedSpks] = useState<Record<string, boolean>>({});
   const [visibleLimit, setVisibleLimit] = useState<number>(SHOW_STEP);
+
+  // + Pilih SPK Picker Modal state
+  const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [pickerSearch, setPickerSearch] = useState<string>('');
+  const [pickerMonth, setPickerMonth] = useState<string>('ALL');
+  const [pickerYear, setPickerYear] = useState<string>('ALL');
+  const [pickerStatus, setPickerStatus] = useState<'ALL' | 'enabled' | 'disabled'>('ALL');
+  const [pickerSelection, setPickerSelection] = useState<Record<string, boolean>>({});
+  const [pickerSaving, setPickerSaving] = useState<boolean>(false);
 
   const todayMs = useMemo(() => getTodayUtcMs(), []);
 
@@ -94,8 +112,13 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [projects]);
 
+  const optedInProjects = useMemo(
+    () => projects.filter((p) => isProjectScheduleEnabled(p)),
+    [projects]
+  );
+
   const enrichedAll = useMemo(() => {
-    return projects.map((project) => {
+    return optedInProjects.map((project) => {
       const rows = buildProjectScheduleRows(
         project,
         activeChecklistKeys,
@@ -108,7 +131,86 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
       const normMonth = normalizeIndonesianMonthName(project.Bulan);
       return { project, rows, summary, year, normMonth };
     });
-  }, [projects, activeChecklistKeys, checklistLabelResolver, todayMs]);
+  }, [optedInProjects, activeChecklistKeys, checklistLabelResolver, todayMs]);
+
+  const pickerFilteredProjects = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    return [...projects]
+      .filter((p) => {
+        const y = extractProjectYear(p);
+        const m = normalizeIndonesianMonthName(p.Bulan);
+        if (pickerMonth !== 'ALL' && m !== pickerMonth) return false;
+        if (pickerYear !== 'ALL' && y !== pickerYear) return false;
+        const checked = Boolean(pickerSelection[p.SPK]);
+        if (pickerStatus === 'enabled' && !checked) return false;
+        if (pickerStatus === 'disabled' && checked) return false;
+        if (q) {
+          const hay = `${p.SPK} ${p['Nama Project']} ${p.Customer} ${p.PIC}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => compareNaturalText(String(a.SPK || ''), String(b.SPK || '')));
+  }, [projects, pickerSearch, pickerMonth, pickerYear, pickerStatus, pickerSelection]);
+
+  const pickerPendingChanges = useMemo(() => {
+    const changes: Array<{ spk: string; scheduleEnabled: boolean }> = [];
+    projects.forEach((p) => {
+      const wasEnabled = isProjectScheduleEnabled(p);
+      const nextEnabled = Boolean(pickerSelection[p.SPK]);
+      if (wasEnabled !== nextEnabled) {
+        changes.push({ spk: p.SPK, scheduleEnabled: nextEnabled });
+      }
+    });
+    return changes;
+  }, [projects, pickerSelection]);
+
+  const pickerAddedCount = useMemo(
+    () => pickerPendingChanges.filter((c) => c.scheduleEnabled).length,
+    [pickerPendingChanges]
+  );
+  const pickerRemovedCount = useMemo(
+    () => pickerPendingChanges.filter((c) => !c.scheduleEnabled).length,
+    [pickerPendingChanges]
+  );
+
+  const openPickerModal = () => {
+    const initial: Record<string, boolean> = {};
+    projects.forEach((p) => {
+      if (isProjectScheduleEnabled(p)) initial[p.SPK] = true;
+    });
+    setPickerSelection(initial);
+    setPickerMonth(monthFilter);
+    setPickerYear(yearFilter);
+    setPickerSearch('');
+    setPickerStatus('ALL');
+    setPickerOpen(true);
+  };
+
+  const handlePickerSetVisible = (value: boolean) => {
+    setPickerSelection((prev) => {
+      const next = { ...prev };
+      pickerFilteredProjects.forEach((p) => {
+        if (value) next[p.SPK] = true;
+        else delete next[p.SPK];
+      });
+      return next;
+    });
+  };
+
+  const handlePickerSave = async () => {
+    if (!onBulkToggleScheduleEnabled || pickerSaving || pickerPendingChanges.length === 0) {
+      setPickerOpen(false);
+      return;
+    }
+    setPickerSaving(true);
+    try {
+      await onBulkToggleScheduleEnabled(pickerPendingChanges);
+      setPickerOpen(false);
+    } finally {
+      setPickerSaving(false);
+    }
+  };
 
   const periodFiltered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -471,6 +573,18 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
               </button>
             ))}
           </div>
+
+          {canEdit && onBulkToggleScheduleEnabled && (
+            <button
+              type="button"
+              onClick={openPickerModal}
+              className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition whitespace-nowrap"
+              title="Pilih SPK mana saja yang perlu ditampilkan di Schedule SPK"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Pilih SPK</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -513,15 +627,54 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
       {filteredItems.length === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 py-14 px-4 text-center">
           <CalendarRange className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm font-bold text-slate-700">Tidak ada SPK yang cocok dengan filter schedule ini</p>
-          <p className="text-xs text-slate-500 mt-1">Ubah filter bulan/tahun atau reset filter untuk melihat jadwal lainnya.</p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="mt-4 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
-          >
-            Tampilkan Semua SPK
-          </button>
+          {optedInProjects.length === 0 ? (
+            <>
+              <p className="text-sm font-bold text-slate-700">
+                Belum ada SPK yang dipilih untuk Schedule SPK
+              </p>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                Tidak semua SPK perlu penjadwalan detail. Pilih SPK yang membutuhkan timeline checklist agar papan ini tetap fokus dan rapi.
+              </p>
+              {canEdit && onBulkToggleScheduleEnabled && (
+                <button
+                  type="button"
+                  onClick={openPickerModal}
+                  className="mt-4 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Pilih SPK Sekarang</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-bold text-slate-700">
+                Tidak ada SPK terjadwal yang cocok dengan filter ini
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Ubah filter bulan/tahun, reset filter, atau tambahkan SPK lain ke Schedule SPK.
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
+                >
+                  Tampilkan Semua ({optedInProjects.length})
+                </button>
+                {canEdit && onBulkToggleScheduleEnabled && (
+                  <button
+                    type="button"
+                    onClick={openPickerModal}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Pilih SPK</span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -721,6 +874,20 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                                   <ExternalLink className="w-3 h-3" /> Tabel SPK
                                 </button>
                               )}
+                              {canEdit && onBulkToggleScheduleEnabled && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onBulkToggleScheduleEnabled([
+                                      { spk: project.SPK, scheduleEnabled: false },
+                                    ])
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
+                                  title="Keluarkan dari daftar Schedule SPK (tanggal yang tersimpan tetap aman)"
+                                >
+                                  <EyeOff className="w-3 h-3" /> Keluarkan
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -884,6 +1051,218 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                 Muat {Math.min(SHOW_STEP, filteredItems.length - visibleItems.length)} SPK Lagi
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Select SPK Picker Modal */}
+      {pickerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+          onClick={() => !pickerSaving && setPickerOpen(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-3xl rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[90dvh] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-4 sm:px-6 py-4 bg-slate-900 text-white flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold tracking-tight flex items-center gap-2">
+                  <CalendarRange className="w-4 h-4 text-indigo-300" />
+                  <span>Pilih SPK untuk Schedule SPK</span>
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Centang SPK yang perlu jadwal detail. Menonaktifkan SPK tidak menghapus tanggal yang sudah tersimpan.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={pickerSaving}
+                onClick={() => setPickerOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Filters */}
+            <div className="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    placeholder="Cari SPK, Nama Project, Customer, PIC..."
+                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+                <select
+                  value={pickerMonth}
+                  onChange={(e) => setPickerMonth(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="ALL">Semua Bulan</option>
+                  {FULL_MONTH_NAMES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={pickerYear}
+                  onChange={(e) => setPickerYear(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="ALL">Semua Tahun</option>
+                  {availableYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={pickerStatus}
+                  onChange={(e) => setPickerStatus(e.target.value as 'ALL' | 'enabled' | 'disabled')}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="ALL">Semua Status</option>
+                  <option value="enabled">Aktif di Schedule</option>
+                  <option value="disabled">Belum Dipilih</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                <span>
+                  Menampilkan <strong className="text-slate-800">{pickerFilteredProjects.length}</strong> SPK &middot; Total dipilih:{' '}
+                  <strong className="text-indigo-700">
+                    {Object.values(pickerSelection).filter(Boolean).length}
+                  </strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePickerSetVisible(true)}
+                    className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[10px]"
+                  >
+                    Pilih yang Tampil
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePickerSetVisible(false)}
+                    className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 font-bold text-[10px]"
+                  >
+                    Lepas yang Tampil
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* List */}
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 bg-white">
+              {pickerFilteredProjects.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  Tidak ada SPK yang cocok dengan filter pencarian.
+                </div>
+              ) : (
+                pickerFilteredProjects.map((p) => {
+                  const checked = Boolean(pickerSelection[p.SPK]);
+                  const savedCount = p.checklistSchedule ? Object.keys(p.checklistSchedule).length : 0;
+                  return (
+                    <label
+                      key={p.SPK}
+                      className={`px-4 sm:px-5 py-2.5 flex items-center gap-3 cursor-pointer transition ${
+                        checked ? 'bg-indigo-50/45 hover:bg-indigo-50/75' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          const isChecked = e.target.checked;
+                          setPickerSelection((prev) => {
+                            const next = { ...prev };
+                            if (isChecked) next[p.SPK] = true;
+                            else delete next[p.SPK];
+                            return next;
+                          });
+                        }}
+                        className="sr-only"
+                      />
+                      <span
+                        className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition ${
+                          checked
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : 'bg-white border-slate-300'
+                        }`}
+                      >
+                        {checked && <Check className="w-3 h-3" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-extrabold font-mono text-slate-900">
+                            {p.SPK}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9px] font-semibold">
+                            {p.Bulan || '-'}
+                          </span>
+                          {savedCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
+                              {savedCount} tanggal tersimpan
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-700 truncate">{p['Nama Project']}</p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          {p.Customer || '-'} &middot; PIC: {p.PIC || '-'}
+                        </p>
+                      </div>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 pb-safe">
+              <div className="text-[11px] text-slate-600">
+                {pickerPendingChanges.length === 0 ? (
+                  <span>Belum ada perubahan pilihan.</span>
+                ) : (
+                  <span>
+                    Perubahan:{' '}
+                    {pickerAddedCount > 0 && (
+                      <strong className="text-emerald-700">+{pickerAddedCount} ditambah</strong>
+                    )}
+                    {pickerAddedCount > 0 && pickerRemovedCount > 0 && ' · '}
+                    {pickerRemovedCount > 0 && (
+                      <strong className="text-rose-700">-{pickerRemovedCount} dilepas</strong>
+                    )}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pickerSaving}
+                  onClick={() => setPickerOpen(false)}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={pickerSaving || pickerPendingChanges.length === 0}
+                  onClick={handlePickerSave}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-xs font-bold transition"
+                >
+                  {pickerSaving
+                    ? 'Menyimpan...'
+                    : `Simpan Pilihan (${pickerPendingChanges.length})`}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

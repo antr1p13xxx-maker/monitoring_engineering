@@ -16,7 +16,8 @@ import {
   getMonthNumberFromIndonesianName,
   resolveProjectYearAndMonth
 } from '../utils/spkFormat';
-import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus, ClipboardList, Trash2, RotateCw } from 'lucide-react';
+import { isProjectScheduleEnabled } from '../utils/spkSchedule';
+import { PenSquare, Plus, X, Save, ListChecks, Check, Lock, AlertCircle, CopyPlus, ClipboardList, Trash2, RotateCw, CalendarRange } from 'lucide-react';
 
 interface DataModalProps {
   isOpen: boolean;
@@ -78,6 +79,7 @@ export const DataModal: React.FC<DataModalProps> = ({
     keterangan: '',
     delayCategory: undefined,
     requiredChecklists: [...CHECKLIST_KEYS],
+    scheduleEnabled: false,
     pendingNotes: []
   });
 
@@ -90,6 +92,7 @@ export const DataModal: React.FC<DataModalProps> = ({
       setFormData({
         ...initialData,
         requiredChecklists: getProjectRequiredChecklists(initialData, activeChecklistKeys),
+        scheduleEnabled: isProjectScheduleEnabled(initialData),
         pendingNotes: normalizePendingNotes(initialData.pendingNotes)
       });
     } else {
@@ -116,6 +119,7 @@ export const DataModal: React.FC<DataModalProps> = ({
         keterangan: '',
         delayCategory: undefined,
         requiredChecklists: [...activeChecklistKeys],
+        scheduleEnabled: false,
         pendingNotes: []
       });
     }
@@ -861,6 +865,48 @@ export const DataModal: React.FC<DataModalProps> = ({
                 )}
                 className="w-full text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
+            </div>
+
+            {/* Opt-in Schedule SPK Toggle */}
+            <div className="md:col-span-3 rounded-2xl border border-indigo-200 bg-indigo-50/45 p-3.5 sm:p-4 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700 shrink-0 mt-0.5">
+                  <CalendarRange className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-extrabold text-slate-900">
+                    {tr('Perlu Schedule SPK', 'Requires SPK Schedule', 'SPK工程表が必要')}
+                  </h4>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    {tr(
+                      'Aktifkan jika SPK ini perlu tampil di tab Schedule SPK & diberi tanda badge di tabel Monitoring. Mematikan toggle tidak menghapus tanggal plan yang sudah tersimpan.',
+                      'Enable if this SPK should appear in the Schedule SPK tab with a table badge. Turning this off keeps existing planned dates intact.',
+                      'このSPKをSchedule SPKタブと表のバッジに表示する場合に有効化します。オフにしても保存済みの予定日は削除されません。'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(formData.scheduleEnabled)}
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    scheduleEnabled: !prev.scheduleEnabled
+                  }))
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
+                  formData.scheduleEnabled ? 'bg-indigo-600' : 'bg-slate-300'
+                }`}
+                title={formData.scheduleEnabled ? 'Schedule SPK Aktif' : 'Schedule SPK Nonaktif'}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                    formData.scheduleEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
 
             {/* Structured Pending / Follow-Up Notes */}

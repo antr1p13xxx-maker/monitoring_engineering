@@ -34,6 +34,7 @@ import {
   saveProjectToFirestore, 
   updateChecklistInFirestore, 
   updateChecklistScheduleInFirestore,
+  updateScheduleEnabledBatchInFirestore,
   deleteProjectFromFirestore, 
   seedFirestoreIfEmpty,
   subscribeToFirestoreKPIs,
@@ -2036,6 +2037,7 @@ export default function App() {
         keterangan: formData.keterangan || '',
         delayCategory: formData.delayCategory || '',
         requiredChecklists: initialRequired,
+        scheduleEnabled: Boolean(formData.scheduleEnabled),
         pendingNotes: normalizePendingNotes(formData.pendingNotes),
         lastModifiedBy: actor,
         lastModifiedAt: nowStr
@@ -2197,7 +2199,8 @@ export default function App() {
 
   const handleUpdateChecklistSchedule = async (
     spk: string,
-    rawSchedule: ChecklistScheduleMap
+    rawSchedule: ChecklistScheduleMap,
+    scheduleEnabled?: boolean
   ) => {
     if (isReadOnlyRole(userRole)) {
       showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah jadwal SPK.`, 'error');
@@ -2207,12 +2210,17 @@ export default function App() {
     if (!targetProject) return;
 
     const cleanSchedule = normalizeChecklistSchedule(rawSchedule, activeChecklistKeys);
+    const nextEnabled =
+      typeof scheduleEnabled === 'boolean'
+        ? scheduleEnabled
+        : Object.keys(cleanSchedule).length > 0;
     const actor = getActorLabel();
     const nowStr = formatNowTimestamp();
 
     const updatedProject: EngineeringProject = {
       ...targetProject,
       checklistSchedule: cleanSchedule,
+      scheduleEnabled: nextEnabled,
       lastModifiedBy: actor,
       lastModifiedAt: nowStr
     };
@@ -2228,7 +2236,8 @@ export default function App() {
       await updateChecklistScheduleInFirestore(
         spk,
         cleanSchedule as Record<string, { planStart: string; planEnd: string; note?: string }>,
-        actor
+        actor,
+        nextEnabled
       );
       const count = Object.keys(cleanSchedule).length;
       appendAuditLog({
@@ -2236,14 +2245,70 @@ export default function App() {
         actionType: 'update',
         target: spk,
         activity: `Perbarui jadwal checklist SPK ${spk} (${targetProject['Nama Project']})`,
-        newValue: `${count} tahapan terjadwal`,
+        newValue: `${count} tahapan terjadwal · Schedule ${nextEnabled ? 'Aktif' : 'Nonaktif'}`,
         month: targetProject.Bulan
       });
-      showToast(`Jadwal SPK ${spk} berhasil disimpan (${count} tahapan).`, 'success');
+      showToast(
+        nextEnabled
+          ? `Jadwal SPK ${spk} disimpan (${count} tahapan · tampil di Schedule SPK).`
+          : `Jadwal SPK ${spk} disimpan (disembunyikan dari Schedule SPK).`,
+        'success'
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn('Firestore schedule save error:', err);
       showToast(`Gagal menyimpan jadwal ${spk} ke cloud: ${msg}`, 'error');
+    }
+  };
+
+  const handleBulkToggleScheduleEnabled = async (
+    changes: Array<{ spk: string; scheduleEnabled: boolean }>
+  ) => {
+    if (isReadOnlyRole(userRole)) {
+      showToast(`Akses Dibatasi: Role ${userRole} tidak dapat mengubah daftar Schedule SPK.`, 'error');
+      return;
+    }
+    if (!changes.length) return;
+    const changeMap = new Map(changes.map((c) => [c.spk, Boolean(c.scheduleEnabled)]));
+    const actor = getActorLabel();
+    const nowStr = formatNowTimestamp();
+    const nowMs = Date.now();
+
+    hasUserMutatedProjectsRef.current = true;
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (!changeMap.has(p.SPK)) return p;
+        const updated: EngineeringProject = {
+          ...p,
+          scheduleEnabled: changeMap.get(p.SPK)!,
+          lastModifiedBy: actor,
+          lastModifiedAt: nowStr
+        };
+        inFlightProjectSavesRef.current.set(p.SPK, { project: updated, savedAt: nowMs });
+        return updated;
+      })
+    );
+
+    try {
+      await updateScheduleEnabledBatchInFirestore(changes, actor);
+      const added = changes.filter((c) => c.scheduleEnabled).length;
+      const removed = changes.length - added;
+      appendAuditLog({
+        module: 'Monitoring',
+        actionType: 'update',
+        target: `${changes.length} SPK`,
+        activity: 'Perbarui daftar SPK yang tampil di Schedule SPK',
+        newValue: `${added} diaktifkan, ${removed} dinonaktifkan`,
+        month: getCurrentIndonesianMonthName()
+      });
+      const parts: string[] = [];
+      if (added > 0) parts.push(`+${added} masuk Schedule`);
+      if (removed > 0) parts.push(`-${removed} dikeluarkan`);
+      showToast(`Daftar Schedule SPK diperbarui (${parts.join(', ')}).`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('Firestore bulk schedule toggle error:', err);
+      showToast(`Gagal memperbarui daftar Schedule SPK: ${msg}`, 'error');
     }
   };
 
@@ -3847,6 +3912,7 @@ export default function App() {
             onEditingActivityChange={setChildEditingTarget}
             onUpdateRequiredChecklists={handleUpdateRequiredChecklists}
             onUpdateChecklistSchedule={handleUpdateChecklistSchedule}
+            onBulkToggleScheduleEnabled={handleBulkToggleScheduleEnabled}
             onUpdatePendingNotes={handleUpdatePendingNotes}
             onUpdateDelayCause={handleUpdateDelayCause}
             delaySummaries={delaySummaries}

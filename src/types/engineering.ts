@@ -540,6 +540,7 @@ export interface EngineeringProject {
   delayRca?: DelaySpkRca;
   requiredChecklists?: ChecklistKey[];
   checklistSchedule?: ChecklistScheduleMap;
+  scheduleEnabled?: boolean;
   pendingNotes?: ProjectPendingNote[];
   lastModifiedBy?: string;
   lastModifiedAt?: string;
