@@ -149,6 +149,24 @@ function buildProjectDocId(spk?: string): string {
   return sanitized || `PROJ_${Date.now()}`;
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const out: Record<string, any> = {};
+    Object.entries(value as Record<string, any>).forEach(([k, v]) => {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    });
+    return out as T;
+  }
+  return value;
+}
+
 /**
  * Menyimpan atau memperbarui data proyek ke Firestore.
  */
@@ -158,9 +176,7 @@ export async function saveProjectToFirestore(
 ): Promise<void> {
   const docId = buildProjectDocId(project.SPK);
   const docRef = doc(db, PROJECTS_COLLECTION, docId);
-  const cleanProject = Object.fromEntries(
-    Object.entries(project).filter(([, v]) => v !== undefined)
-  ) as EngineeringProject;
+  const cleanProject = stripUndefinedDeep(project);
   await executeOrQueueOffline({
     type: 'project_save',
     coalesceKey: `project_save:${docId}`,
@@ -188,15 +204,16 @@ export async function updateChecklistInFirestore(
 ): Promise<void> {
   const docId = buildProjectDocId(spk);
   const docRef = doc(db, PROJECTS_COLLECTION, docId);
+  const safeValue = value === undefined ? '' : value;
   await executeOrQueueOffline({
     type: 'checklist_update',
     coalesceKey: `checklist:${docId}:${checklistKey}`,
     label: `Checklist "${checklistKey}" (${spk})`,
-    payload: { spk, checklistKey, value, lastModifiedBy },
+    payload: { spk, checklistKey, value: safeValue, lastModifiedBy },
     bypassQueue: options?.bypassQueue,
     runDirect: async () => {
       await setDoc(docRef, {
-        [checklistKey]: value,
+        [checklistKey]: safeValue,
         ...(lastModifiedBy ? { lastModifiedBy, lastModifiedAt: new Date().toISOString() } : {}),
         updatedAt: new Date().toISOString(),
       }, { merge: true });

@@ -255,6 +255,13 @@ interface MonitoringViewProps {
   activeStaff?: StaffAccount | null;
   actorLabel?: string;
   isProjectsSyncing?: boolean;
+  lastSavedProjectSignal?: {
+    spk: string;
+    month: string;
+    year: string;
+    status: string;
+    nonce: number;
+  } | null;
   onMigrateSpks?: (
     pairs: Array<{ oldSpk: string; newSpk: string }>
   ) => Promise<SpkMigrationExecutionResult>;
@@ -315,6 +322,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   staffAccounts = [],
   activeStaff = null,
   actorLabel,
+  lastSavedProjectSignal = null,
   onMigrateSpks
 }) => {
   const { lang, tx, tr, formatMonth, formatStatus } = useI18n();
@@ -719,8 +727,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     }
   }, [checklistScopeProject, pendingNotesModalProject, isColumnManagerOpen, activeMonitoringTab, onEditingActivityChange]);
 
-  // Filters state (always defaults to the current up-to-date month and year on initial load)
-  const [filterMonth, setFilterMonth] = useState<string>(() => getCurrentIndonesianMonthName());
+  // Filters state (defaults to ALL months so Jan-Dec records are immediately visible)
+  const [filterMonth, setFilterMonth] = useState<string>('ALL');
   const [filterYear, setFilterYear] = useState<string>(() => getCurrentYearString());
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -1937,6 +1945,53 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   ]);
 
   const totalPages = 1;
+  // Auto-reveal newly added or updated project if active filters or row windowing would hide it
+  const handledSavedNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (!lastSavedProjectSignal || lastSavedProjectSignal.nonce === handledSavedNonceRef.current) {
+      return;
+    }
+    handledSavedNonceRef.current = lastSavedProjectSignal.nonce;
+    const savedMonth = normalizeIndonesianMonthName(lastSavedProjectSignal.month);
+    const savedYear = String(lastSavedProjectSignal.year || '').trim();
+    const savedSpk = String(lastSavedProjectSignal.spk || '').trim();
+
+    if (activeMonitoringTab !== 'drawingProjects') {
+      setActiveMonitoringTab('drawingProjects');
+    }
+    const allowedMonths = getMonthsForFilter(filterMonth);
+    if (allowedMonths && savedMonth && !allowedMonths.includes(savedMonth)) {
+      setFilterMonth(savedMonth);
+    }
+    if (filterYear && savedYear && filterYear !== savedYear) {
+      setFilterYear(savedYear);
+    }
+    if (filterStatus && lastSavedProjectSignal.status && filterStatus !== lastSavedProjectSignal.status) {
+      setFilterStatus('');
+    }
+    if (
+      searchQuery.trim() !== '' &&
+      !savedSpk.toLowerCase().includes(searchQuery.trim().toLowerCase())
+    ) {
+      setSearchQuery('');
+    }
+    if (filterDueSoonOnly) setFilterDueSoonOnly(false);
+    if (filterOverdueOnly) setFilterOverdueOnly(false);
+    if (filterCarryOverOnly) setFilterCarryOverOnly(false);
+    if (filterPendingNotesOnly) setFilterPendingNotesOnly(false);
+    if (filterIncompleteChecklistOnly) setFilterIncompleteChecklistOnly(false);
+  }, [lastSavedProjectSignal]);
+
+  useEffect(() => {
+    if (!lastSavedProjectSignal) return;
+    const targetIdx = filteredProjects.findIndex(
+      (p) => p.SPK === lastSavedProjectSignal.spk
+    );
+    if (targetIdx >= visibleRowCount) {
+      setVisibleRowCount(targetIdx + TABLE_WINDOW_STEP);
+    }
+  }, [lastSavedProjectSignal, filteredProjects, visibleRowCount]);
+
   const paginatedData = useMemo(
     () => filteredProjects.slice(0, visibleRowCount),
     [filteredProjects, visibleRowCount]

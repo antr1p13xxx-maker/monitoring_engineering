@@ -374,6 +374,13 @@ export default function App() {
     }
     return INITIAL_PROJECTS;
   });
+  const [lastSavedProjectSignal, setLastSavedProjectSignal] = useState<{
+    spk: string;
+    month: string;
+    year: string;
+    status: string;
+    nonce: number;
+  } | null>(null);
 
   // Dynamic Monitoring Columns State (Manager can add, hide, reorder, & delete columns)
   const [monitoringColumns, setMonitoringColumns] = useState<MonitoringColumnConfig[]>(() =>
@@ -625,6 +632,13 @@ export default function App() {
   const chatInitializedRef = useRef<boolean>(false);
   const hasReceivedServerProjectsRef = useRef<boolean>(false);
   const projectsHydratedRef = useRef<boolean>(false);
+  const hasUserMutatedProjectsRef = useRef<boolean>(false);
+  const inFlightProjectSavesRef = useRef<
+    Map<string, { project: EngineeringProject; savedAt: number }>
+  >(new Map());
+  const inFlightFieldUpdatesRef = useRef<
+    Map<string, { fields: Record<string, string | number>; updatedAt: number }>
+  >(new Map());
   const [isProjectsSyncing, setIsProjectsSyncing] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? false : navigator.onLine
   );
@@ -637,7 +651,12 @@ export default function App() {
     readCachedDataFromIndexedDB<EngineeringProject[]>('eng_projects')
       .then((cached) => {
         if (!active) return;
-        if (Array.isArray(cached) && cached.length > 0 && !hasReceivedServerProjectsRef.current) {
+        if (
+          Array.isArray(cached) &&
+          cached.length > 0 &&
+          !hasReceivedServerProjectsRef.current &&
+          !hasUserMutatedProjectsRef.current
+        ) {
           setProjects(cached);
         }
       })
@@ -1096,10 +1115,6 @@ export default function App() {
         }
         if (firestoreProjects && firestoreProjects.length > 0) {
           const pending = await getAllPendingMutations();
-          if (pending.length === 0) {
-            setProjects(firestoreProjects);
-            return;
-          }
           const merged = [...firestoreProjects];
           pending.forEach((mut) => {
             if (mut.type === 'project_save' && mut.payload?.project) {
@@ -1120,6 +1135,44 @@ export default function App() {
             } else if (mut.type === 'project_delete' && mut.payload?.spk) {
               const idx = merged.findIndex((x) => x.SPK === mut.payload.spk);
               if (idx >= 0) merged.splice(idx, 1);
+            }
+          });
+          // Also preserve any optimistic in-flight writes not yet confirmed by the server
+          const now = Date.now();
+          inFlightProjectSavesRef.current.forEach((entry, spkKey) => {
+            if (now - entry.savedAt > 30000) {
+              inFlightProjectSavesRef.current.delete(spkKey);
+              return;
+            }
+            const idx = merged.findIndex((x) => x.SPK === entry.project.SPK);
+            const serverConfirmed =
+              !meta?.fromCache &&
+              idx >= 0 &&
+              merged[idx].lastModifiedAt === entry.project.lastModifiedAt;
+            if (serverConfirmed) {
+              inFlightProjectSavesRef.current.delete(spkKey);
+              return;
+            }
+            if (idx >= 0) merged[idx] = entry.project;
+            else merged.unshift(entry.project);
+          });
+          inFlightFieldUpdatesRef.current.forEach((entry, spkKey) => {
+            if (now - entry.updatedAt > 20000) {
+              inFlightFieldUpdatesRef.current.delete(spkKey);
+              return;
+            }
+            const idx = merged.findIndex((x) => x.SPK === spkKey);
+            if (idx >= 0) {
+              const allMatch =
+                !meta?.fromCache &&
+                Object.entries(entry.fields).every(
+                  ([k, v]) => (merged[idx] as Record<string, any>)[k] === v
+                );
+              if (allMatch) {
+                inFlightFieldUpdatesRef.current.delete(spkKey);
+                return;
+              }
+              merged[idx] = { ...merged[idx], ...entry.fields };
             }
           });
           setProjects(merged);
@@ -1722,13 +1775,40 @@ export default function App() {
         lastModifiedBy: actor,
         lastModifiedAt: nowStr
       };
+      hasUserMutatedProjectsRef.current = true;
+      const editSavedAt = Date.now();
+      inFlightProjectSavesRef.current.set(updatedProject.SPK, {
+        project: updatedProject,
+        savedAt: editSavedAt
+      });
       setProjects((prev) =>
         prev.map((p) => (p.SPK === editingProject.SPK ? updatedProject : p))
       );
+      const editPeriod = resolveProjectYearAndMonth(updatedProject, new Date().getFullYear());
+      setLastSavedProjectSignal({
+        spk: updatedProject.SPK,
+        month: updatedProject.Bulan || getCurrentIndonesianMonthName(),
+        year: String(editPeriod.year),
+        status: updatedProject.Status,
+        nonce: editSavedAt
+      });
       if (nextSpk !== editingProject.SPK) {
+        inFlightProjectSavesRef.current.delete(editingProject.SPK);
         deleteProjectFromFirestore(editingProject.SPK).catch(() => {});
       }
-      saveProjectToFirestore(updatedProject).catch((err) => console.warn('Firestore save error:', err));
+      saveProjectToFirestore(updatedProject)
+        .then(() => {
+          setTimeout(() => {
+            const cur = inFlightProjectSavesRef.current.get(updatedProject.SPK);
+            if (cur && cur.savedAt === editSavedAt) {
+              inFlightProjectSavesRef.current.delete(updatedProject.SPK);
+            }
+          }, 2500);
+        })
+        .catch((err) => {
+          console.warn('Firestore save error:', err);
+          showToast(`Gagal menyimpan SPK ${updatedProject.SPK} ke cloud: ${err?.message || 'Coba lagi'}`, 'error');
+        });
 
       // Detect modified fields for Audit Log
       const customFormCols = getCustomFormColumns(monitoringColumnsRef.current);
@@ -1856,10 +1936,36 @@ export default function App() {
           lastModifiedAt: nowStr
         };
 
+        hasUserMutatedProjectsRef.current = true;
+        const mergeSavedAt = Date.now();
+        inFlightProjectSavesRef.current.set(mergedProject.SPK, {
+          project: mergedProject,
+          savedAt: mergeSavedAt
+        });
         setProjects((prev) =>
           prev.map((p) => (p.SPK === existingBySpk.SPK ? mergedProject : p))
         );
-        saveProjectToFirestore(mergedProject).catch((err) => console.warn('Firestore save error:', err));
+        const mergePeriod = resolveProjectYearAndMonth(mergedProject, new Date().getFullYear());
+        setLastSavedProjectSignal({
+          spk: mergedProject.SPK,
+          month: mergedProject.Bulan || getCurrentIndonesianMonthName(),
+          year: String(mergePeriod.year),
+          status: mergedProject.Status,
+          nonce: mergeSavedAt
+        });
+        saveProjectToFirestore(mergedProject)
+          .then(() => {
+            setTimeout(() => {
+              const cur = inFlightProjectSavesRef.current.get(mergedProject.SPK);
+              if (cur && cur.savedAt === mergeSavedAt) {
+                inFlightProjectSavesRef.current.delete(mergedProject.SPK);
+              }
+            }, 2500);
+          })
+          .catch((err) => {
+            console.warn('Firestore save error:', err);
+            showToast(`Gagal menyimpan SPK ${mergedProject.SPK} ke cloud: ${err?.message || 'Coba lagi'}`, 'error');
+          });
         appendAuditLog({
           module: 'Monitoring',
           actionType: 'update',
@@ -1930,8 +2036,34 @@ export default function App() {
         lastModifiedAt: nowStr
       };
 
+      hasUserMutatedProjectsRef.current = true;
+      const newSavedAt = Date.now();
+      inFlightProjectSavesRef.current.set(newProject.SPK, {
+        project: newProject,
+        savedAt: newSavedAt
+      });
       setProjects((prev) => [newProject, ...prev]);
-      saveProjectToFirestore(newProject).catch((err) => console.warn('Firestore add error:', err));
+      const newPeriod = resolveProjectYearAndMonth(newProject, new Date().getFullYear());
+      setLastSavedProjectSignal({
+        spk: newProject.SPK,
+        month: newProject.Bulan || getCurrentIndonesianMonthName(),
+        year: String(newPeriod.year),
+        status: newProject.Status,
+        nonce: newSavedAt
+      });
+      saveProjectToFirestore(newProject)
+        .then(() => {
+          setTimeout(() => {
+            const cur = inFlightProjectSavesRef.current.get(newProject.SPK);
+            if (cur && cur.savedAt === newSavedAt) {
+              inFlightProjectSavesRef.current.delete(newProject.SPK);
+            }
+          }, 2500);
+        })
+        .catch((err) => {
+          console.warn('Firestore add error:', err);
+          showToast(`Gagal menyimpan proyek ${newProject.SPK} ke cloud: ${err?.message || 'Coba lagi'}`, 'error');
+        });
       appendAuditLog({
         module: 'Monitoring',
         actionType: 'create',
@@ -2618,6 +2750,12 @@ export default function App() {
     const nowStr = formatNowTimestamp();
     const oldVal = targetProject ? targetProject[key] || '' : '';
 
+    hasUserMutatedProjectsRef.current = true;
+    const prevToggleEntry = inFlightFieldUpdatesRef.current.get(spk);
+    inFlightFieldUpdatesRef.current.set(spk, {
+      fields: { ...(prevToggleEntry?.fields || {}), [key]: val },
+      updatedAt: Date.now()
+    });
     setProjects((prev) =>
       prev.map((p) => {
         if (p.SPK === spk) {
@@ -2631,7 +2769,10 @@ export default function App() {
         return p;
       })
     );
-    updateChecklistInFirestore(spk, key, val, actor).catch((err) => console.warn('Firestore checklist error:', err));
+    updateChecklistInFirestore(spk, key, val, actor).catch((err) => {
+      console.warn('Firestore checklist error:', err);
+      showToast(`Gagal menyimpan checklist "${key}" (${spk}): ${err?.message || 'Coba lagi'}`, 'error');
+    });
     appendAuditLog({
       module: 'Monitoring',
       actionType: 'checklist',
@@ -2662,6 +2803,12 @@ export default function App() {
     const nowStr = formatNowTimestamp();
     const oldVal = targetProject ? targetProject[key] || '' : '';
 
+    hasUserMutatedProjectsRef.current = true;
+    const prevDateEntry = inFlightFieldUpdatesRef.current.get(spk);
+    inFlightFieldUpdatesRef.current.set(spk, {
+      fields: { ...(prevDateEntry?.fields || {}), [key]: date },
+      updatedAt: Date.now()
+    });
     setProjects((prev) =>
       prev.map((p) => {
         if (p.SPK === spk) {
@@ -2675,7 +2822,10 @@ export default function App() {
         return p;
       })
     );
-    updateChecklistInFirestore(spk, key, date, actor).catch((err) => console.warn('Firestore date error:', err));
+    updateChecklistInFirestore(spk, key, date, actor).catch((err) => {
+      console.warn('Firestore date error:', err);
+      showToast(`Gagal menyimpan tanggal "${key}" (${spk}): ${err?.message || 'Coba lagi'}`, 'error');
+    });
     appendAuditLog({
       module: 'Monitoring',
       actionType: 'checklist',
@@ -2697,6 +2847,12 @@ export default function App() {
     const nowStr = formatNowTimestamp();
     const oldVal = targetProject ? String((targetProject as Record<string, any>)[key] ?? '') : '';
 
+    hasUserMutatedProjectsRef.current = true;
+    const prevCustomEntry = inFlightFieldUpdatesRef.current.get(spk);
+    inFlightFieldUpdatesRef.current.set(spk, {
+      fields: { ...(prevCustomEntry?.fields || {}), [key]: value },
+      updatedAt: Date.now()
+    });
     setProjects((prev) =>
       prev.map((p) => {
         if (p.SPK === spk) {
@@ -2711,9 +2867,10 @@ export default function App() {
       })
     );
 
-    updateChecklistInFirestore(spk, key, value, actor).catch((err) =>
-      console.warn('Firestore custom field update error:', err)
-    );
+    updateChecklistInFirestore(spk, key, value, actor).catch((err) => {
+      console.warn('Firestore custom field update error:', err);
+      showToast(`Gagal menyimpan kolom "${label}" (${spk}): ${err?.message || 'Coba lagi'}`, 'error');
+    });
     appendAuditLog({
       module: 'Monitoring',
       actionType: 'update',
@@ -3666,6 +3823,7 @@ export default function App() {
             staffAccounts={staffAccounts}
             activeStaff={activeStaff}
             actorLabel={getActorLabel()}
+            lastSavedProjectSignal={lastSavedProjectSignal}
             onMigrateSpks={handleMigrateSpks}
           />
         )}

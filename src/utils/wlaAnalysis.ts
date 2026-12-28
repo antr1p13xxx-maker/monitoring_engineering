@@ -480,7 +480,7 @@ export function computeWlaAnalysis(params: {
         project: proj,
         spk: proj.SPK || '-',
         projectName: proj['Nama Project'] || '-',
-        customer: proj.Kastamer || '-',
+        customer: proj.Customer || '-',
         status: proj.Status,
         qtyDrawing: qty,
         progressPct: prog.percent,
