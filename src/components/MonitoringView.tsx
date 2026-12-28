@@ -1764,6 +1764,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             )}
           </button>
 
+          {withExitFullscreen && !isReadOnly && (
+            <button
+              type="button"
+              onClick={onAddClick}
+              title={tr('Tambah data SPK baru', 'Add new SPK data', '新しいSPKデータを追加')}
+              className="theme-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold shadow-xs transition shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{tx('Tambah Data')}</span>
+            </button>
+          )}
+
           {withExitFullscreen && (
             <button
               type="button"
@@ -4668,6 +4680,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <ChevronUp className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
               )}
             </button>
+
+            {isFsHeaderCollapsed && !isReadOnly && (
+              <button
+                type="button"
+                onClick={onAddClick}
+                className="theme-btn-primary min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition"
+                title={tr('Tambah data SPK baru', 'Add new SPK data', '新しいSPKデータを追加')}
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>{tx('Tambah Data')}</span>
+              </button>
+            )}
 
             {isFsHeaderCollapsed && (
               <button
