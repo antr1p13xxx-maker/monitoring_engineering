@@ -504,6 +504,26 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     () => (scheduleModalSpk ? projects.find((p) => p.SPK === scheduleModalSpk) || null : null),
     [scheduleModalSpk, projects]
   );
+  const [actionSidebarSpk, setActionSidebarSpk] = useState<string | null>(null);
+  const [actionPanelMode, setActionPanelMode] = useState<'sidebar' | 'inline'>(() => {
+    try {
+      const saved = localStorage.getItem('eng_action_panel_mode_v1');
+      return saved === 'inline' ? 'inline' : 'sidebar';
+    } catch {
+      return 'sidebar';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('eng_action_panel_mode_v1', actionPanelMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [actionPanelMode]);
+  const actionSidebarProject = useMemo(
+    () => (actionSidebarSpk ? projects.find((p) => p.SPK === actionSidebarSpk) || null : null),
+    [actionSidebarSpk, projects]
+  );
   const scheduledSpkCount = useMemo(
     () => projects.filter((p) => isProjectScheduleEnabled(p)).length,
     [projects]
@@ -971,11 +991,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   }, [isTableFullscreen]);
 
   useEffect(() => {
-    if (!isAlertSidebarOpen && !isTableFullscreen) return;
+    if (!isAlertSidebarOpen && !isTableFullscreen && !actionSidebarSpk) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (checklistScopeProject || pendingNotesModalProject || isColumnManagerOpen) return;
-      if (isAlertSidebarOpen) {
+      if (actionSidebarSpk) {
+        setActionSidebarSpk(null);
+      } else if (isAlertSidebarOpen) {
         setIsAlertSidebarOpen(false);
       } else if (isTableFullscreen) {
         setIsTableFullscreen(false);
@@ -984,6 +1006,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    actionSidebarSpk,
     isAlertSidebarOpen,
     isTableFullscreen,
     checklistScopeProject,
@@ -5590,83 +5613,139 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                                 )}
                               </td>
                             );
-                          case '__action__':
+                          case '__action__': {
+                            const hasRowSchedule = isProjectScheduleEnabled(item);
+                            const isSidebarSelected = actionSidebarSpk === item.SPK;
                             return (
-                              <td key={col.id} className="p-3 sticky-col-action text-center space-x-1">
-                                <div className="inline-flex items-center gap-1">
+                              <td key={col.id} className="p-2.5 sticky-col-action text-center">
+                                {actionPanelMode === 'sidebar' ? (
                                   <button
                                     type="button"
-                                    onClick={() => setScheduleModalSpk(item.SPK)}
-                                    className={`p-1.5 rounded-lg shadow text-xs transition ${
-                                      isProjectScheduleEnabled(item)
-                                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                                        : 'bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700'
+                                    onClick={() => {
+                                      if (isAlertSidebarOpen) setIsAlertSidebarOpen(false);
+                                      setActionSidebarSpk(isSidebarSelected ? null : item.SPK);
+                                    }}
+                                    title={tr(
+                                      'Buka Sidebar Aksi (Schedule, Pending, Checklist, Edit, Hapus)',
+                                      'Open Actions Sidebar (Schedule, Pending, Checklist, Edit, Delete)',
+                                      'アクションサイドバーを開く'
+                                    )}
+                                    className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shadow-2xs transition whitespace-nowrap ${
+                                      isSidebarSelected
+                                        ? 'bg-slate-900 text-white border-slate-900'
+                                        : 'bg-white hover:bg-slate-900 text-slate-700 hover:text-white border-slate-300 hover:border-slate-900'
                                     }`}
-                                    title={
-                                      isProjectScheduleEnabled(item)
-                                        ? tr('Schedule SPK aktif — Klik untuk lihat / ubah', 'Active SPK Schedule — Click to view / edit', 'SPK工程表（有効）')
-                                        : tr('Aktifkan / Atur Schedule SPK (Mini-Gantt)', 'Enable / Set SPK Schedule (Mini-Gantt)', 'SPK工程表を設定')
-                                    }
                                   >
-                                    <CalendarRange className="w-3.5 h-3.5" />
+                                    <PanelRightOpen className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{tr('Aksi', 'Actions', '操作')}</span>
+                                    {(hasRowSchedule || openPendingNotes.length > 0) && (
+                                      <span className="inline-flex items-center gap-0.5 ml-0.5">
+                                        {hasRowSchedule && (
+                                          <span
+                                            className={`w-1.5 h-1.5 rounded-full ${
+                                              isSidebarSelected ? 'bg-indigo-300' : 'bg-indigo-500'
+                                            }`}
+                                          />
+                                        )}
+                                        {openPendingNotes.length > 0 && (
+                                          <span
+                                            className={`w-1.5 h-1.5 rounded-full ${
+                                              isSidebarSelected ? 'bg-amber-300' : 'bg-amber-500'
+                                            }`}
+                                          />
+                                        )}
+                                      </span>
+                                    )}
                                   </button>
-                                  {!isReadOnly ? (
-                                    <>
-                                      {rolePermissions.pendingNotes && (
+                                ) : (
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setScheduleModalSpk(item.SPK)}
+                                      className={`p-1.5 rounded-lg shadow text-xs transition ${
+                                        hasRowSchedule
+                                          ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                          : 'bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700'
+                                      }`}
+                                      title={
+                                        hasRowSchedule
+                                          ? tr('Schedule SPK aktif — Klik untuk lihat / ubah', 'Active SPK Schedule — Click to view / edit', 'SPK工程表（有効）')
+                                          : tr('Aktifkan / Atur Schedule SPK (Mini-Gantt)', 'Enable / Set SPK Schedule (Mini-Gantt)', 'SPK工程表を設定')
+                                      }
+                                    >
+                                      <CalendarRange className="w-3.5 h-3.5" />
+                                    </button>
+                                    {!isReadOnly ? (
+                                      <>
+                                        {rolePermissions.pendingNotes && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openPendingNotesModal(item)}
+                                            className={`p-1.5 rounded-lg shadow text-xs transition relative ${
+                                              openPendingNotes.length > 0
+                                                ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                                                : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                            }`}
+                                            title={
+                                              openPendingNotes.length > 0
+                                                ? tr(`Kelola ${openPendingNotes.length} Catatan Pending`, `Manage ${openPendingNotes.length} Pending Notes`, `${openPendingNotes.length}件の保留メモを管理`)
+                                                : tr('Catatan Pending / Tindak Lanjut', 'Pending / Follow-Up Notes', '保留・フォローアップメモ')
+                                            }
+                                          >
+                                            <ClipboardList className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                        {canConfigureChecklist && onUpdateRequiredChecklists && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openChecklistScopeModal(item)}
+                                            className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
+                                            title={
+                                              userRole === 'Manager'
+                                                ? tr('Atur Checklist Wajib (Manager)', 'Set Required Checklist (Manager)', '必須チェックリスト設定（マネージャー）')
+                                                : tr('Atur Usulan Checklist Wajib (Persetujuan Manager)', 'Propose Required Checklist (Manager Approval)', '必須チェックリスト案設定（マネージャー承認）')
+                                            }
+                                          >
+                                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
                                         <button
-                                          type="button"
-                                          onClick={() => openPendingNotesModal(item)}
-                                          className={`p-1.5 rounded-lg shadow text-xs transition relative ${
-                                            openPendingNotes.length > 0
-                                              ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                                              : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
-                                          }`}
-                                          title={
-                                            openPendingNotes.length > 0
-                                              ? tr(`Kelola ${openPendingNotes.length} Catatan Pending`, `Manage ${openPendingNotes.length} Pending Notes`, `${openPendingNotes.length}件の保留メモを管理`)
-                                              : tr('Catatan Pending / Tindak Lanjut', 'Pending / Follow-Up Notes', '保留・フォローアップメモ')
-                                          }
+                                          onClick={() => onEditClick(item)}
+                                          className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
+                                          title={tr('Edit Data', 'Edit Data', 'データを編集')}
                                         >
-                                          <ClipboardList className="w-3.5 h-3.5" />
+                                          <PenSquare className="w-3.5 h-3.5" />
                                         </button>
-                                      )}
-                                      {canConfigureChecklist && onUpdateRequiredChecklists && (
-                                        <button
-                                          type="button"
-                                          onClick={() => openChecklistScopeModal(item)}
-                                          className="p-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg shadow text-xs transition"
-                                          title={
-                                            userRole === 'Manager'
-                                              ? tr('Atur Checklist Wajib (Manager)', 'Set Required Checklist (Manager)', '必須チェックリスト設定（マネージャー）')
-                                              : tr('Atur Usulan Checklist Wajib (Persetujuan Manager)', 'Propose Required Checklist (Manager Approval)', '必須チェックリスト案設定（マネージャー承認）')
-                                          }
-                                        >
-                                          <SlidersHorizontal className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                      <button
-                                        onClick={() => onEditClick(item)}
-                                        className="p-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg shadow text-xs transition"
-                                        title={tr('Edit Data', 'Edit Data', 'データを編集')}
-                                      >
-                                        <PenSquare className="w-3.5 h-3.5" />
-                                      </button>
-                                      {userRole === 'Manager' && (
-                                        <button
-                                          onClick={() => onDeleteClick(item.SPK)}
-                                          className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
-                                          title={tr('Hapus Data (Manager Only)', 'Delete Data (Manager Only)', 'データ削除（マネージャー専用）')}
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                    </>
-                                  ) : (
-                                    <span className="text-[10px] text-slate-400 italic ml-1">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
-                                  )}
-                                </div>
+                                        {userRole === 'Manager' && (
+                                          <button
+                                            onClick={() => onDeleteClick(item.SPK)}
+                                            className="p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg shadow text-xs transition"
+                                            title={tr('Hapus Data (Manager Only)', 'Delete Data (Manager Only)', 'データ削除（マネージャー専用）')}
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400 italic ml-1">{tr('Read-Only', 'Read-Only', '閲覧専用')}</span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isAlertSidebarOpen) setIsAlertSidebarOpen(false);
+                                        setActionPanelMode('sidebar');
+                                        setActionSidebarSpk(item.SPK);
+                                      }}
+                                      className="p-1.5 bg-slate-100 hover:bg-slate-900 text-slate-600 hover:text-white rounded-lg text-xs transition"
+                                      title={tr('Ringkas ke Sidebar Aksi', 'Switch to Actions Sidebar', 'サイドバー表示に切替')}
+                                    >
+                                      <PanelRightOpen className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                )}
                               </td>
                             );
+                          }
                           default:
                             return (
                               <td key={col.id} className={`p-3 text-slate-700 ${firstColIndicator}`}>
@@ -6931,6 +7010,321 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           }
         />
       )}
+      {/* Right Slide-Over SPK Actions Sidebar Drawer */}
+      {actionSidebarProject && (() => {
+        const proj = actionSidebarProject;
+        const projRequired = getProjectRequiredChecklists(proj, activeChecklistKeys);
+        const projProgress = getProjectChecklistProgress(proj, activeChecklistKeys);
+        const projOpenNotes = getOpenPendingNotes(proj);
+        const projHasSchedule = isProjectScheduleEnabled(proj);
+        const projScheduleBadge = projHasSchedule
+          ? getProjectScheduleBadgeInfo(proj, activeChecklistKeys)
+          : null;
+        return (
+          <div
+            className="fixed inset-0 z-[135] flex justify-end bg-slate-950/40 backdrop-blur-[1px]"
+            onClick={() => setActionSidebarSpk(null)}
+          >
+            <aside
+              className="w-full max-w-sm sm:w-[360px] h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+              aria-label={tr('Sidebar Aksi SPK', 'SPK Actions Sidebar', 'SPK操作サイドバー')}
+            >
+              {/* Header */}
+              <div className="px-4 py-3.5 bg-slate-900 text-white flex items-start justify-between gap-2 shrink-0">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-extrabold font-mono text-white truncate">
+                      {proj.SPK}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                        proj.Status === 'Selesai'
+                          ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                          : proj.Status === 'In Progress'
+                          ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                          : proj.Status === 'Batal'
+                          ? 'bg-slate-600/50 text-slate-200 border border-slate-500'
+                          : 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
+                      }`}
+                    >
+                      {formatStatus(proj.Status)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 font-semibold truncate mt-1" title={proj['Nama Project']}>
+                    {proj['Nama Project']}
+                  </p>
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                    {proj.Customer || '-'} &middot; PIC: {proj.PIC || '-'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionSidebarSpk(null)}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold transition shrink-0"
+                  title={tr('Tutup sidebar aksi (Esc)', 'Close actions sidebar (Esc)', '操作サイドバーを閉じる')}
+                >
+                  <PanelRightClose className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>{tr('Tutup', 'Close', '閉じる')}</span>
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/70">
+                {/* Compact Project Summary */}
+                <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-slate-600">
+                      {tr('Progres Checklist', 'Checklist Progress', 'チェック進捗')}
+                    </span>
+                    <span className="font-mono font-extrabold text-slate-900 tabular-nums">
+                      {projProgress.completedCount}/{projProgress.totalRequired} ({projProgress.percent}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all"
+                      style={{ width: `${projProgress.percent}%` }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-slate-500 border-t border-slate-100">
+                    <span>
+                      {tr('Target Design:', 'Target:', '目標:')} <strong className="text-slate-700 font-mono">{proj['Target Design'] || '-'}</strong>
+                    </span>
+                    <span>
+                      {tr('Delivery:', 'Delivery:', '納期:')} <strong className="text-slate-700 font-mono">{proj['Delivery Time'] || '-'}</strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Primary Actions List */}
+                <div className="space-y-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
+                    {tr('Menu Aksi SPK', 'SPK Actions', 'SPKアクション')}
+                  </p>
+
+                  {/* 1. Atur Schedule */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const spk = proj.SPK;
+                      setActionSidebarSpk(null);
+                      setScheduleModalSpk(spk);
+                    }}
+                    className="w-full p-3 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 flex items-center gap-3 text-left transition shadow-2xs group"
+                  >
+                    <div
+                      className={`p-2 rounded-xl shrink-0 ${
+                        projHasSchedule
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white'
+                      } transition`}
+                    >
+                      <CalendarRange className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-900">
+                          {isReadOnly
+                            ? tr('Lihat Schedule SPK', 'View SPK Schedule', 'SPK工程表を見る')
+                            : tr('Atur Schedule SPK', 'Set SPK Schedule', 'SPK工程表を設定')}
+                        </span>
+                        {projScheduleBadge ? (
+                          <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold shrink-0 ${projScheduleBadge.badgeClass}`}>
+                            {projScheduleBadge.label}
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-semibold shrink-0">
+                            {tr('Nonaktif', 'Off', '無効')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {tr(
+                          'Jadwal target per checklist (Mini-Gantt)',
+                          'Target timeline per checklist item',
+                          'チェック項目ごとの予定スケジュール'
+                        )}
+                      </p>
+                    </div>
+                  </button>
+
+                  {!isReadOnly ? (
+                    <>
+                      {/* 2. Catatan Pending */}
+                      {rolePermissions.pendingNotes && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionSidebarSpk(null);
+                            openPendingNotesModal(proj);
+                          }}
+                          className="w-full p-3 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 flex items-center gap-3 text-left transition shadow-2xs group"
+                        >
+                          <div
+                            className={`p-2 rounded-xl shrink-0 transition ${
+                              projOpenNotes.length > 0
+                                ? 'bg-amber-600 text-white'
+                                : 'bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white'
+                            }`}
+                          >
+                            <ClipboardList className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-slate-900">
+                                {tr('Catatan Pending', 'Pending Notes', '保留メモ')}
+                              </span>
+                              {projOpenNotes.length > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[9px] font-extrabold tabular-nums shrink-0">
+                                  {projOpenNotes.length} {tr('terbuka', 'open', '件')}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {tr(
+                                'Kelola item pending & tindak lanjut',
+                                'Manage pending items & follow-ups',
+                                '保留項目・フォローアップを管理'
+                              )}
+                            </p>
+                          </div>
+                        </button>
+                      )}
+
+                      {/* 3. Atur Checklist Wajib */}
+                      {canConfigureChecklist && onUpdateRequiredChecklists && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionSidebarSpk(null);
+                            openChecklistScopeModal(proj);
+                          }}
+                          className="w-full p-3 rounded-xl bg-white hover:bg-violet-50 border border-slate-200 hover:border-violet-300 flex items-center gap-3 text-left transition shadow-2xs group"
+                        >
+                          <div className="p-2 rounded-xl bg-violet-50 text-violet-600 group-hover:bg-violet-600 group-hover:text-white shrink-0 transition">
+                            <SlidersHorizontal className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-slate-900">
+                                {tr('Atur Checklist Wajib', 'Set Required Checklists', '必須チェックリスト設定')}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9px] font-bold font-mono tabular-nums shrink-0">
+                                {projRequired.length}/{activeChecklistKeys.length}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {userRole === 'Manager'
+                                ? tr('Pilih item checklist wajib SPK ini', 'Choose required checklist items', '必須チェック項目を選択')
+                                : tr('Usulkan perubahan (perlu ACC Manager)', 'Propose changes (Manager approval)', '変更案を提出（マネージャー承認）')}
+                            </p>
+                          </div>
+                        </button>
+                      )}
+
+                      {/* 4. Edit Data */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionSidebarSpk(null);
+                          onEditClick(proj);
+                        }}
+                        className="w-full p-3 rounded-xl bg-white hover:bg-orange-50 border border-slate-200 hover:border-orange-300 flex items-center gap-3 text-left transition shadow-2xs group"
+                      >
+                        <div className="p-2 rounded-xl bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white shrink-0 transition">
+                          <PenSquare className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="text-xs font-extrabold text-slate-900 block">
+                            {tr('Edit Data SPK', 'Edit SPK Data', 'SPKデータを編集')}
+                          </span>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {tr(
+                              'Ubah informasi proyek, PIC, target, & status',
+                              'Update project details, PIC, target & status',
+                              '案件情報・担当者・目標・状態を編集'
+                            )}
+                          </p>
+                        </div>
+                      </button>
+
+                      {/* 5. Hapus Data (Manager Only) */}
+                      {userRole === 'Manager' && (
+                        <div className="pt-2 border-t border-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const spk = proj.SPK;
+                              setActionSidebarSpk(null);
+                              onDeleteClick(spk);
+                            }}
+                            className="w-full p-3 rounded-xl bg-rose-50/70 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 flex items-center gap-3 text-left transition group"
+                          >
+                            <div className="p-2 rounded-xl bg-rose-100 text-rose-600 group-hover:bg-white/20 group-hover:text-white shrink-0 transition">
+                              <Trash2 className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="text-xs font-extrabold text-rose-700 group-hover:text-white block transition">
+                                {tr('Hapus Data SPK', 'Delete SPK Data', 'SPKデータを削除')}
+                              </span>
+                              <p className="text-[11px] text-rose-600/80 group-hover:text-rose-100 mt-0.5 transition">
+                                {tr('Khusus Manager · Menghapus permanen', 'Manager only · Permanent delete', 'マネージャー専用・完全削除')}
+                              </p>
+                            </div>
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                      {tr(
+                        'Mode Read-Only aktif. Anda hanya dapat melihat jadwal SPK.',
+                        'Read-Only mode active. You can only view the SPK schedule.',
+                        '閲覧専用モードです。工程表のみ閲覧できます。'
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Footer: Display Mode Toggle */}
+              <div className="px-4 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-2 shrink-0 pb-safe">
+                <span className="text-[11px] font-bold text-slate-600">
+                  {tr('Tampilan Kolom Aksi', 'Actions Column Style', '操作列の表示')}
+                </span>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setActionPanelMode('sidebar')}
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition ${
+                      actionPanelMode === 'sidebar'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Sidebar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionPanelMode('inline');
+                      setActionSidebarSpk(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition ${
+                      actionPanelMode === 'inline'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tr('Ikon', 'Icons', 'アイコン')}
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        );
+      })()}
     </div>
   );
 };
