@@ -33,6 +33,7 @@ export interface ProjectScheduleRow {
   planStart: string;
   planEnd: string;
   actualDate: string;
+  pic: string;
   note: string;
   status: ScheduleRowStatus;
   /** Positive = days late, negative = days ahead/remaining, null = not applicable */
@@ -183,9 +184,13 @@ export function autoDistributeChecklistSchedule(
 
   requiredKeys.forEach((key, idx) => {
     const prevNote = existing?.[key]?.note;
+    const prevPic = existing?.[key]?.pic;
     if (totalSpanDays === 0) {
       const iso = msToIsoDate(startMs);
-      result[key] = prevNote ? { planStart: iso, planEnd: iso, note: prevNote } : { planStart: iso, planEnd: iso };
+      const item: ChecklistScheduleItem = { planStart: iso, planEnd: iso };
+      if (prevPic) item.pic = prevPic;
+      if (prevNote) item.note = prevNote;
+      result[key] = item;
       return;
     }
 
@@ -197,9 +202,10 @@ export function autoDistributeChecklistSchedule(
     const pStart = msToIsoDate(startMs + Math.min(startOffset, totalSpanDays) * MS_PER_DAY);
     const pEnd = msToIsoDate(startMs + Math.min(endOffset, totalSpanDays) * MS_PER_DAY);
 
-    result[key] = prevNote
-      ? { planStart: pStart, planEnd: pEnd, note: prevNote }
-      : { planStart: pStart, planEnd: pEnd };
+    const item: ChecklistScheduleItem = { planStart: pStart, planEnd: pEnd };
+    if (prevPic) item.pic = prevPic;
+    if (prevNote) item.note = prevNote;
+    result[key] = item;
   });
 
   return result;
@@ -220,8 +226,9 @@ export function normalizeChecklistSchedule(
     const endMs = parseScheduleDateMs(val.planEnd);
     const cleanStart = startMs !== null ? msToIsoDate(startMs) : '';
     const cleanEnd = endMs !== null ? msToIsoDate(endMs) : '';
+    const pic = typeof val.pic === 'string' ? val.pic.trim().slice(0, 80) : '';
     const note = typeof val.note === 'string' ? val.note.trim().slice(0, 240) : '';
-    if (!cleanStart && !cleanEnd && !note) return;
+    if (!cleanStart && !cleanEnd && !pic && !note) return;
 
     const finalStart = cleanStart || cleanEnd;
     const finalEnd = cleanEnd || cleanStart;
@@ -229,6 +236,7 @@ export function normalizeChecklistSchedule(
       finalStart && finalEnd && finalEnd < finalStart
         ? { planStart: finalEnd, planEnd: finalStart }
         : { planStart: finalStart, planEnd: finalEnd };
+    if (pic) entry.pic = pic;
     if (note) entry.note = note;
     out[k as ChecklistKey] = entry;
   });
@@ -291,6 +299,7 @@ export function buildProjectScheduleRows(
     const entry = scheduleMap[key];
     const planStart = entry?.planStart || '';
     const planEnd = entry?.planEnd || '';
+    const pic = entry?.pic || '';
     const note = entry?.note || '';
     const rawActual = project[key];
     const actualDate =
@@ -306,6 +315,7 @@ export function buildProjectScheduleRows(
       planStart,
       planEnd,
       actualDate,
+      pic,
       note,
       status,
       daysDelta,

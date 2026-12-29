@@ -42,6 +42,7 @@ import {
 } from '../utils/staffActivityMonitor';
 import { useI18n } from '../utils/i18n';
 import { StaffDailyRecapTab } from './StaffDailyRecapTab';
+import { DailyFocusHistoryPanel } from './DailyFocusHistoryPanel';
 
 interface StaffActivityMonitorViewProps {
   userRole: UserRole;
@@ -55,12 +56,19 @@ interface StaffActivityMonitorViewProps {
   availableChecklistKeys: ChecklistKey[];
   calibration?: Partial<ExecutiveCalibration>;
   canExportData?: boolean;
+  actorLabel?: string;
+  onSaveFocusFeedback?: (
+    noteId: string,
+    patch: { supervisorReply?: string; blockerResolved?: boolean }
+  ) => Promise<void> | void;
+  onDeleteFocusNote?: (noteId: string) => Promise<void> | void;
+  onDelegateFromFocusNote?: (note: StaffDailyFocusNote) => void;
   onJumpToSpk?: (spk: string) => void;
   onJumpToDelegation?: () => void;
 }
 
 type DrilldownTab = 'spk' | 'delegation' | 'focus' | 'audit';
-type MonitorMainTab = 'overview' | 'dailyRecap';
+type MonitorMainTab = 'overview' | 'dailyRecap' | 'focusHistory';
 
 export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> = ({
   userRole,
@@ -74,6 +82,10 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
   availableChecklistKeys,
   calibration,
   canExportData = true,
+  actorLabel,
+  onSaveFocusFeedback,
+  onDeleteFocusNote,
+  onDelegateFromFocusNote,
   onJumpToSpk,
   onJumpToDelegation,
 }) => {
@@ -325,19 +337,20 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
     doc.text(tr('1. Catatan Fokus Kerja Harian', '1. Daily Work Focus History', '1. 日次注力メモ履歴'), 14, cursorY);
     autoTable(doc, {
       startY: cursorY + 3,
-      head: [[tr('Tanggal', 'Date', '日付'), 'SPK', tr('Fokus Kerja', 'Work Focus', '注力業務'), tr('Target', 'Target', '目標'), tr('Kendala', 'Blocker', '課題'), 'Status']],
+      head: [[tr('Tanggal', 'Date', '日付'), 'SPK', tr('Fokus Kerja', 'Work Focus', '注力業務'), tr('Target', 'Target', '目標'), tr('Kendala', 'Blocker', '課題'), 'Status', 'Feedback Atasan']],
       body:
         summary.recentFocusHistory.length > 0
-          ? summary.recentFocusHistory.slice(0, 12).map((n) => [
+          ? summary.recentFocusHistory.map((n) => [
               n.date,
               n.relatedSpk || '-',
               n.focusTitle,
               n.targetToday || '-',
               n.blockerNote || '-',
-              getFocusStatusBadge(n).label
+              getFocusStatusBadge(n).label,
+              n.supervisorReply ? `${n.supervisorReply}${n.supervisorReplyBy ? ` (${n.supervisorReplyBy})` : ''}` : '-',
             ])
-          : [['-', '-', tr('Belum ada catatan fokus harian.', 'No daily focus notes yet.', '記録なし'), '-', '-', '-']],
-      styles: { fontSize: 7.5, cellPadding: 1.8 },
+          : [['-', '-', tr('Belum ada catatan fokus harian.', 'No daily focus notes yet.', '記録なし'), '-', '-', '-', '-']],
+      styles: { fontSize: 7.2, cellPadding: 1.8 },
       headStyles: { fillColor: [13, 148, 136] }
     });
 
@@ -459,7 +472,7 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
       </div>
 
       {/* Main View Switcher */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-1.5 shadow-xs grid grid-cols-2 sm:inline-flex items-stretch sm:items-center gap-1.5 w-full sm:w-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 p-1.5 shadow-xs grid grid-cols-1 sm:grid-cols-3 sm:inline-flex items-stretch sm:items-center gap-1.5 w-full sm:w-auto">
         <button
           type="button"
           onClick={() => setMainTab('overview')}
@@ -471,6 +484,18 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
         >
           <Users className="w-4 h-4 shrink-0" />
           <span className="min-w-0">{tr('Ringkasan & Beban Kerja', 'Workload Overview', '負荷サマリー')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMainTab('focusHistory')}
+          className={`min-w-0 min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold text-center leading-tight transition cursor-pointer ${
+            mainTab === 'focusHistory'
+              ? 'bg-teal-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-teal-50 hover:text-teal-700'
+          }`}
+        >
+          <Target className="w-4 h-4 shrink-0" />
+          <span className="min-w-0">{tr('Fokus Harian Tim & PDF', 'Team Daily Focus & PDF', 'チーム日次注力')}</span>
         </button>
         <button
           type="button"
@@ -486,7 +511,23 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
         </button>
       </div>
 
-      {mainTab === 'dailyRecap' ? (
+      {mainTab === 'focusHistory' ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-5 shadow-xs">
+          <DailyFocusHistoryPanel
+            notes={staffDailyFocusWorkspace?.notes || []}
+            isTeamMode={true}
+            staffAccounts={staffAccounts}
+            projects={projects}
+            canExportData={canExportData}
+            canGiveFeedback={userRole === 'Manager' || userRole === 'Supervisor'}
+            actorLabel={actorLabel || userRole}
+            onSaveFeedback={onSaveFocusFeedback}
+            onDeleteNote={userRole === 'Manager' || userRole === 'Supervisor' ? onDeleteFocusNote : undefined}
+            onDelegateBlocker={onDelegateFromFocusNote}
+            onJumpToSpk={onJumpToSpk}
+          />
+        </div>
+      ) : mainTab === 'dailyRecap' ? (
         <StaffDailyRecapTab
           userRole={userRole}
           staffAccounts={staffAccounts}
@@ -1141,8 +1182,17 @@ export const StaffActivityMonitorView: React.FC<StaffActivityMonitorViewProps> =
                             </p>
                           )}
                           {note.blockerNote && (
-                            <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 font-semibold">
-                              {tr('Kendala:', 'Blocker:', '課題:')} {note.blockerNote}
+                            <p className={`text-[11px] border rounded-lg px-2.5 py-1.5 font-semibold ${
+                              note.blockerResolved
+                                ? 'text-teal-800 bg-teal-50 border-teal-200'
+                                : 'text-rose-700 bg-rose-50 border-rose-200'
+                            }`}>
+                              {note.blockerResolved ? 'Kendala (Selesai):' : tr('Kendala:', 'Blocker:', '課題:')} {note.blockerNote}
+                            </p>
+                          )}
+                          {note.supervisorReply && (
+                            <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                              <strong>Feedback Atasan{note.supervisorReplyBy ? ` (${note.supervisorReplyBy})` : ''}:</strong> {note.supervisorReply}
                             </p>
                           )}
                           <div className="text-[10px] text-slate-400">

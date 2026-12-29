@@ -11,11 +11,13 @@ import {
   AlertTriangle,
   MessageSquare,
   RotateCcw,
+  User,
 } from 'lucide-react';
 import {
   ChecklistKey,
   ChecklistScheduleMap,
   EngineeringProject,
+  StaffAccount,
 } from '../types/engineering';
 import { getProjectRequiredChecklists } from '../data/initialData';
 import {
@@ -38,6 +40,7 @@ import {
 interface SpkScheduleModalProps {
   project: EngineeringProject | null;
   activeChecklistKeys: readonly string[];
+  staffAccounts?: StaffAccount[];
   checklistLabelResolver?: (key: string) => string;
   canEdit: boolean;
   canConfigureChecklist?: boolean;
@@ -56,6 +59,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
   project,
   activeChecklistKeys,
+  staffAccounts = [],
   checklistLabelResolver,
   canEdit,
   canConfigureChecklist,
@@ -110,6 +114,15 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
     if (!project) return null;
     return getProjectScheduleBounds(project);
   }, [project]);
+
+  const picSuggestions = useMemo(() => {
+    const names = new Set<string>();
+    staffAccounts.forEach((s) => {
+      if (s.isActive && s.name.trim()) names.add(s.name.trim());
+    });
+    if (project?.PIC && project.PIC.trim()) names.add(project.PIC.trim());
+    return Array.from(names).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [staffAccounts, project?.PIC]);
 
   // Compute timeline window spanning plan, actual, bounds, and today (capped reasonably around bounds)
   const timeline = useMemo(() => {
@@ -185,7 +198,7 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
     return Math.min(99, Math.max(1, pct));
   };
 
-  const updateRowField = (key: ChecklistKey, field: 'planStart' | 'planEnd' | 'note', value: string) => {
+  const updateRowField = (key: ChecklistKey, field: 'planStart' | 'planEnd' | 'pic' | 'note', value: string) => {
     setDraft((prev) => {
       const curr = prev[key] || { planStart: '', planEnd: '' };
       const nextItem = { ...curr, [field]: value };
@@ -453,19 +466,26 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
             </div>
           ) : (
             <>
+              <datalist id="spk-schedule-pic-list">
+                {picSuggestions.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+
               {/* Desktop Mini-Gantt Table */}
               <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100/90 text-slate-600 border-b border-slate-200">
-                      <th className="py-2.5 px-3 text-left font-bold w-56 min-w-[200px]">
+                      <th className="py-2.5 px-3 text-left font-bold w-52 min-w-[180px]">
                         Tahapan Checklist Wajib
                       </th>
+                      <th className="py-2.5 px-2 text-left font-bold w-32 min-w-[120px]">PIC / Staff</th>
                       <th className="py-2.5 px-2 text-left font-bold w-32">Plan Mulai</th>
                       <th className="py-2.5 px-2 text-left font-bold w-32">Plan Selesai</th>
                       <th className="py-2.5 px-2 text-left font-bold w-32">Actual (Tabel)</th>
                       <th className="py-2.5 px-2 text-left font-bold w-36">Status</th>
-                      <th className="py-2 px-3 text-left font-bold min-w-[300px]">
+                      <th className="py-2 px-3 text-left font-bold min-w-[260px]">
                         <div className="relative h-5 w-full">
                           {timeline.ticks.map((t, i) => (
                             <span
@@ -520,6 +540,19 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
                                   <MessageSquare className="w-3.5 h-3.5" />
                                 </button>
                               </div>
+                            </td>
+
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                list="spk-schedule-pic-list"
+                                value={row.pic}
+                                disabled={!canEdit}
+                                placeholder={project.PIC || 'Pilih/ketik PIC'}
+                                onChange={(e) => updateRowField(row.key, 'pic', e.target.value)}
+                                title="Kosongkan jika mengikuti PIC utama SPK, atau pilih/ketik nama staff khusus tahapan ini"
+                                className="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:bg-slate-50 disabled:text-slate-500"
+                              />
                             </td>
 
                             <td className="py-2 px-2">
@@ -628,7 +661,7 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
                                         ? 'opacity-80'
                                         : 'opacity-90'
                                     } shadow-xs flex items-center justify-center px-1 z-10`}
-                                    title={`${row.label}\nPlan: ${formatScheduleShortDate(row.planStart)} – ${formatScheduleShortDate(row.planEnd)}${row.actualDate ? `\nActual: ${formatScheduleShortDate(row.actualDate)}` : ''}`}
+                                    title={`${row.label}${row.pic ? `\nPIC: ${row.pic}` : ''}\nPlan: ${formatScheduleShortDate(row.planStart)} – ${formatScheduleShortDate(row.planEnd)}${row.actualDate ? `\nActual: ${formatScheduleShortDate(row.actualDate)}` : ''}`}
                                   />
                                 ) : (
                                   <span className="absolute inset-0 flex items-center px-2 text-[10px] text-slate-400 italic">
@@ -651,7 +684,7 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
                           </tr>
                           {noteOpen && (
                             <tr className="bg-indigo-50/40">
-                              <td colSpan={6} className="px-4 py-2">
+                              <td colSpan={7} className="px-4 py-2">
                                 <div className="flex items-center gap-2">
                                   <MessageSquare className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                                   <input
@@ -744,6 +777,22 @@ export const SpkScheduleModal: React.FC<SpkScheduleModalProps> = ({
                           />
                         </label>
                       </div>
+
+                      <label className="block">
+                        <span className="text-[10px] font-semibold text-slate-500 inline-flex items-center gap-1">
+                          <User className="w-3 h-3 text-slate-400" />
+                          PIC / Staff Tahapan
+                        </span>
+                        <input
+                          type="text"
+                          list="spk-schedule-pic-list"
+                          value={row.pic}
+                          disabled={!canEdit}
+                          placeholder={project.PIC || 'Pilih atau ketik nama PIC'}
+                          onChange={(e) => updateRowField(row.key, 'pic', e.target.value)}
+                          className="mt-0.5 w-full px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-medium text-slate-700 placeholder:text-slate-400 disabled:bg-slate-50"
+                        />
+                      </label>
 
                       <label className="block">
                         <span className="text-[10px] font-semibold text-slate-500">Actual (tersinkron tabel)</span>

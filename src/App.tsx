@@ -2630,26 +2630,130 @@ export default function App() {
 
     const actor = getActorLabel();
     const nowIso = new Date().toISOString();
+    const existingNotes = staffDailyFocusWorkspace.notes || [];
+    const existingMatch = existingNotes.find((n) => n.id === note.id);
+
     const stampedNote: StaffDailyFocusNote = {
       ...note,
-      staffId: activeStaff.id,
-      staffName: activeStaff.name,
-      staffRole: activeStaff.role,
+      id:
+        note.id ||
+        `${activeStaff.id || activeStaff.name}_${note.date}_${Date.now()}_${Math.random()
+          .toString(36)
+          .slice(2, 6)}`,
+      // Keep original creator metadata when editing an existing note
+      staffId: existingMatch ? existingMatch.staffId : activeStaff.id,
+      staffName: existingMatch ? existingMatch.staffName : activeStaff.name,
+      staffRole: existingMatch ? existingMatch.staffRole : activeStaff.role,
+      createdAt: existingMatch?.createdAt || note.createdAt || nowIso,
       updatedAt: nowIso
     };
 
-    const existingNotes = staffDailyFocusWorkspace.notes || [];
-    const filtered = existingNotes.filter(
-      (n) =>
-        !(
-          n.date === stampedNote.date &&
-          ((stampedNote.staffId && n.staffId === stampedNote.staffId) ||
-            n.staffName.trim().toLowerCase() === stampedNote.staffName.trim().toLowerCase())
-        )
-    );
+    const nextNotes = existingMatch
+      ? existingNotes.map((n) => (n.id === stampedNote.id ? stampedNote : n))
+      : [stampedNote, ...existingNotes];
 
     const nextWorkspace: StaffDailyFocusWorkspace = {
-      notes: [stampedNote, ...filtered],
+      notes: nextNotes,
+      updatedBy: actor,
+      updatedAt: nowIso
+    };
+
+    setStaffDailyFocusWorkspace(nextWorkspace);
+    await saveStaffDailyFocusToFirestore(nextWorkspace, actor);
+
+    const collabText =
+      stampedNote.collaborators && stampedNote.collaborators.length > 0
+        ? ` | Tim: ${stampedNote.collaborators.map((c) => c.staffName).join(', ')}`
+        : '';
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: existingMatch ? 'update' : 'create',
+      target: 'Fokus Kerja Harian Staff',
+      activity: `${existingMatch ? 'Ubah' : 'Tambah'} fokus harian (${stampedNote.date})`,
+      newValue: `${stampedNote.focusTitle}${stampedNote.relatedSpk ? ` [${stampedNote.relatedSpk}]` : ''}${collabText}`
+    });
+    showToast(
+      `Catatan fokus kerja (${stampedNote.date}) berhasil ${existingMatch ? 'diperbarui' : 'ditambahkan'}.`,
+      'success'
+    );
+  };
+
+  const handleDeleteStaffDailyFocusNote = async (noteId: string) => {
+    if (isReadOnlyRole(userRole) || !activeStaff) {
+      showToast('Hanya staff aktif yang dapat menghapus catatan fokus kerja.', 'error');
+      return;
+    }
+    const existingNotes = staffDailyFocusWorkspace.notes || [];
+    const target = existingNotes.find((n) => n.id === noteId);
+    if (!target) return;
+
+    const isOwner =
+      (activeStaff.id && target.staffId === activeStaff.id) ||
+      target.staffName.trim().toLowerCase() === activeStaff.name.trim().toLowerCase();
+    const isBoss = userRole === 'Manager' || userRole === 'Supervisor';
+    if (!isOwner && !isBoss) {
+      showToast('Anda hanya dapat menghapus catatan milik sendiri.', 'error');
+      return;
+    }
+
+    const actor = getActorLabel();
+    const nowIso = new Date().toISOString();
+    const nextWorkspace: StaffDailyFocusWorkspace = {
+      notes: existingNotes.filter((n) => n.id !== noteId),
+      updatedBy: actor,
+      updatedAt: nowIso
+    };
+
+    setStaffDailyFocusWorkspace(nextWorkspace);
+    await saveStaffDailyFocusToFirestore(nextWorkspace, actor);
+
+    appendAuditLog({
+      module: 'Monitoring',
+      actionType: 'delete',
+      target: `Fokus Harian (${target.staffName} · ${target.date})`,
+      activity: 'Hapus catatan fokus kerja harian',
+      oldValue: target.focusTitle,
+      newValue: '(Dihapus)'
+    });
+    showToast(`Catatan fokus kerja (${target.date}) dihapus.`, 'success');
+  };
+
+  const handleSaveStaffDailyFocusFeedback = async (
+    noteId: string,
+    patch: { supervisorReply?: string; blockerResolved?: boolean }
+  ) => {
+    if (userRole !== 'Manager' && userRole !== 'Supervisor') {
+      showToast('Hanya Supervisor atau Manager yang dapat memberi feedback catatan fokus.', 'error');
+      return;
+    }
+    const existingNotes = staffDailyFocusWorkspace.notes || [];
+    const target = existingNotes.find((n) => n.id === noteId);
+    if (!target) return;
+
+    const actor = getActorLabel();
+    const nowIso = new Date().toISOString();
+    const updatedNote: StaffDailyFocusNote = {
+      ...target,
+      ...(patch.supervisorReply !== undefined
+        ? {
+            supervisorReply: patch.supervisorReply.trim(),
+            supervisorReplyBy: actor,
+            supervisorReplyAt: nowIso
+          }
+        : {}),
+      ...(patch.blockerResolved !== undefined
+        ? {
+            blockerResolved: Boolean(patch.blockerResolved),
+            blockerResolvedBy: patch.blockerResolved ? actor : '',
+            blockerResolvedAt: patch.blockerResolved ? nowIso : ''
+          }
+        : {}),
+      updatedAt: nowIso
+    };
+
+    const nextWorkspace: StaffDailyFocusWorkspace = {
+      notes: existingNotes.map((n) => (n.id === noteId ? updatedNote : n)),
       updatedBy: actor,
       updatedAt: nowIso
     };
@@ -2660,11 +2764,28 @@ export default function App() {
     appendAuditLog({
       module: 'Monitoring',
       actionType: 'update',
-      target: 'Fokus Kerja Harian Staff',
-      activity: `Catat fokus harian (${stampedNote.date})`,
-      newValue: `${stampedNote.focusTitle}${stampedNote.relatedSpk ? ` [${stampedNote.relatedSpk}]` : ''}`
+      target: `Fokus Harian (${target.staffName} · ${target.date})`,
+      activity:
+        patch.supervisorReply !== undefined
+          ? 'Tanggapan atasan pada catatan fokus harian'
+          : patch.blockerResolved
+          ? 'Tandai kendala fokus harian selesai'
+          : 'Buka kembali kendala fokus harian',
+      newValue:
+        patch.supervisorReply !== undefined
+          ? patch.supervisorReply || '(Feedback dihapus)'
+          : patch.blockerResolved
+          ? 'Kendala Selesai'
+          : 'Ada Kendala'
     });
-    showToast('Catatan fokus kerja hari ini berhasil disimpan.', 'success');
+    showToast(
+      patch.supervisorReply !== undefined
+        ? `Feedback untuk ${target.staffName} (${target.date}) tersimpan.`
+        : patch.blockerResolved
+        ? `Kendala ${target.staffName} ditandai selesai.`
+        : `Kendala ${target.staffName} dibuka kembali.`,
+      'success'
+    );
   };
 
   const handleSaveMeetingBriefWorkspace = (next: MeetingBriefWorkspace, activityMessage?: string) => {
@@ -3939,6 +4060,8 @@ export default function App() {
             onSaveDelegation4M1E={handleSaveDelegation4M1E}
             staffDailyFocusWorkspace={staffDailyFocusWorkspace}
             onSaveStaffDailyFocusNote={handleSaveStaffDailyFocusNote}
+            onSaveStaffDailyFocusFeedback={handleSaveStaffDailyFocusFeedback}
+            onDeleteStaffDailyFocusNote={handleDeleteStaffDailyFocusNote}
             meetingBriefWorkspace={meetingBriefWorkspace}
             onSaveMeetingBriefWorkspace={handleSaveMeetingBriefWorkspace}
             auditLogs={auditLogs}

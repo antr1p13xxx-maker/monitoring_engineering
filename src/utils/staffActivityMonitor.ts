@@ -7,6 +7,7 @@ import {
   FourM1EDelegationTask,
   SerahTerimaStandartPartItem,
   StaffAccount,
+  StaffDailyFocusCollaborator,
   StaffDailyFocusNote,
   StaffDailyFocusStatus,
   StaffDailyFocusWorkspace,
@@ -45,17 +46,45 @@ export function normalizeStaffDailyFocusNote(raw: Partial<StaffDailyFocusNote>):
     ? raw.date
     : today;
 
+  const primaryName = String(raw.staffName || '').trim() || 'Staff';
+  const primaryId = String(raw.staffId || '');
+  const collabSeen = new Set<string>([primaryName.toLowerCase()]);
+  const collaborators: StaffDailyFocusCollaborator[] = [];
+  if (Array.isArray(raw.collaborators)) {
+    raw.collaborators.forEach((c) => {
+      if (!c || typeof c !== 'object') return;
+      const cName = String((c as StaffDailyFocusCollaborator).staffName || '').trim();
+      if (!cName) return;
+      const key = cName.toLowerCase();
+      if (collabSeen.has(key)) return;
+      collabSeen.add(key);
+      const cRoleRaw = String((c as StaffDailyFocusCollaborator).staffRole || '') as UserRole;
+      collaborators.push({
+        ...(c.staffId ? { staffId: String(c.staffId) } : {}),
+        staffName: cName,
+        ...(validRoles.includes(cRoleRaw) ? { staffRole: cRoleRaw } : {}),
+      });
+    });
+  }
+
   return {
-    id: String(raw.id || `${raw.staffId || raw.staffName || 'staff'}_${date}`),
-    staffId: String(raw.staffId || ''),
-    staffName: String(raw.staffName || '').trim() || 'Staff',
+    id: String(raw.id || `${primaryId || primaryName || 'staff'}_${date}`),
+    staffId: primaryId,
+    staffName: primaryName,
     staffRole,
+    ...(collaborators.length > 0 ? { collaborators } : {}),
     date,
     relatedSpk: raw.relatedSpk ? String(raw.relatedSpk).trim() : '',
     focusTitle: String(raw.focusTitle || '').trim(),
     targetToday: raw.targetToday ? String(raw.targetToday).trim() : '',
     blockerNote: raw.blockerNote ? String(raw.blockerNote).trim() : '',
     status: normalizeStaffDailyFocusStatus(raw.status),
+    supervisorReply: raw.supervisorReply ? String(raw.supervisorReply).trim() : '',
+    supervisorReplyBy: raw.supervisorReplyBy ? String(raw.supervisorReplyBy).trim() : '',
+    supervisorReplyAt: raw.supervisorReplyAt ? String(raw.supervisorReplyAt) : '',
+    blockerResolved: Boolean(raw.blockerResolved),
+    blockerResolvedBy: raw.blockerResolvedBy ? String(raw.blockerResolvedBy).trim() : '',
+    blockerResolvedAt: raw.blockerResolvedAt ? String(raw.blockerResolvedAt) : '',
     createdAt: raw.createdAt || nowIso,
     updatedAt: raw.updatedAt || nowIso,
   };
@@ -70,26 +99,26 @@ export function normalizeStaffDailyFocusWorkspace(raw?: unknown): StaffDailyFocu
   }
   const obj = raw as Partial<StaffDailyFocusWorkspace>;
   const rawNotes = Array.isArray(obj.notes) ? obj.notes : [];
-  const byKey = new Map<string, StaffDailyFocusNote>();
+  const byId = new Map<string, StaffDailyFocusNote>();
 
   rawNotes.forEach((item) => {
     if (!item || typeof item !== 'object') return;
     const normalized = normalizeStaffDailyFocusNote(item as Partial<StaffDailyFocusNote>);
     if (!normalized.focusTitle && !normalized.blockerNote) return;
-    const key = `${normalized.staffId || normalized.staffName.toLowerCase()}__${normalized.date}`;
-    const existing = byKey.get(key);
+    // Deduplicate by note ID so staff can log multiple jobs on the same date
+    const existing = byId.get(normalized.id);
     if (!existing || normalized.updatedAt >= existing.updatedAt) {
-      byKey.set(key, normalized);
+      byId.set(normalized.id, normalized);
     }
   });
 
-  const sorted = Array.from(byKey.values()).sort((a, b) => {
+  const sorted = Array.from(byId.values()).sort((a, b) => {
     if (a.date !== b.date) return b.date.localeCompare(a.date);
     return b.updatedAt.localeCompare(a.updatedAt);
   });
 
   return {
-    notes: sorted.slice(0, 600),
+    notes: sorted.slice(0, 1500),
     updatedBy: obj.updatedBy ? String(obj.updatedBy) : undefined,
     updatedAt: obj.updatedAt ? String(obj.updatedAt) : undefined,
   };
@@ -318,24 +347,37 @@ export function computeStaffActivitySummaries(params: {
       });
       const latestAudit = staffAudits[0] || null;
 
-      // 6. Daily Focus Notes
+      // 6. Daily Focus Notes (primary author or tagged collaborator)
       const staffFocusNotes = params.dailyFocusNotes
-        .filter(
-          (note) =>
-            (staff.id && note.staffId === staff.id) ||
-            normalizeName(note.staffName) === normalizeName(staff.name)
-        )
+        .filter((note) => {
+          if (staff.id && note.staffId === staff.id) return true;
+          if (normalizeName(note.staffName) === normalizeName(staff.name)) return true;
+          if (Array.isArray(note.collaborators)) {
+            return note.collaborators.some(
+              (c) =>
+                (staff.id && c.staffId === staff.id) ||
+                normalizeName(c.staffName) === normalizeName(staff.name)
+            );
+          }
+          return false;
+        })
         .sort((a, b) => {
           if (a.date !== b.date) return b.date.localeCompare(a.date);
           return b.updatedAt.localeCompare(a.updatedAt);
         });
 
-      const todayFocus = staffFocusNotes.find((n) => n.date === todayIso) || null;
-      const recentFocusHistory = staffFocusNotes.slice(0, 14);
+      const todayFocusNotes = staffFocusNotes.filter((n) => n.date === todayIso);
+      const todayFocus =
+        todayFocusNotes.find((n) => n.status === 'kendala' && !n.blockerResolved) ||
+        todayFocusNotes[0] ||
+        null;
+      const recentFocusHistory = staffFocusNotes.slice(0, 60);
 
       // 7. Status flag & priority score
       const activeProjectCount = activeProjects.length;
-      const hasDailyBlocker = todayFocus?.status === 'kendala' || Boolean(todayFocus?.blockerNote);
+      const hasDailyBlocker = todayFocusNotes.some(
+        (n) => !n.blockerResolved && (n.status === 'kendala' || Boolean(n.blockerNote))
+      );
 
       let statusFlag: StaffActivityStatusFlag = 'Optimal';
       if (hasDailyBlocker) {

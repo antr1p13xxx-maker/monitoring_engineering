@@ -496,6 +496,7 @@ export type MonitoringSubTab =
 export interface ChecklistScheduleItem {
   planStart: string;
   planEnd: string;
+  pic?: string;
   note?: string;
 }
 
@@ -738,17 +739,31 @@ export interface TeamChatMessage {
 
 export type StaffDailyFocusStatus = 'fokus' | 'kendala' | 'selesai';
 
+export interface StaffDailyFocusCollaborator {
+  staffId?: string;
+  staffName: string;
+  staffRole?: UserRole;
+}
+
 export interface StaffDailyFocusNote {
   id: string;
   staffId: string;
   staffName: string;
   staffRole: UserRole;
+  /** Additional staff members involved in this work focus item */
+  collaborators?: StaffDailyFocusCollaborator[];
   date: string; // YYYY-MM-DD (local date)
   relatedSpk?: string;
   focusTitle: string;
   targetToday?: string;
   blockerNote?: string;
   status: StaffDailyFocusStatus;
+  supervisorReply?: string;
+  supervisorReplyBy?: string;
+  supervisorReplyAt?: string;
+  blockerResolved?: boolean;
+  blockerResolvedBy?: string;
+  blockerResolvedAt?: string;
   updatedAt: string;
   createdAt: string;
 }

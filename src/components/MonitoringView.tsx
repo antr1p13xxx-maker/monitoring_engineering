@@ -258,6 +258,11 @@ interface MonitoringViewProps {
   onSaveDelegation4M1E?: (next: Delegation4M1EWorkspace, activityMessage?: string) => void;
   staffDailyFocusWorkspace?: StaffDailyFocusWorkspace;
   onSaveStaffDailyFocusNote?: (note: StaffDailyFocusNote) => Promise<void> | void;
+  onDeleteStaffDailyFocusNote?: (noteId: string) => Promise<void> | void;
+  onSaveStaffDailyFocusFeedback?: (
+    noteId: string,
+    patch: { supervisorReply?: string; blockerResolved?: boolean }
+  ) => Promise<void> | void;
   meetingBriefWorkspace?: MeetingBriefWorkspace;
   onSaveMeetingBriefWorkspace?: (next: MeetingBriefWorkspace, activityMessage?: string) => void;
   auditLogs?: AuditLog[];
@@ -328,6 +333,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onSaveDelegation4M1E,
   staffDailyFocusWorkspace,
   onSaveStaffDailyFocusNote,
+  onDeleteStaffDailyFocusNote,
+  onSaveStaffDailyFocusFeedback,
   meetingBriefWorkspace,
   onSaveMeetingBriefWorkspace,
   auditLogs = [],
@@ -2366,9 +2373,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       {activeStaff && !isReadOnly && staffDailyFocusWorkspace && onSaveStaffDailyFocusNote && (
         <DailyFocusBanner
           activeStaff={activeStaff}
+          staffAccounts={staffAccounts}
           projects={projects}
           workspace={staffDailyFocusWorkspace}
           onSaveFocusNote={onSaveStaffDailyFocusNote}
+          onDeleteFocusNote={onDeleteStaffDailyFocusNote}
+          canExportData={rolePermissions.exportData}
+          onJumpToSpk={handleJumpToSpk}
         />
       )}
 
@@ -2715,6 +2726,25 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           availableChecklistKeys={activeChecklistKeys}
           calibration={executiveWorkspace?.calibration}
           canExportData={rolePermissions.exportData}
+          actorLabel={actorLabel}
+          onSaveFocusFeedback={onSaveStaffDailyFocusFeedback}
+          onDeleteFocusNote={onDeleteStaffDailyFocusNote}
+          onDelegateFromFocusNote={
+            onSaveDelegation4M1E && delegation4m1eWorkspace
+              ? (note) =>
+                  createDelegationFromSource({
+                    title: `Kendala Fokus (${note.staffName}): ${note.blockerNote || note.focusTitle}`,
+                    factor: 'Method',
+                    domain: 'Proses Kerja',
+                    priority: 'Tinggi',
+                    relatedSpk: note.relatedSpk || undefined,
+                    instruction: `Tindak lanjut kendala dari catatan fokus harian ${note.staffName} (${note.date}): ${note.blockerNote || note.focusTitle}${note.targetToday ? `\nTarget: ${note.targetToday}` : ''}`,
+                    picHint: note.staffName,
+                    sourceCaseId: note.id,
+                    sourceCaseCode: `FOKUS-${note.date}`,
+                  })
+              : undefined
+          }
           onJumpToSpk={handleJumpToSpk}
           onJumpToDelegation={() => {
             setActiveMonitoringTab('delegation4m1e');
@@ -6990,6 +7020,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
         <SpkScheduleModal
           project={scheduleModalProject}
           activeChecklistKeys={activeChecklistKeys}
+          staffAccounts={staffAccounts}
           checklistLabelResolver={(key) => effectiveColumns.find((c) => c.key === key)?.label || key}
           canEdit={!isReadOnly && Boolean(onUpdateChecklistSchedule)}
           canConfigureChecklist={canConfigureChecklist && Boolean(onUpdateRequiredChecklists)}

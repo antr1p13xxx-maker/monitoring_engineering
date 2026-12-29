@@ -108,6 +108,12 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
     projects.forEach((p) => {
       const pic = String(p.PIC || '').trim();
       if (pic) set.add(pic);
+      if (p.checklistSchedule && typeof p.checklistSchedule === 'object') {
+        Object.values(p.checklistSchedule).forEach((item) => {
+          const stagePic = String(item?.pic || '').trim();
+          if (stagePic) set.add(stagePic);
+        });
+      }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [projects]);
@@ -214,13 +220,18 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
 
   const periodFiltered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return enrichedAll.filter(({ project, year, normMonth, summary }) => {
+    return enrichedAll.filter(({ project, rows, year, normMonth, summary }) => {
       if (monthFilter !== 'ALL' && normMonth !== monthFilter) return false;
       if (yearFilter !== 'ALL' && year !== yearFilter) return false;
-      if (picFilter !== 'ALL' && String(project.PIC || '').trim() !== picFilter) return false;
+      if (picFilter !== 'ALL') {
+        const matchProjectPic = String(project.PIC || '').trim() === picFilter;
+        const matchStagePic = rows.some((r) => String(r.pic || '').trim() === picFilter);
+        if (!matchProjectPic && !matchStagePic) return false;
+      }
       if (scheduledOnly && summary.scheduled === 0) return false;
       if (q) {
-        const hay = `${project.SPK} ${project['Nama Project']} ${project.Customer} ${project.PIC}`.toLowerCase();
+        const stagePics = rows.map((r) => r.pic).filter(Boolean).join(' ');
+        const hay = `${project.SPK} ${project['Nama Project']} ${project.Customer} ${project.PIC} ${stagePics}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -835,7 +846,7 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                                   key={r.key}
                                   style={{ left: `${targetPct}%` }}
                                   className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-white shadow-xs z-30 ${meta.dotClass}`}
-                                  title={`${r.label}\nPlan: ${r.planStart ? formatScheduleShortDate(r.planStart) : '-'} – ${r.planEnd ? formatScheduleShortDate(r.planEnd) : '-'}\nActual: ${r.actualDate ? formatScheduleShortDate(r.actualDate) : '-'}\nStatus: ${meta.label}`}
+                                  title={`${r.label}${r.pic ? `\nPIC: ${r.pic}` : ''}\nPlan: ${r.planStart ? formatScheduleShortDate(r.planStart) : '-'} – ${r.planEnd ? formatScheduleShortDate(r.planEnd) : '-'}\nActual: ${r.actualDate ? formatScheduleShortDate(r.actualDate) : '-'}\nStatus: ${meta.label}`}
                                 />
                               );
                             })}
@@ -915,6 +926,11 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                                       {rIdx + 1}
                                     </span>
                                     <span className="font-semibold text-slate-700 truncate">{r.label}</span>
+                                    {r.pic && (
+                                      <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[9px] font-semibold whitespace-nowrap shrink-0 max-w-[96px] truncate" title={`PIC tahapan: ${r.pic}`}>
+                                        {r.pic}
+                                      </span>
+                                    )}
                                   </div>
                                   <span
                                     className={`px-1.5 py-0.5 rounded border text-[9px] font-bold whitespace-nowrap ${rMeta.badgeClass}`}
@@ -1029,7 +1045,14 @@ export const SpkScheduleBoardView: React.FC<SpkScheduleBoardViewProps> = ({
                               <span className="w-4 h-4 rounded bg-slate-200/80 text-slate-600 text-[9px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums">
                                 {rIdx + 1}
                               </span>
-                              <span className="font-semibold text-slate-700 truncate">{r.label}</span>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-700 truncate">{r.label}</p>
+                                {r.pic && (
+                                  <p className="text-[9px] font-semibold text-sky-700 truncate">
+                                    PIC: {r.pic}
+                                  </p>
+                                )}
+                              </div>
                             </div>
                             <span className={`px-2 py-0.5 rounded border text-[9px] font-bold shrink-0 ${rMeta.badgeClass}`}>
                               {r.actualDate
