@@ -51,20 +51,17 @@ export const firebaseConfig: FirebaseAppletConfig = getActiveConfig();
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Initialize Firestore with IndexedDB persistent local cache (multi-tab safe)
-const namedDatabaseId = (firebaseConfig.firestoreDatabaseId || '').trim();
-const hasNamedDatabase = namedDatabaseId !== '' && namedDatabaseId !== '(default)';
+const databaseId = (firebaseConfig.firestoreDatabaseId || '(default)').trim() || '(default)';
 
 const isBrowser = typeof window !== 'undefined';
 
 function createFirestoreInstance(): Firestore {
-  // Force HTTPS long-polling in browsers to avoid WebChannel streaming stalls
-  // behind proxies, antivirus scanners, or iframe environments (10s timeout errors).
+  // Auto-detect long-polling so browsers use fast multiplexed WebChannel/HTTP2
+  // streaming when available and fall back to long-polling behind restrictive proxies
+  // or iframes (prevents HTTP/1.1 connection starvation & 10s handshake timeouts).
   const transportSettings = isBrowser
     ? {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: {
-          timeoutSeconds: 25
-        }
+        experimentalAutoDetectLongPolling: true,
       }
     : {};
 
@@ -78,9 +75,7 @@ function createFirestoreInstance(): Firestore {
       localCache,
       ...transportSettings
     };
-    return hasNamedDatabase
-      ? initializeFirestore(app, settings, namedDatabaseId)
-      : initializeFirestore(app, settings);
+    return initializeFirestore(app, settings, databaseId);
   } catch (err) {
     console.warn('Persistent Firestore cache unavailable, falling back to memory cache:', err);
     try {
@@ -88,13 +83,9 @@ function createFirestoreInstance(): Firestore {
         localCache: memoryLocalCache(),
         ...transportSettings
       };
-      return hasNamedDatabase
-        ? initializeFirestore(app, fallbackSettings, namedDatabaseId)
-        : initializeFirestore(app, fallbackSettings);
+      return initializeFirestore(app, fallbackSettings, databaseId);
     } catch {
-      return hasNamedDatabase
-        ? getFirestore(app, namedDatabaseId)
-        : getFirestore(app);
+      return getFirestore(app, databaseId);
     }
   }
 }
@@ -105,11 +96,13 @@ export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
 // Auto-authenticate anonymously to support authenticated rules (handles disabled state gracefully)
-if (isBrowser) {
-  signInAnonymously(auth).catch((err) => {
-    console.info('Firebase anonymous auth status (optional):', err.message);
-  });
-}
+const initialAuthReadyPromise: Promise<void> = isBrowser
+  ? signInAnonymously(auth)
+      .then(() => undefined)
+      .catch((err) => {
+        console.info('Firebase anonymous auth status (optional):', err.message);
+      })
+  : Promise.resolve();
 
 export type FirestoreConnectionStatus = 'connecting' | 'connected' | 'offline' | 'quota_exceeded';
 
@@ -200,7 +193,7 @@ export function resetToDefaultFirebaseConfig(): void {
 }
 
 let activeConnectionCheck: Promise<boolean> | null = null;
-let hasRetriedInitialHandshake = false;
+let retryAttemptCount = 0;
 
 // Test Connection to Firestore (Skill Mandatory Requirement)
 export async function testFirestoreConnection(): Promise<boolean> {
@@ -215,7 +208,7 @@ export async function testFirestoreConnection(): Promise<boolean> {
   activeConnectionCheck = (async () => {
     try {
       await getDocFromServer(doc(db, 'test', 'connection'));
-      hasRetriedInitialHandshake = false;
+      retryAttemptCount = 0;
       setFirestoreStatus('connected');
       console.info('Firebase Firestore connected successfully to project:', firebaseConfig.projectId);
       return true;
@@ -226,17 +219,20 @@ export async function testFirestoreConnection(): Promise<boolean> {
         console.warn('Firestore daily Spark quota exceeded. Operating with local cache until quota resets.');
       } else if (msg.includes('the client is offline') || msg.includes('Could not reach Cloud Firestore')) {
         console.warn('Firebase client is offline or network issue:', msg);
-        if (!hasRetriedInitialHandshake && typeof navigator !== 'undefined' && navigator.onLine) {
-          hasRetriedInitialHandshake = true;
+        if (retryAttemptCount < 2 && typeof navigator !== 'undefined' && navigator.onLine) {
+          retryAttemptCount += 1;
+          const delayMs = retryAttemptCount === 1 ? 4000 : 8000;
           window.setTimeout(() => {
             enableNetwork(db)
               .catch(() => undefined)
               .finally(() => {
                 void testFirestoreConnection();
               });
-          }, 2500);
+          }, delayMs);
         }
       } else {
+        // Permission-denied or not-found still proves the backend responded!
+        setFirestoreStatus('connected');
         console.info('Firestore handshake:', msg);
       }
       return false;
@@ -249,7 +245,7 @@ export async function testFirestoreConnection(): Promise<boolean> {
 
 if (isBrowser) {
   window.addEventListener('online', () => {
-    hasRetriedInitialHandshake = false;
+    retryAttemptCount = 0;
     setFirestoreStatus('connecting');
     enableNetwork(db)
       .catch(() => undefined)
@@ -262,6 +258,10 @@ if (isBrowser) {
       setFirestoreStatus('offline');
     }
   });
-  // Run initial test connection check
-  void testFirestoreConnection();
+  // Run initial connection check after initial auth handshake (max 1.5s wait)
+  const authWait = Promise.race([
+    initialAuthReadyPromise,
+    new Promise<void>((resolve) => window.setTimeout(resolve, 1500))
+  ]);
+  void authWait.then(() => testFirestoreConnection());
 }
