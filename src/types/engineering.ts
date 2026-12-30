@@ -491,7 +491,8 @@ export type MonitoringSubTab =
   | 'dfmaGuide'
   | 'delegation4m1e'
   | 'staffMonitor'
-  | 'meetingBrief';
+  | 'meetingBrief'
+  | 'managerCommand';
 
 export interface ChecklistScheduleItem {
   planStart: string;

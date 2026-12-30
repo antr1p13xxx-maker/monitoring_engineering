@@ -1411,6 +1411,7 @@ export default function App() {
         (monitoringSubTab === 'analysis4m1e' && userRole === 'Manager') ||
         (monitoringSubTab === 'executiveAnalytics' && userRole === 'Manager') ||
         (monitoringSubTab === 'meetingBrief' && userRole === 'Manager') ||
+        (monitoringSubTab === 'managerCommand' && userRole === 'Manager') ||
         (monitoringSubTab === 'staffMonitor' &&
           (userRole === 'Manager' ||
             (userRole === 'Supervisor' && effectiveRolePermissions.staffActivityMonitor))));
@@ -4072,6 +4073,7 @@ export default function App() {
             actorLabel={getActorLabel()}
             lastSavedProjectSignal={lastSavedProjectSignal}
             onMigrateSpks={handleMigrateSpks}
+            onUpdateProject={handleUpdateProject}
           />
         )}
 

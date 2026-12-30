@@ -28,6 +28,8 @@ import { DfmaView } from './DfmaView';
 import { Delegation4M1EView } from './Delegation4M1EView';
 import { StaffActivityMonitorView } from './StaffActivityMonitorView';
 import { MeetingBriefView } from './MeetingBriefView';
+import { ManagerCommandCenterView } from './ManagerCommandCenterView';
+import { buildManagerInboxItems } from '../utils/managerCommandCenter';
 import { DailyFocusBanner } from './DailyFocusModalAndBar';
 import { SpkScheduleModal } from './SpkScheduleModal';
 import { SpkScheduleBoardView } from './SpkScheduleBoardView';
@@ -55,6 +57,7 @@ import {
   Calendar,
   CalendarRange,
   ShieldAlert,
+  ClipboardCheck,
   FileText,
   Layers,
   LayoutGrid,
@@ -282,6 +285,7 @@ interface MonitoringViewProps {
   onMigrateSpks?: (
     pairs: Array<{ oldSpk: string; newSpk: string }>
   ) => Promise<SpkMigrationExecutionResult>;
+  onUpdateProject?: (updated: EngineeringProject) => void;
 }
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
@@ -344,7 +348,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   activeStaff = null,
   actorLabel,
   lastSavedProjectSignal = null,
-  onMigrateSpks
+  onMigrateSpks,
+  onUpdateProject
 }) => {
   const { lang, tx, tr, formatMonth, formatStatus } = useI18n();
   // Per-user column visibility & sticky freeze preference (available to ALL roles)
@@ -675,7 +680,8 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
       (activeMonitoringTab === 'staffMonitor' && canStaffMonitorTab) ||
       (activeMonitoringTab === 'analysis4m1e' && canManagerOnlyTab) ||
       (activeMonitoringTab === 'executiveAnalytics' && canManagerOnlyTab) ||
-      (activeMonitoringTab === 'meetingBrief' && canManagerOnlyTab);
+      (activeMonitoringTab === 'meetingBrief' && canManagerOnlyTab) ||
+      (activeMonitoringTab === 'managerCommand' && canManagerOnlyTab);
 
     if (!isTabAllowed) {
       const fallback: MonitoringSubTab =
@@ -2637,6 +2643,35 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </span>
             </button>
           )}
+          {userRole === 'Manager' && (
+            <button
+              type="button"
+              onClick={() => setActiveMonitoringTab('managerCommand')}
+              className={`min-h-[42px] px-3 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start space-x-1.5 sm:space-x-2 transition-all duration-200 shrink-0 whitespace-nowrap ${
+                activeMonitoringTab === 'managerCommand'
+                  ? 'bg-gradient-to-r from-slate-900 to-rose-950 text-white shadow-md shadow-rose-900/25 ring-1 ring-amber-400/50'
+                  : 'text-slate-700 hover:text-rose-900 hover:bg-rose-50/80 border border-slate-200'
+              }`}
+            >
+              <ClipboardCheck className={`w-4 h-4 shrink-0 ${activeMonitoringTab === 'managerCommand' ? 'text-amber-300' : 'text-rose-700'}`} />
+              <span className="truncate">{tx('Pusat Manager')}</span>
+              <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 sm:px-2 py-0.5 rounded-lg font-mono tabular-nums shrink-0 ${
+                activeMonitoringTab === 'managerCommand'
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-rose-50 text-rose-700 font-semibold'
+              }`}>
+                <Lock className="w-2.5 h-2.5" />
+                {buildManagerInboxItems({
+                  projects,
+                  approvalRequests,
+                  staffDailyFocusWorkspace,
+                  delegation4m1eWorkspace,
+                  fmeaWorkspace,
+                  activeChecklistKeys,
+                }).length}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 via-cyan-50 to-emerald-50 border border-indigo-100">
@@ -2826,6 +2861,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           showToast={showToast}
           onDelegateAction={createDelegationFromSource}
           onJumpToSpk={handleJumpToSpk}
+        />
+      ) : activeMonitoringTab === 'managerCommand' && userRole === 'Manager' ? (
+        <ManagerCommandCenterView
+          actorLabel={actorLabel || 'Manager'}
+          projects={projects}
+          activeChecklistKeys={activeChecklistKeys}
+          staffAccounts={staffAccounts}
+          approvalRequests={approvalRequests}
+          staffDailyFocusWorkspace={staffDailyFocusWorkspace}
+          delegation4m1eWorkspace={delegation4m1eWorkspace}
+          fmeaWorkspace={fmeaWorkspace}
+          meetingBriefWorkspace={meetingBriefWorkspace}
+          reviewErrorList={reviewErrorList}
+          kpiItems={kpiItems}
+          feedbackList={feedbackList}
+          onApproveRequest={onApproveRequest}
+          onRejectRequest={onRejectRequest}
+          onSaveFocusFeedback={onSaveStaffDailyFocusFeedback}
+          onUpdateProject={onUpdateProject}
+          onJumpToSpk={handleJumpToSpk}
+          onNavigateTab={(tab) => setActiveMonitoringTab(tab)}
+          showToast={showToast}
         />
       ) : (
         <>
