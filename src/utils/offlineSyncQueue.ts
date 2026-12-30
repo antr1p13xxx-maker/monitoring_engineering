@@ -18,7 +18,8 @@ export type OfflineMutationType =
   | 'dfma_workspace_save'
   | 'delegation_4m1e_save'
   | 'staff_daily_focus_save'
-  | 'meeting_brief_save';
+  | 'meeting_brief_save'
+  | 'kpi_compliance_save';
 
 export interface OfflineMutationItem {
   id: string;

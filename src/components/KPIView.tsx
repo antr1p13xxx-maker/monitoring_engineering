@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { KPIItem, EngineeringProject, ReviewCostItem, ReviewErrorItem, DesignFeedbackItem, AuditLog, UserRole, KPIApprovalRequest, RoleViewPermissions } from '../types/engineering';
+import { KPIItem, EngineeringProject, ReviewCostItem, ReviewErrorItem, DesignFeedbackItem, AuditLog, UserRole, KPIApprovalRequest, RoleViewPermissions, KpiComplianceWorkspace, StaffAccount } from '../types/engineering';
 import { ALL_PERMISSIONS_ENABLED, isReadOnlyRole } from '../utils/roleAccess';
 import { MONTH_NAMES, MONTH_FULL_NAMES, getCurrentIndonesianMonthName, getCurrentKpiMonthAbbr, getCurrentYearString } from '../data/initialData';
 import { 
@@ -62,6 +62,14 @@ import * as XLSX from 'xlsx';
 import { chartValueLabelsPlugin } from '../utils/chartPlugin';
 import { AIInsightsSection } from './AIInsightsSection';
 import { ThreeDChart } from './ThreeDChart';
+import { KpiCompliancePanel, KpiComplianceCategory } from './KpiCompliancePanel';
+import {
+  compute5rMonthScore,
+  computeHseMonthScore,
+  computeSopMonthScore,
+  computeTrainingMonthScore,
+  normalizeKpiComplianceWorkspace
+} from '../utils/kpiCompliance';
 import { useI18n } from '../utils/i18n';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, BarController, LineController, Title, Tooltip, Legend);
@@ -90,6 +98,10 @@ interface KPIViewProps {
   onClearReviewedApprovals?: () => void;
   onEditingActivityChange?: (target: string | null) => void;
   rolePermissions?: RoleViewPermissions;
+  kpiComplianceWorkspace?: KpiComplianceWorkspace;
+  onSaveKpiComplianceWorkspace?: (next: KpiComplianceWorkspace, activityMessage?: string) => void;
+  staffAccounts?: StaffAccount[];
+  actorLabel?: string;
 }
 
 export const KPIView: React.FC<KPIViewProps> = ({
@@ -115,7 +127,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
   onRejectRequest,
   onClearReviewedApprovals,
   onEditingActivityChange,
-  rolePermissions = ALL_PERMISSIONS_ENABLED
+  rolePermissions = ALL_PERMISSIONS_ENABLED,
+  kpiComplianceWorkspace,
+  onSaveKpiComplianceWorkspace,
+  staffAccounts = [],
+  actorLabel
 }) => {
   const { tr, formatMonth, lang } = useI18n();
   const [activeTab, setActiveTab] = useState<'dashboard' | 'trends' | 'matrix' | 'monitoring' | 'designInput' | 'reviewCost' | 'reviewError' | 'quarterly' | 'approvals' | 'audit'>('dashboard');
@@ -138,9 +154,29 @@ export const KPIView: React.FC<KPIViewProps> = ({
     return MONTH_NAMES;
   };
 
-  // Design Input subtab states
-  const [designCategory, setDesignCategory] = useState<'designQuality' | 'onTimeDesign' | 'distribusiDrawing' | 'costEfficiency' | 'designErrorRate'>('designQuality');
+  // Design Input subtab states (KPI 1-5 Design + KPI 6-9 Compliance)
+  const [designCategory, setDesignCategory] = useState<
+    | 'designQuality'
+    | 'onTimeDesign'
+    | 'distribusiDrawing'
+    | 'costEfficiency'
+    | 'designErrorRate'
+    | KpiComplianceCategory
+  >('designQuality');
   const [designMonth, setDesignMonth] = useState<string>(() => getCurrentIndonesianMonthName());
+  const isComplianceCategory =
+    designCategory === 'audit5r' ||
+    designCategory === 'hseLog' ||
+    designCategory === 'trainingLog' ||
+    designCategory === 'sopAudit';
+  const safeComplianceWorkspace = useMemo(
+    () => normalizeKpiComplianceWorkspace(kpiComplianceWorkspace),
+    [kpiComplianceWorkspace]
+  );
+  const designMonthShort = useMemo(
+    () => MONTH_NAMES.find((m) => MONTH_FULL_NAMES[m] === designMonth) || 'Jan',
+    [designMonth]
+  );
 
   // Review Cost & Review Error month filter
   const [costMonth, setCostMonth] = useState<string>(() => getCurrentIndonesianMonthName());
@@ -369,7 +405,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
     return null;
   };
 
-  // Sinkronisasi otomatis Nilai Aktual (A) KPI 1-5 dari hasil perhitungan % pada Input Rekapitulasi
+  // Sinkronisasi otomatis Nilai Aktual (A) seluruh KPI 1-9 dari hasil Input Rekapitulasi & Kepatuhan
   const { syncedKpiList, autoSyncedCells } = useMemo(() => {
     const categoryByKpiId: Record<
       number,
@@ -384,19 +420,54 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
     const autoSet = new Set<string>();
     const list = kpiList.map((item) => {
-      const category = categoryByKpiId[item.id];
-      if (!category) return item;
-
       const updatedMonths: Record<string, number | null> = { ...item.months };
-      MONTH_NAMES.forEach((mShort) => {
-        const fullMonth = MONTH_FULL_NAMES[mShort];
-        const mProjects = getProjectsForMonthYear(fullMonth, activeYear);
-        const autoScore = calculateRecapCategoryPercentage(category, fullMonth, mProjects);
-        if (autoScore !== null) {
-          updatedMonths[mShort] = autoScore;
-          autoSet.add(`${item.id}_${mShort}`);
-        }
-      });
+      const category = categoryByKpiId[item.id];
+
+      if (category) {
+        MONTH_NAMES.forEach((mShort) => {
+          const fullMonth = MONTH_FULL_NAMES[mShort];
+          const mProjects = getProjectsForMonthYear(fullMonth, activeYear);
+          const autoScore = calculateRecapCategoryPercentage(category, fullMonth, mProjects);
+          if (autoScore !== null) {
+            updatedMonths[mShort] = autoScore;
+            autoSet.add(`${item.id}_${mShort}`);
+          }
+        });
+      } else if (item.id === 6) {
+        MONTH_NAMES.forEach((mShort) => {
+          const score = compute5rMonthScore(safeComplianceWorkspace, activeYear, mShort);
+          if (score !== null) {
+            updatedMonths[mShort] = score;
+            autoSet.add(`${item.id}_${mShort}`);
+          }
+        });
+      } else if (item.id === 7) {
+        MONTH_NAMES.forEach((mShort) => {
+          const score = computeHseMonthScore(safeComplianceWorkspace, activeYear, mShort);
+          if (score !== null) {
+            updatedMonths[mShort] = score;
+            autoSet.add(`${item.id}_${mShort}`);
+          }
+        });
+      } else if (item.id === 8) {
+        MONTH_NAMES.forEach((mShort) => {
+          const score = computeTrainingMonthScore(safeComplianceWorkspace, activeYear, mShort);
+          if (score !== null) {
+            updatedMonths[mShort] = score;
+            autoSet.add(`${item.id}_${mShort}`);
+          }
+        });
+      } else if (item.id === 9) {
+        MONTH_NAMES.forEach((mShort) => {
+          const score = computeSopMonthScore(safeComplianceWorkspace, activeYear, mShort);
+          if (score !== null) {
+            updatedMonths[mShort] = score;
+            autoSet.add(`${item.id}_${mShort}`);
+          }
+        });
+      } else {
+        return item;
+      }
 
       return {
         ...item,
@@ -405,7 +476,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
     });
 
     return { syncedKpiList: list, autoSyncedCells: autoSet };
-  }, [kpiList, projects, activeYear, feedbackList, reviewCostList, reviewErrorList]);
+  }, [kpiList, projects, activeYear, feedbackList, reviewCostList, reviewErrorList, safeComplianceWorkspace]);
 
   const kpiPerf3DData = useMemo(() => {
     const targetMonths = getKpiMonthsForFilter(kpiPeriodFilter);
@@ -809,11 +880,12 @@ export const KPIView: React.FC<KPIViewProps> = ({
     };
   }, [activeTrendKpi, trendData]);
 
-  // Calculate live formula score for Design Recap categories
+  // Calculate live formula score for Design Recap categories (1-5)
   const calculatedCategoryScore = useMemo(() => {
+    if (isComplianceCategory) return 0;
     const score = calculateRecapCategoryPercentage(designCategory, designMonth, recapProjects);
     return score !== null ? score : 0;
-  }, [designCategory, designMonth, recapProjects, feedbackList, reviewCostList, reviewErrorList]);
+  }, [designCategory, isComplianceCategory, designMonth, recapProjects, feedbackList, reviewCostList, reviewErrorList]);
 
   // Export Matrix to PDF (Sesuai Tampilan Matriks Resmi)
   const handleExportMatrixPDF = () => {
@@ -875,13 +947,13 @@ export const KPIView: React.FC<KPIViewProps> = ({
       doc.setFontSize(6.5);
       doc.setTextColor(29, 78, 216);
       doc.text(
-        isEnPdf ? 'Auto-Sync % Recap Input (KPI 1-5)' : 'Auto-Sync % Input Rekapitulasi (KPI 1-5)',
+        isEnPdf ? 'Auto-Sync % Recap Input (KPI 1-9)' : 'Auto-Sync Input Rekapitulasi (KPI 1-9)',
         pageWidth - marginX - 29,
         13.8,
         { align: 'center' }
       );
 
-      // Track which colSpan=5 row belongs to KPI 1-5 for drawing the "Auto % Input Rekapitulasi" badge
+      // Track which colSpan=5 row belongs to KPI 1-9 for drawing the "Auto % Input Rekapitulasi" badge
       const autoBadgeRows = new Set<number>();
       const bodyRows: any[] = [];
 
@@ -939,7 +1011,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
 
         // Row 2: Actual (A)
         const actualRowIndex = bodyRows.length;
-        if (item.id >= 1 && item.id <= 5) {
+        if (item.id >= 1 && item.id <= 9) {
           autoBadgeRows.add(actualRowIndex);
         }
 
@@ -2512,11 +2584,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 </h3>
                 <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                   <CheckCircle2 className="w-3 h-3 text-blue-600" />
-                  <span>{tr('Auto-Sync % Input Rekapitulasi (KPI 1–5)', 'Auto-Sync % Recap Input (KPI 1–5)', '自動同期 % 集計入力 (KPI 1–5)')}</span>
+                  <span>{tr('Auto-Sync Input Rekapitulasi (KPI 1–9)', 'Auto-Sync Recap Input (KPI 1–9)', '自動同期 集計入力 (KPI 1–9)')}</span>
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                {tr('Rekapitulasi target dan pencapaian aktual bulanan resmi • KPI 1–5 terisi otomatis dari Input Rekapitulasi', 'Official monthly target & actual summary • KPI 1–5 auto-populated from Recap Input', '月次公式目標・実績集計 • KPI 1–5は集計入力から自動反映')}
+                {tr('Rekapitulasi target dan pencapaian aktual bulanan resmi • KPI 1–9 terisi otomatis dari Input Rekapitulasi', 'Official monthly target & actual summary • KPI 1–9 auto-populated from Recap Input', '月次公式目標・実績集計 • KPI 1–9は集計入力から自動反映')}
               </p>
             </div>
             {rolePermissions.exportData && (
@@ -2599,7 +2671,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                           <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
                             {tr('Bobot', 'Weight', '配点')} {item.bobot * 100}%
                           </span>
-                          {item.id >= 1 && item.id <= 5 && (
+                          {item.id >= 1 && item.id <= 9 && (
                             <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
                               Auto-Sync
                             </span>
@@ -2721,7 +2793,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <td className="p-2 border border-slate-300 text-left" colSpan={5}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] text-slate-400 italic">{tr('Pencapaian Aktual Departemen', 'Department Actual Achievement', '部門実績値')}</span>
-                          {item.id >= 1 && item.id <= 5 && (
+                          {item.id >= 1 && item.id <= 9 && (
                             <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                               {tr('Auto % Input Rekapitulasi', 'Auto % Recap Input', '自動 % 集計反映')}
                             </span>
@@ -2992,6 +3064,10 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   <option value="costEfficiency">{tr('4. Cost Efficiency (≤ 95%)', '4. Cost Efficiency (≤ 95%)', '4. コスト効率 (≤ 95%)')}</option>
                 )}
                 <option value="designErrorRate">{tr('5. Design Error Rate (≤ 2%)', '5. Design Error Rate (≤ 2%)', '5. 設計エラー率 (≤ 2%)')}</option>
+                <option value="audit5r">{tr('6. 5R (100%)', '6. 5S / 5R (100%)', '6. 5S活動 (100%)')}</option>
+                <option value="hseLog">{tr('7. HSE (0 Accident)', '7. HSE (0 Accident)', '7. 安全衛生 HSE (事故0件)')}</option>
+                <option value="trainingLog">{tr('8. Pengembangan Karyawan (100%)', '8. Employee Development (100%)', '8. 人材育成・研修 (100%)')}</option>
+                <option value="sopAudit">{tr('9. Kesesuaian SOP (100%)', '9. SOP Compliance (100%)', '9. SOP遵守率 (100%)')}</option>
               </select>
 
               <div className="grid grid-cols-2 sm:flex items-center gap-2">
@@ -3005,7 +3081,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                   ))}
                 </select>
 
-                {rolePermissions.exportData && (
+                {rolePermissions.exportData && !isComplianceCategory && (
                   <button
                     onClick={handleExportDesignRecapPDF}
                     className="w-full sm:w-auto min-h-[42px] sm:min-h-0 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow transition flex items-center justify-center space-x-1.5"
@@ -4097,6 +4173,25 @@ export const KPIView: React.FC<KPIViewProps> = ({
                     {tr('Design Error Rate', 'Design Error Rate', '設計エラー率')} = {calculatedCategoryScore}%
                   </div>
                 </div>
+              </div>
+            )}
+
+            {isComplianceCategory && (
+              <div className="p-3 sm:p-4 bg-slate-50/60">
+                <KpiCompliancePanel
+                  category={designCategory as KpiComplianceCategory}
+                  year={activeYear}
+                  monthShort={designMonthShort}
+                  monthFull={designMonth}
+                  workspace={safeComplianceWorkspace}
+                  onSaveWorkspace={(next, activityMessage) => {
+                    onSaveKpiComplianceWorkspace?.(next, activityMessage);
+                  }}
+                  staffAccounts={staffAccounts}
+                  canEdit={!isReadOnly && canAccessFullKpiCdr && !!onSaveKpiComplianceWorkspace}
+                  canExport={Boolean(rolePermissions.exportData)}
+                  actorLabel={actorLabel || userRole}
+                />
               </div>
             )}
           </div>

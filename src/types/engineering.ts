@@ -854,3 +854,106 @@ export interface MeetingBriefWorkspace {
   updatedBy?: string;
   updatedAt?: string;
 }
+
+// ============================================================
+// KPI 6–9 Supporting Modules (Auto-Sync to Official KPI Matrix)
+// ============================================================
+
+export type FiveRPillar = 'Ringkas' | 'Rapi' | 'Resik' | 'Rawat' | 'Rajin';
+
+export interface Audit5rItem {
+  id: string;
+  pillar: FiveRPillar;
+  criterion: string;
+  score: number; // 0..100
+  note?: string;
+}
+
+export interface Audit5rMonthRecord {
+  year: string;
+  month: string; // KPI short abbr e.g. 'Jan', 'Feb', 'Des'
+  auditDate: string;
+  auditor: string;
+  items: Audit5rItem[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export type HseIncidentType = 'near_miss' | 'ringan' | 'berat';
+
+export interface HseIncidentRecord {
+  id: string;
+  year: string;
+  month: string; // KPI short abbr
+  date: string; // YYYY-MM-DD
+  type: HseIncidentType;
+  location: string;
+  description: string;
+  actionTaken: string;
+  status: 'open' | 'closed';
+  reportedBy?: string;
+  createdAt: string;
+}
+
+export interface HseBriefingRecord {
+  id: string;
+  year: string;
+  month: string; // KPI short abbr
+  date: string; // YYYY-MM-DD
+  topic: string;
+  presenter: string;
+  attendees: string[]; // staff names
+  note?: string;
+  createdAt: string;
+}
+
+export type TrainingType = 'Internal' | 'Eksternal' | 'Sertifikasi';
+
+export interface TrainingRecord {
+  id: string;
+  year: string;
+  month: string; // KPI short abbr
+  date: string; // YYYY-MM-DD
+  topic: string;
+  type: TrainingType;
+  trainer: string;
+  durationHours: number;
+  participants: string[]; // staff names
+  status: 'terjadwal' | 'selesai';
+  certificateNote?: string;
+  createdAt: string;
+}
+
+export type SopAuditStatus = 'sesuai' | 'tidak_sesuai' | 'na';
+
+export interface SopAuditItem {
+  id: string;
+  clause: string;
+  criterion: string;
+  status: SopAuditStatus;
+  findingNote?: string;
+  pic?: string;
+}
+
+export interface SopAuditMonthRecord {
+  year: string;
+  month: string; // KPI short abbr
+  auditDate: string;
+  auditor: string;
+  items: SopAuditItem[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface KpiComplianceWorkspace {
+  audit5r: Audit5rMonthRecord[];
+  hseIncidents: HseIncidentRecord[];
+  hseBriefings: HseBriefingRecord[];
+  trainings: TrainingRecord[];
+  trainingTargetHoursByMonth: Record<string, number>; // key: `${year}_${month}`
+  defaultTrainingTargetHours: number;
+  sopAudits: SopAuditMonthRecord[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+

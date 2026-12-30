@@ -102,6 +102,9 @@ import {
   loadMeetingBriefWorkspaceLocally,
   subscribeToFirestoreMeetingBriefWorkspace,
   saveMeetingBriefWorkspaceToFirestore,
+  loadKpiComplianceLocally,
+  subscribeToFirestoreKpiCompliance,
+  saveKpiComplianceToFirestore,
   migrateProjectSpksInFirestore
 } from './firebase/firestoreService';
 import {
@@ -158,6 +161,7 @@ import {
   StaffDailyFocusNote,
   StaffDailyFocusWorkspace,
   MeetingBriefWorkspace,
+  KpiComplianceWorkspace,
   ProjectDriveFile,
   ChecklistScheduleMap,
   MonitoringSubTab
@@ -426,6 +430,10 @@ export default function App() {
 
   const [meetingBriefWorkspace, setMeetingBriefWorkspace] = useState<MeetingBriefWorkspace>(() =>
     loadMeetingBriefWorkspaceLocally()
+  );
+
+  const [kpiComplianceWorkspace, setKpiComplianceWorkspace] = useState<KpiComplianceWorkspace>(() =>
+    loadKpiComplianceLocally()
   );
 
   // KPI Multi-year State (defaults to current year)
@@ -1300,6 +1308,11 @@ export default function App() {
       setMeetingBriefWorkspace(ws);
     });
 
+    // 19. Real-time KPI Compliance Workspace Listener (KPI 6-9: 5R, HSE, Training, SOP)
+    const unsubKpiCompliance = subscribeToFirestoreKpiCompliance((ws) => {
+      setKpiComplianceWorkspace(ws);
+    });
+
     return () => {
       isCostMounted = false;
       isErrorMounted = false;
@@ -1320,6 +1333,7 @@ export default function App() {
       unsubDelegation4m1e();
       unsubStaffDailyFocus();
       unsubMeetingBrief();
+      unsubKpiCompliance();
     };
   }, []);
 
@@ -2814,6 +2828,32 @@ export default function App() {
     });
   };
 
+  const handleSaveKpiComplianceWorkspace = (next: KpiComplianceWorkspace, activityMessage?: string) => {
+    if (isReadOnlyRole(userRole)) {
+      showToast('Akses ditolak: akun Viewer hanya dapat melihat data.', 'error');
+      return;
+    }
+    const actor = getActorLabel();
+    const nowIso = new Date().toISOString();
+    const stamped: KpiComplianceWorkspace = {
+      ...next,
+      updatedBy: actor,
+      updatedAt: nowIso
+    };
+    setKpiComplianceWorkspace(stamped);
+    saveKpiComplianceToFirestore(stamped, actor).catch((err) =>
+      console.warn('Firestore KPI Compliance save error:', err)
+    );
+    appendAuditLog({
+      module: 'KPI',
+      actionType: 'update',
+      target: 'KPI Compliance (5R/HSE/Training/SOP)',
+      activity: activityMessage || 'Perbarui data kepatuhan KPI 6–9',
+      newValue: `${stamped.audit5r.length} 5R, ${stamped.hseBriefings.length} briefing, ${stamped.trainings.length} training, ${stamped.sopAudits.length} SOP`
+    });
+    showToast(activityMessage || 'Data KPI Kepatuhan tersimpan & otomatis tersinkronisasi ke Matriks Resmi.', 'success');
+  };
+
   const handleMigrateSpks = async (
     pairs: Array<{ oldSpk: string; newSpk: string }>
   ): Promise<SpkMigrationExecutionResult> => {
@@ -4130,6 +4170,10 @@ export default function App() {
             onRejectRequest={handleRejectRequest}
             onClearReviewedApprovals={handleClearReviewedApprovals}
             onEditingActivityChange={setChildEditingTarget}
+            kpiComplianceWorkspace={kpiComplianceWorkspace}
+            onSaveKpiComplianceWorkspace={handleSaveKpiComplianceWorkspace}
+            staffAccounts={staffAccounts}
+            actorLabel={getActorLabel()}
           />
         )}
 

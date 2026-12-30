@@ -17,7 +17,7 @@ import {
   reportFirestoreConnected,
   reportFirestoreError
 } from './firebaseConfig';
-import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, Delegation4M1EWorkspace, StaffDailyFocusWorkspace, MeetingBriefWorkspace } from '../types/engineering';
+import { EngineeringProject, KPIItem, SerahTerimaStandartPartItem, StandartPartAttachment, DesignFeedbackItem, ReviewCostItem, ReviewErrorItem, KPIApprovalRequest, StaffAccount, AuditLog, ActiveSessionPresence, TeamChatMessage, MonitoringColumnConfig, DelayExecutiveSummary, RoleAccessConfig, Analysis4M1EWorkspace, FmeaWorkspace, ExecutiveAnalyticsWorkspace, DfmaWorkspace, Delegation4M1EWorkspace, StaffDailyFocusWorkspace, MeetingBriefWorkspace, KpiComplianceWorkspace } from '../types/engineering';
 import {
   enqueueOfflineMutation,
   isNetworkOfflineError,
@@ -39,6 +39,7 @@ import { normalizeExecutiveWorkspace } from '../utils/spcAndEightD';
 import { normalizeDfmaWorkspace } from '../utils/dfmaAnalysis';
 import { normalizeStaffDailyFocusWorkspace } from '../utils/staffActivityMonitor';
 import { normalizeMeetingBriefWorkspace } from '../utils/meetingBrief';
+import { normalizeKpiComplianceWorkspace } from '../utils/kpiCompliance';
 
 const PROJECTS_COLLECTION = 'engineering_projects';
 const KPI_COLLECTION = 'kpi_records';
@@ -71,6 +72,8 @@ const STAFF_DAILY_FOCUS_DOC_ID = 'staff_daily_focus_notes';
 const STAFF_DAILY_FOCUS_LOCAL_KEY = 'eng_staff_daily_focus_v1';
 const MEETING_BRIEF_WORKSPACE_DOC_ID = 'meeting_brief_workspace';
 const MEETING_BRIEF_WORKSPACE_LOCAL_KEY = 'eng_meeting_brief_workspace_v1';
+const KPI_COMPLIANCE_WORKSPACE_DOC_ID = 'kpi_compliance_workspace';
+const KPI_COMPLIANCE_WORKSPACE_LOCAL_KEY = 'eng_kpi_compliance_workspace_v1';
 
 async function executeOrQueueOffline(params: {
   type: OfflineMutationType;
@@ -2310,6 +2313,92 @@ export async function saveStaffDailyFocusToFirestore(
   });
 }
 
+export function loadKpiComplianceLocally(): KpiComplianceWorkspace {
+  try {
+    const raw = localStorage.getItem(KPI_COMPLIANCE_WORKSPACE_LOCAL_KEY);
+    if (raw) {
+      return normalizeKpiComplianceWorkspace(JSON.parse(raw));
+    }
+  } catch {
+    // Ignore local storage read error
+  }
+  return normalizeKpiComplianceWorkspace();
+}
+
+export function saveKpiComplianceLocally(workspace: KpiComplianceWorkspace): void {
+  try {
+    localStorage.setItem(
+      KPI_COMPLIANCE_WORKSPACE_LOCAL_KEY,
+      JSON.stringify(normalizeKpiComplianceWorkspace(workspace))
+    );
+  } catch {
+    // Ignore local storage quota error
+  }
+}
+
+export function subscribeToFirestoreKpiCompliance(
+  onUpdate: (workspace: KpiComplianceWorkspace) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, KPI_COMPLIANCE_WORKSPACE_DOC_ID);
+  return onSnapshot(
+    docRef,
+    (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        reportFirestoreConnected();
+      }
+      if (!snapshot.exists()) {
+        onUpdate(loadKpiComplianceLocally());
+        return;
+      }
+      const data = snapshot.data();
+      try {
+        const parsed =
+          typeof data.workspaceJson === 'string'
+            ? JSON.parse(data.workspaceJson)
+            : data.workspace;
+        if (parsed && typeof parsed === 'object') {
+          const normalized = normalizeKpiComplianceWorkspace(parsed);
+          saveKpiComplianceLocally(normalized);
+          onUpdate(normalized);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    },
+    (error) => {
+      reportFirestoreError(error);
+      console.warn('Firestore KPI Compliance listener notice:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveKpiComplianceToFirestore(
+  workspace: KpiComplianceWorkspace,
+  updatedBy?: string,
+  options?: { bypassQueue?: boolean }
+): Promise<void> {
+  const normalized = normalizeKpiComplianceWorkspace(workspace);
+  saveKpiComplianceLocally(normalized);
+  const docRef = doc(db, COLUMN_CONFIGS_COLLECTION, KPI_COMPLIANCE_WORKSPACE_DOC_ID);
+  await executeOrQueueOffline({
+    type: 'kpi_compliance_save',
+    coalesceKey: `kpi_compliance:${KPI_COMPLIANCE_WORKSPACE_DOC_ID}`,
+    label: 'Simpan Log KPI 6–9 (5R/HSE/Training/SOP)',
+    payload: { workspace: normalized, updatedBy },
+    bypassQueue: options?.bypassQueue,
+    runDirect: async () => {
+      await setDoc(docRef, {
+        id: KPI_COMPLIANCE_WORKSPACE_DOC_ID,
+        workspaceJson: JSON.stringify(normalized),
+        updatedBy: updatedBy || 'Staff',
+        updatedAt: new Date().toISOString(),
+      });
+    },
+  });
+}
+
 // Register background/online replay executor for IndexedDB offline queue
 registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
   switch (item.type) {
@@ -2422,6 +2511,13 @@ registerOfflineSyncExecutor(async (item: OfflineMutationItem) => {
       break;
     case 'meeting_brief_save':
       await saveMeetingBriefWorkspaceToFirestore(
+        item.payload.workspace,
+        item.payload.updatedBy,
+        { bypassQueue: true }
+      );
+      break;
+    case 'kpi_compliance_save':
+      await saveKpiComplianceToFirestore(
         item.payload.workspace,
         item.payload.updatedBy,
         { bypassQueue: true }
