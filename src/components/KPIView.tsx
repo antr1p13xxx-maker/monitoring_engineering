@@ -551,20 +551,37 @@ export const KPIView: React.FC<KPIViewProps> = ({
   );
   const pendingCount = pendingApprovals.length;
 
-  // Evaluate single KPI status
-  const evaluateKPI = (item: KPIItem, val: number | null | undefined) => {
-    if (val === null || val === undefined || isNaN(val)) return { achieved: false, label: tr('Belum Diisi', 'Not Filled', '未入力'), color: 'bg-slate-100 text-slate-600' };
+  // Normalize numeric KPI value (handles number, numeric string from Firestore/JSON, and treats empty/NaN as null)
+  const parseKpiNumericValue = (raw: unknown): number | null => {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+    const cleaned = String(raw).trim().replace(/%/g, '').replace(',', '.');
+    if (cleaned === '' || cleaned === '-') return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  // Evaluate single KPI status (konsisten MERAH untuk semua KPI yang tidak mencapai target)
+  const evaluateKPI = (item: KPIItem, rawVal: number | string | null | undefined) => {
+    const val = parseKpiNumericValue(rawVal);
+    if (val === null) {
+      return { achieved: false, label: tr('Belum Diisi', 'Not Filled', '未入力'), color: 'bg-slate-100 text-slate-600' };
+    }
+    const targetVal = Number(item.targetVal);
+    const achievedObj = { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800 border border-emerald-200' };
+    const missedObj = { achieved: false, label: tr('Tidak Tercapai', 'Not Achieved', '未達成'), color: 'bg-rose-100 text-rose-700 border border-rose-200' };
+
     switch (item.ruleType) {
       case 'gte':
-        return val >= item.targetVal ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-amber-100 text-amber-800' };
+        return val >= targetVal ? achievedObj : missedObj;
       case 'lte':
-        return val <= item.targetVal ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-rose-100 text-rose-800' };
+        return val <= targetVal ? achievedObj : missedObj;
       case 'eq_100_percent':
-        return val >= 100 ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-amber-100 text-amber-800' };
+        return val >= 100 ? achievedObj : missedObj;
       case 'eq_zero_accident':
-        return val === 0 ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-rose-100 text-rose-800' };
+        return val === 0 ? achievedObj : missedObj;
       default:
-        return val >= item.targetVal ? { achieved: true, label: tr('Tercapai', 'Achieved', '達成'), color: 'bg-emerald-100 text-emerald-800' } : { achieved: false, label: tr('Perhatian', 'Attention', '要注意'), color: 'bg-amber-100 text-amber-800' };
+        return val >= targetVal ? achievedObj : missedObj;
     }
   };
 
@@ -1038,11 +1055,12 @@ export const KPIView: React.FC<KPIViewProps> = ({
             }
           },
           ...MONTH_NAMES.map((m) => {
-            const val = item.months[m];
+            const rawVal = item.months[m];
+            const numVal = parseKpiNumericValue(rawVal);
             const isAuto = autoSyncedCells.has(`${item.id}_${m}`);
-            const evalRes = evaluateKPI(item, val);
-            const hasVal = val !== null && val !== undefined;
-            const displayVal = fmtActualPdf(val, item.unit);
+            const evalRes = evaluateKPI(item, rawVal);
+            const hasVal = numVal !== null;
+            const displayVal = hasVal ? fmtActualPdf(numVal, item.unit) : '-';
 
             let textColor: [number, number, number] = [148, 163, 184];
             let fillColor: [number, number, number] = [255, 255, 255];
@@ -1054,8 +1072,8 @@ export const KPIView: React.FC<KPIViewProps> = ({
                 textColor = [4, 120, 87];
                 fillColor = isAuto ? [236, 253, 245] : [255, 255, 255];
               } else {
-                textColor = [220, 38, 38];
-                fillColor = [255, 241, 242];
+                textColor = [185, 28, 28];
+                fillColor = [254, 226, 226];
               }
             }
 
@@ -2590,6 +2608,20 @@ export const KPIView: React.FC<KPIViewProps> = ({
               <p className="text-xs text-slate-500 mt-0.5">
                 {tr('Rekapitulasi target dan pencapaian aktual bulanan resmi • KPI 1–9 terisi otomatis dari Input Rekapitulasi', 'Official monthly target & actual summary • KPI 1–9 auto-populated from Recap Input', '月次公式目標・実績集計 • KPI 1–9は集計入力から自動反映')}
               </p>
+              <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[10px] font-semibold text-slate-600">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-100 border border-emerald-400 inline-block" />
+                  {tr('Tercapai', 'Achieved', '達成')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-100 border border-rose-500 inline-block" />
+                  {tr('Tidak Tercapai (Merah)', 'Not Achieved (Red)', '未達成 (赤)')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-slate-100 border border-slate-300 inline-block" />
+                  {tr('Belum Diisi', 'Not Filled', '未入力')}
+                </span>
+              </div>
             </div>
             {rolePermissions.exportData && (
               <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto">
@@ -2684,9 +2716,17 @@ export const KPIView: React.FC<KPIViewProps> = ({
                         <span className="text-[10px] font-semibold text-slate-400">
                           {formatMonth(activeGlobalMonth)} {activeYear}
                         </span>
-                        <span className="text-sm font-black font-mono text-slate-900">
-                          {currentVal !== null && currentVal !== undefined
-                            ? item.unit === '%' ? `${currentVal}%` : currentVal
+                        <span
+                          className={`text-sm font-black font-mono ${
+                            parseKpiNumericValue(currentVal) === null
+                              ? 'text-slate-400'
+                              : evalRes.achieved
+                              ? 'text-emerald-700'
+                              : 'text-rose-700'
+                          }`}
+                        >
+                          {parseKpiNumericValue(currentVal) !== null
+                            ? item.unit === '%' ? `${parseKpiNumericValue(currentVal)}%` : parseKpiNumericValue(currentVal)
                             : '-'}
                         </span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${evalRes.color}`}>
@@ -2713,10 +2753,11 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       <div className="p-3 bg-slate-50/70 border-t border-slate-200 space-y-2.5">
                         <div className="grid grid-cols-3 gap-1.5">
                           {MONTH_NAMES.map((m) => {
-                            const val = item.months[m];
-                            const hasVal = val !== null && val !== undefined;
-                            const mEval = evaluateKPI(item, val);
-                            const disp = hasVal ? (item.unit === '%' ? `${val}%` : val) : '-';
+                            const rawVal = item.months[m];
+                            const numVal = parseKpiNumericValue(rawVal);
+                            const hasVal = numVal !== null;
+                            const mEval = evaluateKPI(item, rawVal);
+                            const disp = hasVal ? (item.unit === '%' ? `${numVal}%` : numVal) : '-';
                             return (
                               <div
                                 key={m}
@@ -2725,7 +2766,7 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                     ? 'bg-white border-slate-200 text-slate-400'
                                     : mEval.achieved
                                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                                    : 'bg-rose-100 border-rose-300 text-rose-700'
                                 }`}
                               >
                                 <span className="block text-[10px] font-bold text-slate-500">{formatMonth(m)}</span>
@@ -2802,21 +2843,18 @@ export const KPIView: React.FC<KPIViewProps> = ({
                       </td>
                       <td className="p-2 border border-slate-300 font-bold bg-blue-50 text-blue-800">A</td>
                       {MONTH_NAMES.map((m) => {
-                        const val = item.months[m];
+                        const rawVal = item.months[m];
+                        const numVal = parseKpiNumericValue(rawVal);
                         const isAuto = autoSyncedCells.has(`${item.id}_${m}`);
-                        const evalRes = evaluateKPI(item, val);
-                        const hasVal = val !== null && val !== undefined;
-                        const displayVal = hasVal ? (item.unit === '%' ? `${val}%` : val) : '-';
+                        const evalRes = evaluateKPI(item, rawVal);
+                        const hasVal = numVal !== null;
+                        const displayVal = hasVal ? (item.unit === '%' ? `${numVal}%` : numVal) : '-';
                         return (
                           <td
                             key={m}
                             title={
-                              isAuto
-                                ? tr(
-                                    `Terisi otomatis dari hasil % Input Rekapitulasi (${MONTH_FULL_NAMES[m]}): ${displayVal}`,
-                                    `Auto-filled from % Recap Input (${formatMonth(MONTH_FULL_NAMES[m])}): ${displayVal}`,
-                                    `集計入力の % から自動反映 (${formatMonth(MONTH_FULL_NAMES[m])}): ${displayVal}`
-                                  )
+                              hasVal
+                                ? `${MONTH_FULL_NAMES[m]}: ${displayVal} (${evalRes.achieved ? tr('Tercapai', 'Achieved', '達成') : tr('Tidak Tercapai', 'Not Achieved', '未達成')} | Target: ${item.target})${isAuto ? tr(' • Auto Rekapitulasi', ' • Auto Recap', ' • 自動集計') : ''}`
                                 : undefined
                             }
                             className={`p-1 border border-slate-300 font-bold ${
@@ -2824,9 +2862,9 @@ export const KPIView: React.FC<KPIViewProps> = ({
                                 ? 'text-slate-400'
                                 : evalRes.achieved
                                 ? isAuto
-                                  ? 'text-emerald-700 bg-emerald-50/50'
+                                  ? 'text-emerald-700 bg-emerald-50/70'
                                   : 'text-emerald-700'
-                                : 'text-rose-600 bg-rose-50/50'
+                                : 'text-rose-700 bg-rose-100/90'
                             }`}
                           >
                             {displayVal}
@@ -2918,8 +2956,16 @@ export const KPIView: React.FC<KPIViewProps> = ({
                         <span className="text-[10px] text-slate-400 font-semibold block">
                           {tr('Aktual', 'Actual', '実績')} ({formatMonth(MONTH_FULL_NAMES[activeGlobalMonth])})
                         </span>
-                        <span className="font-extrabold font-mono text-emerald-700">
-                          {val !== null && val !== undefined ? `${val} ${unitStr}` : tr('Belum diisi', 'Not filled', '未入力')}
+                        <span
+                          className={`font-extrabold font-mono ${
+                            parseKpiNumericValue(val) === null
+                              ? 'text-slate-400'
+                              : status.achieved
+                              ? 'text-emerald-700'
+                              : 'text-rose-700'
+                          }`}
+                        >
+                          {parseKpiNumericValue(val) !== null ? `${parseKpiNumericValue(val)} ${unitStr}` : tr('Belum diisi', 'Not filled', '未入力')}
                         </span>
                       </div>
                     </div>
@@ -2990,10 +3036,18 @@ export const KPIView: React.FC<KPIViewProps> = ({
                         <td className="p-3 text-center font-medium">{item.bobot * 100}%</td>
                         <td className="p-3 text-center">{unitStr}</td>
                         <td className="p-3 text-center font-semibold">{item.target}</td>
-                        <td className="p-3 text-center font-bold text-emerald-600">
-                          {val !== null && val !== undefined ? (
+                        <td
+                          className={`p-3 text-center font-bold ${
+                            parseKpiNumericValue(val) === null
+                              ? 'text-slate-400'
+                              : status.achieved
+                              ? 'text-emerald-600'
+                              : 'text-rose-700 bg-rose-50/70'
+                          }`}
+                        >
+                          {parseKpiNumericValue(val) !== null ? (
                             <div className="flex flex-col items-center">
-                              <span>{`${val} ${unitStr}`}</span>
+                              <span>{`${parseKpiNumericValue(val)} ${unitStr}`}</span>
                               {isAuto && (
                                 <span className="text-[9px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 mt-0.5">
                                   {tr('Auto Rekapitulasi', 'Auto Recap', '自動集計')}
